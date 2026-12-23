@@ -1,0 +1,548 @@
+#include "align.h"
+
+#include <algorithm>
+#include <numeric>
+
+#include "hash.h"
+
+namespace sgm {
+namespace {
+
+using Contact = View::Contact;
+
+constexpr std::size_t kSmallTable = 10'000;  // pairs of items of one kind
+
+/// Calls f(x, x_end, y, y_end) for the contacts of both items in each slot they have in common.
+template <class F>
+void for_each_slot(const View& e, const View& c, const Translation& to_c, const View::Item& a, const View::Item& b,
+                   F&& f) {
+  const Contact *x = e.contacts.data() + a.contacts, *const x_last = e.contacts.data() + a.contacts_end;
+  const Contact *y = c.contacts.data() + b.contacts, *const y_last = c.contacts.data() + b.contacts_end;
+  while (x != x_last) {
+    const std::uint32_t slot = x->slot, other = to_c.slot[slot];
+    const Contact* const x_begin = x;
+    while (x != x_last && x->slot == slot) ++x;
+    if (other == kNone) continue;
+    while (y != y_last && y->slot < other) ++y;
+    const Contact* const y_begin = y;
+    while (y != y_last && y->slot == other) ++y;
+    if (y != y_begin) f(x_begin, x, y_begin, y);
+  }
+}
+
+/// The best way to pair the contacts of two items within one slot. `value(x, y)` rates a pair, `use(x, y)` is called for
+/// the chosen ones. Exact for up to two contacts on each side, otherwise best pair first.
+template <class Value, class Use>
+double pair_contacts(const Contact* x, const Contact* x_end, const Contact* y, const Contact* y_end, Value&& value,
+                     Use&& use) {
+  const auto n = x_end - x, m = y_end - y;
+  if (n == 1 || m == 1) {
+    double best = value(*x, *y);
+    const Contact *best_x = x, *best_y = y;
+    for (const Contact* i = x; i != x_end; ++i) {
+      for (const Contact* j = i == x ? y + 1 : y; j != y_end; ++j) {
+        const double now = value(*i, *j);
+        if (now <= best) continue;
+        best = now;
+        best_x = i;
+        best_y = j;
+      }
+    }
+    use(*best_x, *best_y);
+    return best;
+  }
+  if (n == 2 && m == 2) {
+    const double straight = value(x[0], y[0]) + value(x[1], y[1]), crossed = value(x[0], y[1]) + value(x[1], y[0]);
+    const bool cross = crossed > straight;
+    use(x[0], y[cross]);
+    use(x[1], y[!cross]);
+    return cross ? crossed : straight;
+  }
+  struct Pair {
+    double value;
+    const Contact *x, *y;
+  };
+  std::vector<Pair> pairs;
+  for (const Contact* i = x; i != x_end; ++i) {
+    for (const Contact* j = y; j != y_end; ++j) pairs.push_back({value(*i, *j), i, j});
+  }
+  std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& p, const Pair& q) { return p.value > q.value; });
+  std::vector<const Contact*> done;
+  const auto is_done = [&](const Contact* k) { return std::find(done.begin(), done.end(), k) != done.end(); };
+  double sum = 0;
+  for (const Pair& p : pairs) {
+    if (is_done(p.x) || is_done(p.y)) continue;
+    done.push_back(p.x);
+    done.push_back(p.y);
+    use(*p.x, *p.y);
+    sum += p.value;
+  }
+  return sum;
+}
+
+}  // namespace
+
+Aligner::Aligner(const View& example, const View& candidate)
+    : e_(example),
+      c_(candidate),
+      to_c_(translate(example, candidate)),
+      nets_c_(candidate.net_count()),
+      items_c_(candidate.items.size()),
+      bound_(std::min(quick_bound(example, candidate), close_bound(example, candidate))) {
+  best_.net.assign(e_.net_count(), kNone);
+  best_.item.assign(e_.items.size(), kNone);
+  value_.assign(e_.net_count() * nets_c_, 0);
+  best_value_.assign(e_.net_count(), 0);
+  votes_.assign(e_.net_count() * nets_c_, 0);
+  for (std::size_t p = 0; p < e_.net_count(); ++p) {
+    for (std::size_t q = 0; q < nets_c_; ++q) {
+      if (e_.role[p] != c_.role[q] && e_.role[p] != Role::signal && c_.role[q] != Role::signal) continue;
+      const double pins = std::min(e_.pins_on[p], c_.pins_on[q]);
+      const auto value = static_cast<float>(std::max(0.01, connections(e_.role[p], c_.role[q], pins) / pins));
+      value_[p * nets_c_ + q] = value;
+      best_value_[p] = std::max(best_value_[p], value);
+    }
+  }
+  spread_similarity();
+  seed_used_.assign(e_.items.size() * items_c_, 0);
+}
+
+// -- step 1: similarity -----------------------------------------------------------------------------------------------
+
+double Aligner::similarity(const View::Item& a, const View::Item& b) const {
+  double sum = 0;
+  const auto net_sim = [&](const Contact& x, const Contact& y) {
+    return static_cast<double>(net_sim_[x.net * nets_c_ + y.net]) * std::min(x.count, y.count);
+  };
+  for_each_slot(e_, c_, to_c_, a, b, [&](const Contact* x, const Contact* x_end, const Contact* y, const Contact* y_end) {
+    sum += pair_contacts(x, x_end, y, y_end, net_sim, [](const Contact&, const Contact&) {});
+  });
+  return sum / std::max(a.pins, b.pins);
+}
+
+void Aligner::spread_similarity() {
+  constexpr int kRounds = 3;
+  const std::size_t slots = e_.slots.size(), nets_e = e_.net_count();
+  std::vector<float> base(nets_e * nets_c_, 0), all_pins(nets_e * nets_c_, 1);
+  for (std::size_t p = 0; p < nets_e; ++p) {
+    for (std::size_t q = 0; q < nets_c_; ++q) {
+      const std::size_t at = p * nets_c_ + q;
+      if (value_[at] == 0) continue;
+      std::uint32_t common = 0;
+      for (std::size_t s = 0; s < slots; ++s) {
+        if (to_c_.slot[s] == kNone) continue;
+        common += std::min(e_.count[p * slots + s], c_.count[q * c_.slots.size() + to_c_.slot[s]]);
+      }
+      const std::uint32_t all = e_.pins_on[p] + c_.pins_on[q] - common;
+      const float role = e_.role[p] == c_.role[q] ? 1.0f : 0.5f, port = e_.port[p] == c_.port[q] ? 1.0f : 0.9f;
+      all_pins[at] = static_cast<float>(all);
+      base[at] = role * port * static_cast<float>(common) / static_cast<float>(all);
+    }
+  }
+  net_sim_ = base;
+  item_sim_.assign(e_.items.size() * items_c_, 0);
+  std::vector<float> column_best;
+  for (int round = 1;; ++round) {
+    for (std::size_t k = 0; k < e_.kinds.size(); ++k) {
+      const std::uint32_t other = to_c_.kind[k];
+      if (other == kNone) continue;
+      for (std::size_t i = e_.kind_first[k]; i < e_.kind_first[k + 1]; ++i) {
+        for (std::size_t j = c_.kind_first[other]; j < c_.kind_first[other + 1]; ++j) {
+          item_sim_[i * items_c_ + j] = static_cast<float>(similarity(e_.items[i], c_.items[j]));
+        }
+      }
+    }
+    if (round == kRounds) return;
+    for (std::size_t p = 0; p < nets_e; ++p) {
+      if (e_.role[p] != Role::signal) continue;
+      for (std::size_t q = 0; q < nets_c_; ++q) {
+        const std::size_t at = p * nets_c_ + q;
+        if (base[at] == 0 || c_.role[q] != Role::signal) continue;
+        float sum = 0;  // how well the users of the two nets fit together
+        for (std::size_t s = 0; s < slots; ++s) {
+          if (to_c_.slot[s] == kNone) continue;
+          const View::User *const i_begin = e_.users_begin(p, s), *const i_end = e_.users_end(p, s);
+          const View::User *const j_begin = c_.users_begin(q, to_c_.slot[s]),
+                           *const j_end = c_.users_end(q, to_c_.slot[s]);
+          if (i_begin == i_end || j_begin == j_end) continue;
+          float rows = 0;
+          column_best.assign(static_cast<std::size_t>(j_end - j_begin), 0);
+          for (const View::User* i = i_begin; i != i_end; ++i) {
+            const float* const sim = item_sim_.data() + i->item * items_c_;
+            float row = 0;
+            for (const View::User* j = j_begin; j != j_end; ++j) {
+              const float x = sim[j->item] * static_cast<float>(std::min(i->count, j->count));
+              row = std::max(row, x);
+              float& column = column_best[static_cast<std::size_t>(j - j_begin)];
+              column = std::max(column, x);
+            }
+            rows += row;
+          }
+          sum += std::min(rows, std::accumulate(column_best.begin(), column_best.end(), 0.0f));
+        }
+        net_sim_[at] = base[at] * (0.3f + 0.7f * sum / all_pins[at]);
+      }
+    }
+  }
+}
+
+// -- step 2: growing --------------------------------------------------------------------------------------------------
+
+/// What the pair of nets adds now: a pin that fits, one that may still fit, or one that is known not to fit.
+double Aligner::pin_value(std::uint32_t p, std::uint32_t q) const {
+  const std::size_t at = p * nets_c_ + q;
+  if (net_[p] == q) return value_[at];
+  if (net_[p] == kNone && net_back_[q] == kNone) return 0.4 * static_cast<double>(value_[at] * net_sim_[at]);
+  return -0.6;
+}
+
+/// How good it looks to pair item i with item j, and which nets that would tie together.
+double Aligner::promise(std::uint32_t i, std::uint32_t j, std::vector<Tie>* ties) {
+  const View::Item &a = e_.items[i], &b = c_.items[j];
+  double sum = 0.3 * static_cast<double>(item_sim_[i * items_c_ + j]) + std::min(a.inside(), b.inside());
+  if (ties != nullptr) ties->clear();
+  for_each_slot(e_, c_, to_c_, a, b, [&](const Contact* x, const Contact* x_end, const Contact* y, const Contact* y_end) {
+    sum += pair_contacts(
+        x, x_end, y, y_end,
+        [&](const Contact& s, const Contact& t) { return pin_value(s.net, t.net) * std::min(s.count, t.count); },
+        [&](const Contact& s, const Contact& t) {
+          if (ties != nullptr) ties->push_back({s.net, t.net});
+        });
+  });
+  return sum;
+}
+
+void Aligner::offer_neighbours(std::uint32_t p, std::uint32_t q, std::vector<Offer>& heap) {
+  if (e_.role[p] != Role::signal || c_.role[q] != Role::signal) return;
+  for (std::size_t s = 0; s < e_.slots.size(); ++s) {
+    if (to_c_.slot[s] == kNone) continue;
+    for (const View::User* i = e_.users_begin(p, s); i != e_.users_end(p, s); ++i) {
+      if (item_[i->item] != kNone) continue;
+      for (const View::User* j = c_.users_begin(q, to_c_.slot[s]); j != c_.users_end(q, to_c_.slot[s]); ++j) {
+        if (item_back_[j->item] != kNone) continue;
+        const double value = promise(i->item, j->item, nullptr);
+        if (value <= 0) continue;
+        heap.push_back({value, i->item, j->item});
+        std::push_heap(heap.begin(), heap.end());
+      }
+    }
+  }
+}
+
+/// Extends the current maps, best offer first. `heap` holds the first offers.
+void Aligner::grow(std::vector<Offer>& heap) {
+  std::vector<Offer> far;  // offers that are not next to anything paired so far, used when nothing else is left
+  bool looked_far = false;
+  for (;;) {
+    std::vector<Offer>* source = &heap;
+    if (heap.empty()) {
+      if (!looked_far) {
+        looked_far = true;
+        for (std::uint32_t i = 0; i < e_.items.size(); ++i) {
+          const std::uint32_t kind = to_c_.kind[e_.items[i].kind];
+          if (item_[i] != kNone || kind == kNone) continue;
+          for (std::uint32_t j = c_.kind_first[kind]; j < c_.kind_first[kind + 1]; ++j) {
+            if (item_back_[j] != kNone) continue;
+            const double value = promise(i, j, nullptr);
+            if (value > 0) far.push_back({value, i, j});
+          }
+        }
+        std::make_heap(far.begin(), far.end());
+      }
+      if (far.empty()) return;
+      source = &far;
+    }
+    std::pop_heap(source->begin(), source->end());
+    const Offer offer = source->back();
+    source->pop_back();
+    if (item_[offer.i] != kNone || item_back_[offer.j] != kNone) continue;
+    const double value = promise(offer.i, offer.j, &ties_);
+    if (value < offer.value - 1e-9) {  // it got worse since it was made
+      if (value > 0) {
+        source->push_back({value, offer.i, offer.j});
+        std::push_heap(source->begin(), source->end());
+      }
+      continue;
+    }
+    item_[offer.i] = offer.j;
+    item_back_[offer.j] = offer.i;
+    fresh_.clear();
+    for (const Tie& t : ties_) {
+      if (net_[t.p] != kNone || net_back_[t.q] != kNone || value_[t.p * nets_c_ + t.q] == 0) continue;
+      net_[t.p] = t.q;
+      net_back_[t.q] = t.p;
+      fresh_.push_back(t);
+    }
+    for (const Tie& t : fresh_) offer_neighbours(t.p, t.q, heap);
+  }
+}
+
+// -- step 3: polishing ------------------------------------------------------------------------------------------------
+
+/// Value of the pins that would sit on the right nets if item i was paired with item j.
+double Aligner::gain(std::uint32_t i, std::uint32_t j) const {
+  const View::Item &a = e_.items[i], &b = c_.items[j];
+  double sum = std::min(a.inside(), b.inside());
+  for_each_slot(e_, c_, to_c_, a, b, [&](const Contact* x, const Contact* x_end, const Contact* y, const Contact* y_end) {
+    for (; x != x_end; ++x) {
+      const std::uint32_t q = net_[x->net];
+      const Contact* const same = std::find_if(y, y_end, [&](const Contact& t) { return t.net == q; });
+      if (same != y_end) sum += static_cast<double>(value_[x->net * nets_c_ + q]) * std::min(x->count, same->count);
+    }
+  });
+  return sum;
+}
+
+/// What two items have in common without sharing a signal net: supplies, and the inside of a stack.
+double Aligner::background(const View::Item& a, const View::Item& b) const {
+  double sum = std::min(a.inside(), b.inside());
+  for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
+    const Contact& contact = e_.contacts[x];
+    const std::uint32_t q = net_[contact.net], slot = to_c_.slot[contact.slot];
+    if (e_.role[contact.net] == Role::signal || q == kNone || slot == kNone) continue;
+    for (std::uint32_t y = b.contacts; y < b.contacts_end; ++y) {
+      const Contact& other = c_.contacts[y];
+      if (other.slot != slot || other.net != q) continue;
+      sum += static_cast<double>(value_[contact.net * nets_c_ + q]) * std::min(contact.count, other.count);
+    }
+  }
+  return sum;
+}
+
+/// The best pairs of items for the current net map.
+void Aligner::pair_items() {
+  std::fill(item_.begin(), item_.end(), kNone);
+  std::fill(item_back_.begin(), item_back_.end(), kNone);
+  for (std::size_t k = 0; k < e_.kinds.size(); ++k) {
+    if (to_c_.kind[k] == kNone) continue;
+    const std::uint32_t first_e = e_.kind_first[k], last_e = e_.kind_first[k + 1];
+    const std::uint32_t first_c = c_.kind_first[to_c_.kind[k]], last_c = c_.kind_first[to_c_.kind[k] + 1];
+    // In large circuits, only items that share a signal net are looked at here. Every item has a supply pin in common
+    // with half of the others, so the rest can take what is left.
+    const bool small = std::size_t{last_e - first_e} * (last_c - first_c) <= kSmallTable;
+    assignment_.clear(last_c - first_c);
+    row_.assign(last_c - first_c, 0);
+    for (std::uint32_t i = first_e; i < last_e; ++i) {
+      const View::Item& a = e_.items[i];
+      columns_.clear();
+      const auto add = [&](std::uint32_t j, double value) {
+        double& entry = row_[j - first_c];
+        if (entry == 0) columns_.push_back(j - first_c);
+        entry += value;
+      };
+      for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
+        const Contact& contact = e_.contacts[x];
+        const std::uint32_t q = net_[contact.net], slot = to_c_.slot[contact.slot];
+        if (q == kNone || slot == kNone || (!small && e_.role[contact.net] != Role::signal)) continue;
+        const double value = static_cast<double>(value_[contact.net * nets_c_ + q]);
+        if (value == 0) continue;
+        for (const View::User* u = c_.users_begin(q, slot); u != c_.users_end(q, slot); ++u) {
+          add(u->item, value * std::min(contact.count, u->count));
+        }
+      }
+      if (!small) {
+        for (const std::uint32_t j : columns_) row_[j] += background(a, c_.items[first_c + j]);
+      } else if (a.inside() > 0) {
+        for (std::uint32_t j = first_c; j < last_c; ++j) {
+          if (c_.items[j].inside() > 0) add(j, std::min(a.inside(), c_.items[j].inside()));
+        }
+      }
+      for (const std::uint32_t j : columns_) {  // similarity breaks ties
+        assignment_.entry(j, row_[j] + 1e-3 * static_cast<double>(item_sim_[i * items_c_ + first_c + j]));
+        row_[j] = 0;
+      }
+      assignment_.end_row();
+    }
+    assignment_.solve();
+    for (std::uint32_t i = first_e; i < last_e; ++i) {
+      const std::uint32_t j = assignment_.partner()[i - first_e];
+      if (j == kNone) continue;
+      item_[i] = first_c + j;
+      item_back_[first_c + j] = i;
+    }
+    if (small) continue;
+    columns_.clear();
+    for (std::uint32_t j = first_c; j < last_c; ++j) {
+      if (item_back_[j] == kNone) columns_.push_back(j);
+    }
+    for (std::uint32_t i = first_e; i < last_e && !columns_.empty(); ++i) {
+      if (item_[i] != kNone) continue;
+      double most = 0;
+      std::size_t best = 0;
+      for (std::size_t n = 0; n < std::min<std::size_t>(columns_.size(), 100); ++n) {
+        const double value = background(e_.items[i], c_.items[columns_[n]]);
+        if (value <= most) continue;
+        most = value;
+        best = n;
+      }
+      if (most == 0) continue;
+      item_[i] = columns_[best];
+      item_back_[columns_[best]] = i;
+      columns_[best] = columns_.back();
+      columns_.pop_back();
+    }
+  }
+}
+
+/// For each pair of nets: how many pins of the current item pairs would sit on it.
+void Aligner::count_votes() {
+  for (const std::size_t at : voted_) votes_[at] = 0;
+  voted_.clear();
+  for (std::uint32_t i = 0; i < item_.size(); ++i) {
+    if (item_[i] == kNone) continue;
+    for_each_slot(e_, c_, to_c_, e_.items[i], c_.items[item_[i]],
+                  [&](const Contact* x, const Contact* x_end, const Contact* y, const Contact* y_end) {
+                    for (; x != x_end; ++x) {
+                      for (const Contact* t = y; t != y_end; ++t) {
+                        const std::size_t at = x->net * nets_c_ + t->net;
+                        if (votes_[at] == 0) voted_.push_back(at);
+                        votes_[at] += std::min(x->count, t->count);
+                      }
+                    }
+                  });
+  }
+}
+
+/// The best pairs of nets for the votes that were counted.
+void Aligner::pair_nets() {
+  std::sort(voted_.begin(), voted_.end());
+  assignment_.clear(nets_c_);
+  rows_.clear();
+  for (std::size_t k = 0; k < voted_.size();) {
+    const std::size_t p = voted_[k] / nets_c_;
+    rows_.push_back(static_cast<std::uint32_t>(p));
+    for (; k < voted_.size() && voted_[k] / nets_c_ == p; ++k) {
+      const std::size_t at = voted_[k], q = at % nets_c_;
+      if (value_[at] == 0) continue;
+      assignment_.entry(static_cast<std::uint32_t>(q), connections(e_.role[p], c_.role[q], votes_[at]) +
+                                                           0.01 * votes_[at] + 1e-3 * static_cast<double>(net_sim_[at]));
+    }
+    assignment_.end_row();
+  }
+  assignment_.solve();
+  std::fill(net_.begin(), net_.end(), kNone);
+  for (std::size_t r = 0; r < rows_.size(); ++r) net_[rows_[r]] = assignment_.partner()[r];
+}
+
+/// Connections that the current maps keep. The votes have to belong to the current item map.
+double Aligner::kept() const {
+  double sum = 0;
+  for (std::size_t p = 0; p < net_.size(); ++p) {
+    if (net_[p] != kNone) sum += connections(e_.role[p], c_.role[net_[p]], votes_[p * nets_c_ + net_[p]]);
+  }
+  for (std::size_t i = 0; i < item_.size(); ++i) {
+    if (item_[i] != kNone) sum += std::min(e_.items[i].inside(), c_.items[item_[i]].inside());
+  }
+  return sum;
+}
+
+void Aligner::polish() {
+  if (best_.kept > 0 && net_ == best_.net) return;  // back to where the last polishing ended
+  count_votes();
+  for (Alignment now{kept(), net_, item_};; now = {kept(), net_, item_}) {
+    pair_items();
+    count_votes();
+    pair_nets();
+    const bool better = kept() > now.kept + 1e-9;
+    if (better && net_ != now.net) continue;
+    if (better) now = {kept(), net_, item_};
+    if (now.kept > best_.kept + 1e-9) best_ = std::move(now);
+    return;
+  }
+}
+
+// -- step 4: restarts -------------------------------------------------------------------------------------------------
+
+std::uint64_t Aligner::random() { return mix(random_state_++); }
+
+/// One more start, from the most similar pair of items that the best map does not use. False if there is none.
+bool Aligner::start() {
+  Offer seed{-1, kNone, kNone};
+  for (std::uint32_t i = 0; i < e_.items.size(); ++i) {
+    const std::uint32_t kind = to_c_.kind[e_.items[i].kind];
+    if (kind == kNone) continue;
+    for (std::uint32_t j = c_.kind_first[kind]; j < c_.kind_first[kind + 1]; ++j) {
+      const double sim = static_cast<double>(item_sim_[i * items_c_ + j]);
+      if (sim > seed.value && !seed_used_[i * items_c_ + j] && best_.item[i] != j) seed = {sim, i, j};
+    }
+  }
+  if (seed.i == kNone) return false;
+  seed_used_[seed.i * items_c_ + seed.j] = 1;
+
+  net_.assign(e_.net_count(), kNone);
+  net_back_.assign(nets_c_, kNone);
+  item_.assign(e_.items.size(), kNone);
+  item_back_.assign(items_c_, kNone);
+  for (const Role role : {Role::power, Role::ground}) {  // with one supply on each side there is no choice
+    if (std::count(e_.role.begin(), e_.role.end(), role) != 1) continue;
+    if (std::count(c_.role.begin(), c_.role.end(), role) != 1) continue;
+    const auto p = static_cast<std::uint32_t>(std::find(e_.role.begin(), e_.role.end(), role) - e_.role.begin());
+    const auto q = static_cast<std::uint32_t>(std::find(c_.role.begin(), c_.role.end(), role) - c_.role.begin());
+    net_[p] = q;
+    net_back_[q] = p;
+  }
+  seed.value = promise(seed.i, seed.j, nullptr);
+  std::vector<Offer> heap{seed};
+  grow(heap);
+  polish();
+  return true;
+}
+
+/// Forgets a part of the best maps, everything around one item, preferably where pins do not line up, and grows it again.
+void Aligner::kick() {
+  net_ = best_.net;
+  item_ = best_.item;
+  rows_.clear();
+  for (std::uint32_t i = 0; i < item_.size(); ++i) {
+    double most = 0;
+    for (std::uint32_t x = e_.items[i].contacts; x < e_.items[i].contacts_end; ++x) {
+      most += static_cast<double>(best_value_[e_.contacts[x].net]) * e_.contacts[x].count;
+    }
+    if (item_[i] == kNone || gain(i, item_[i]) < most - 1e-9) rows_.push_back(i);
+  }
+  const std::uint32_t centre = !rows_.empty() && chance(0.8)
+                                   ? rows_[random() % rows_.size()]
+                                   : static_cast<std::uint32_t>(random() % item_.size());
+  const auto forget = [&](std::uint32_t i) {
+    item_[i] = kNone;
+    for (std::uint32_t x = e_.items[i].contacts; x < e_.items[i].contacts_end; ++x) {
+      const std::uint32_t p = e_.contacts[x].net;
+      if (e_.role[p] == Role::signal || chance(0.2)) net_[p] = kNone;
+    }
+  };
+  rows_.clear();
+  for (std::uint32_t x = e_.items[centre].contacts; x < e_.items[centre].contacts_end; ++x) {
+    const std::uint32_t p = e_.contacts[x].net;
+    if (e_.role[p] != Role::signal) continue;
+    for (const View::User* u = e_.users_begin(p, 0); u != e_.users_begin(p + 1, 0); ++u) rows_.push_back(u->item);
+  }
+  std::sort(rows_.begin(), rows_.end());
+  rows_.erase(std::unique(rows_.begin(), rows_.end()), rows_.end());
+  for (const std::uint32_t i : rows_) {
+    if (i != centre && chance(0.7)) forget(i);
+  }
+  forget(centre);
+  net_back_.assign(nets_c_, kNone);
+  item_back_.assign(items_c_, kNone);
+  for (std::uint32_t p = 0; p < net_.size(); ++p) {
+    if (net_[p] != kNone) net_back_[net_[p]] = p;
+  }
+  for (std::uint32_t i = 0; i < item_.size(); ++i) {
+    if (item_[i] != kNone) item_back_[item_[i]] = i;
+  }
+  std::vector<Offer> heap;
+  for (std::uint32_t p = 0; p < net_.size(); ++p) {
+    if (net_[p] != kNone) offer_neighbours(p, net_[p], heap);
+  }
+  grow(heap);
+  polish();
+}
+
+void Aligner::search(int starts, int kicks) {
+  const auto done = [&] { return best_.kept >= bound_ - 1e-9; };
+  while (starts-- > 0 && !done() && start()) {
+  }
+  while (kicks-- > 0 && !done()) kick();
+}
+
+}  // namespace sgm

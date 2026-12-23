@@ -1,0 +1,53 @@
+// Circuits for the tests, and ways to disguise and to change them.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "sgm/circuit.h"
+
+namespace check {
+
+/// Random numbers that are the same on every machine.
+class Random {
+ public:
+  explicit Random(std::uint64_t seed) : state_(seed) {}
+  std::uint64_t bits();
+  /// 0 .. n - 1
+  std::size_t below(std::size_t n) { return static_cast<std::size_t>(bits() % n); }
+  /// least .. most
+  std::size_t between(std::size_t least, std::size_t most) { return least + below(most - least + 1); }
+  /// 0 .. 1
+  double share() { return static_cast<double>(bits() >> 11) * 0x1p-53; }
+  bool chance(double p) { return share() < p; }
+  template <class T>
+  const T& pick(const std::vector<T>& list) {
+    return list[below(list.size())];
+  }
+  template <class T>
+  void shuffle(std::vector<T>& list) {
+    for (std::size_t i = list.size(); i > 1; --i) std::swap(list[i - 1], list[below(i)]);
+  }
+
+ private:
+  std::uint64_t state_;
+};
+
+/// The circuits of tests/circuits/<name>.sp.
+std::vector<sgm::Circuit> library(const std::string& name);
+
+/// The same circuit with nets and devices in another order.
+sgm::Circuit shuffled(const sgm::Circuit& circuit, Random& random);
+
+/// The same circuit as somebody else would have drawn it: other names and sizes, drain and source exchanged, fingers,
+/// long channels made of units, another order in series stacks, stacks laid out side by side, dummies, decaps, antenna
+/// diodes, nets split by a metal resistor. Without telling supplies, those have names that say nothing, too.
+sgm::Circuit disguised(const sgm::Circuit& circuit, Random& random, bool telling_supplies = true);
+
+/// Another circuit: `steps` times, a random device is added, removed or connected to something else.
+sgm::Circuit changed(const sgm::Circuit& circuit, Random& random, int steps);
+
+}  // namespace check

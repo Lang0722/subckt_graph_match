@@ -1,5 +1,5 @@
-__pycache__/
-*.pyc
+# Builds
+/build*/
 
 # Your own netlists and results. They stay on your machine and are never committed.
 /ex/
@@ -7,3 +7,4 @@ __pycache__/
 /report.html
 /matches.csv
 /matches.json
+/matches.jsonl

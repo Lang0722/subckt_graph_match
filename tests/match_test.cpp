@@ -1,0 +1,527 @@
+// The matcher as a whole, through its public interface.
+#include <algorithm>
+#include <map>
+#include <set>
+#include <stdexcept>
+
+#include "check.h"
+#include "circuits.h"
+#include "referee.h"
+#include "sgm/json.h"
+#include "sgm/matcher.h"
+
+using check::Random;
+using namespace sgm;
+
+namespace {
+
+std::vector<Circuit> whole_library() {
+  std::vector<Circuit> out;
+  for (const char* file : {"examples", "variants", "others"}) {
+    for (Circuit& c : check::library(file)) out.push_back(std::move(c));
+  }
+  return out;
+}
+
+Matcher matcher_for(const std::vector<Circuit>& examples, const Options& options = {}) {
+  Matcher out(options);
+  for (const Circuit& c : examples) out.add_example(c);
+  return out;
+}
+
+bool is_proof(Verdict v) { return v == Verdict::identical || v == Verdict::equivalent; }
+
+/// Both circuits in one. The pins of the first are connected to nets of the second, supplies to supplies.
+Circuit embedded(const Circuit& inner, const Circuit& around, Random& random) {
+  Circuit out = around;
+  out.name = inner.name + " in " + around.name;
+  std::vector<std::uint32_t> number(inner.nets.size()), free;
+  std::set<std::string> supplies{"vdd", "vddl", "vddh", "vpp", "vss", "vbb"};
+  for (std::uint32_t n = 0; n < around.nets.size(); ++n) {
+    if (supplies.count(around.nets[n].name) == 0) free.push_back(n);
+  }
+  random.shuffle(free);
+  for (std::uint32_t n = 0; n < inner.nets.size(); ++n) {
+    const Net& net = inner.nets[n];
+    const auto same = std::find_if(out.nets.begin(), out.nets.end(), [&](const Net& x) { return x.name == net.name; });
+    if (net.port && supplies.count(net.name) != 0 && same != out.nets.end()) {
+      number[n] = static_cast<std::uint32_t>(same - out.nets.begin());
+    } else if (net.port && supplies.count(net.name) == 0 && !free.empty() && random.chance(0.7)) {
+      number[n] = free.back();
+      free.pop_back();
+    } else {
+      number[n] = static_cast<std::uint32_t>(out.nets.size());
+      out.nets.push_back({supplies.count(net.name) != 0 ? net.name : "inner_" + net.name, net.role, net.port});
+    }
+  }
+  for (Device d : inner.devices) {
+    d.name = "inner_" + d.name;
+    for (std::uint32_t& n : d.pins) n = number[n];
+    out.devices.push_back(std::move(d));
+  }
+  return out;
+}
+
+/// Are nets and devices listed in the order of the example, its pins first?
+bool in_natural_order(const Match& m, const Circuit& example) {
+  std::vector<std::size_t> nets, devices;
+  for (const auto& pair : m.nets) {
+    const auto net = std::find_if(example.nets.begin(), example.nets.end(), [&](const Net& n) { return n.name == pair.first; });
+    nets.push_back(static_cast<std::size_t>(net - example.nets.begin()) + (net->port ? 0 : example.nets.size()));
+  }
+  for (const auto& pair : m.devices) {
+    const auto device = std::find_if(example.devices.begin(), example.devices.end(),
+                                     [&](const Device& d) { return d.name == pair.first.names[0]; });
+    devices.push_back(static_cast<std::size_t>(device - example.devices.begin()));
+  }
+  return std::is_sorted(nets.begin(), nets.end()) && std::is_sorted(devices.begin(), devices.end());
+}
+
+/// NMOS and PMOS, supply and ground exchanged.
+Circuit upside_down(const Circuit& circuit) {
+  Circuit out = circuit;
+  const std::map<std::string, std::string> supplies{{"vdd", "vss"}, {"vss", "vdd"}, {"vddl", "vssl"}, {"vddh", "vssh"},
+                                                    {"vpp", "vbb"}, {"vbb", "vpp"}};
+  for (Net& n : out.nets) {
+    if (const auto it = supplies.find(n.name); it != supplies.end() && n.port) n.name = it->second;
+  }
+  for (Device& d : out.devices) {
+    if (d.type == "nmos" || d.type == "pmos") d.type = d.type == "nmos" ? "pmos" : "nmos";
+    if (d.type == "npn" || d.type == "pnp") d.type = d.type == "npn" ? "pnp" : "npn";
+    if (d.type == "diode") std::swap(d.pins[0], d.pins[1]);
+  }
+  return out;
+}
+
+/// What a result says, apart from names. It must not depend on the order of nets and devices.
+std::string gist(const Result& r) {
+  std::string out = std::string(to_text(r.status)) + " " + std::to_string(r.devices.total());
+  for (const Match& m : r.matches) {
+    char text[200];
+    std::snprintf(text, sizeof text, " | %s %s%s%s %.9f %.9f %zu/%zu/%zu/%zu/%zu", m.name.c_str(), to_text(m.verdict),
+                  m.swapped ? " swapped" : "", m.same_function ? " function" : "", m.score, m.size_agreement, m.nets.size(),
+                  m.devices.size(), m.missing.size(), m.extra.size(), m.rewired.size());
+    out += text;
+    for (const std::string& n : m.notes) out += " " + n;
+  }
+  for (const std::string& n : r.notes) out += " " + n;
+  return out;
+}
+
+/// Devices of a few types between random nets, with odd names, roles and sizes.
+Circuit nonsense(Random& random) {
+  static const std::vector<std::vector<std::string>> kinds{
+      {"nmos"}, {"nmos", "pmos"}, {"mos", "wire"}, {"res"}, {"nmos", "pmos", "res", "cap", "wire"},
+      {"nmos", "ind", "diode", "npn", "odd", "wire"}};
+  static const std::vector<std::string> names{"vdd", "vss", "0", "gnd!", "a", "clk", "vbb", ""};
+  static const std::vector<double> sizes{0, 1, 2.5, -3, 1e300};
+  const std::vector<std::string>& types = random.pick(kinds);
+  const double outside = random.share() / 2, declared = random.share() / 3;
+  Circuit c;
+  c.name = "nonsense";
+  const std::size_t nets = random.between(2, 14), gates = random.between(1, nets), devices = random.between(1, 40);
+  for (std::size_t n = 0; n < nets; ++n) {
+    const Role role = random.chance(declared) ? static_cast<Role>(random.below(4)) : Role::automatic;
+    c.nets.push_back({random.pick(names) + (random.chance(0.7) ? std::to_string(n) : ""), role, random.chance(outside)});
+  }
+  for (std::size_t k = 0; k < devices; ++k) {
+    Device d{"d" + std::to_string(k), random.pick(types), {}, random.pick(sizes)};
+    const bool mos = d.type.size() >= 3 && d.type.substr(d.type.size() - 3) == "mos";
+    const std::size_t pins = mos ? 4 : d.type == "npn" ? 3 : d.type == "odd" ? 5 : 2;
+    for (std::size_t p = 0; p < pins; ++p) {
+      d.pins.push_back(static_cast<std::uint32_t>(random.below(mos && p == 1 ? gates : nets)));
+    }
+    c.devices.push_back(std::move(d));
+  }
+  return c;
+}
+
+Circuit inverter_chain(int length, double size = 10) {
+  CircuitBuilder c("chain" + std::to_string(length));
+  c.port("in").port("out").port("vdd").port("vss");
+  for (int k = 0; k < length; ++k) {
+    const std::string a = k == 0 ? "in" : "n" + std::to_string(k), z = k + 1 == length ? "out" : "n" + std::to_string(k + 1);
+    c.device("nmos", "mn" + std::to_string(k), {z, a, "vss", "vss"}, size);
+    c.device("pmos", "mp" + std::to_string(k), {z, a, "vdd", "vdd"}, 2 * size);
+  }
+  return c.build();
+}
+
+}  // namespace
+
+TEST("match: a disguised copy is the same circuit, and every net and device has its right partner") {
+  Random random(31);
+  int equivalent = 0, wrong_maps = 0, noticed = 0;
+  for (const Circuit& c : whole_library()) {
+    const Matcher matcher = matcher_for({c});
+    for (int k = 0; k < 20; ++k) {
+      const Circuit copy = k < 5 ? check::shuffled(c, random) : check::disguised(c, random);
+      Result r = matcher.match(copy);
+      const std::string about = c.name + ", copy " + std::to_string(k);
+      CHECK(r.status == Status::same, about + " " + gist(r));
+      if (r.matches.empty()) continue;
+      Match& m = r.matches[0];
+      CHECK(is_proof(m.verdict) && !m.swapped && m.score == 100, about);
+      const bool has_sizes = std::any_of(c.devices.begin(), c.devices.end(), [](const Device& d) { return d.size > 0; });
+      CHECK(k >= 5 || m.verdict == Verdict::identical, about);
+      CHECK(k >= 5 || m.size_agreement == (has_sizes ? 1 : -1), about + " " + std::to_string(m.size_agreement));
+      equivalent += m.verdict == Verdict::equivalent;
+      const std::string wrong = check::objection(c, copy, m, random);
+      CHECK(wrong.empty(), about + ": " + wrong);
+      CHECK(in_natural_order(m, c), about);
+      if (m.nets.size() > 5) {  // would the referee notice a wrong map?
+        const std::size_t a = random.below(m.nets.size());
+        std::swap(m.nets[a].second, m.nets[(a + 1 + random.below(m.nets.size() - 1)) % m.nets.size()].second);
+        ++wrong_maps;
+        noticed += !check::objection(c, copy, m, random).empty();
+      }
+    }
+  }
+  CHECK(equivalent > 100, std::to_string(equivalent));
+  CHECK(noticed > 0.97 * wrong_maps, std::to_string(noticed) + " of " + std::to_string(wrong_maps));
+}
+
+TEST("match: a circuit is found inside a bigger one") {
+  Random random(32);
+  const std::vector<Circuit> examples = check::library("examples"), others = check::library("variants");
+  Options options;
+  options.min_score = 0;  // a small part of something big scores little
+  int found = 0, tried = 0;
+  for (const Circuit& e : examples) {
+    const Matcher matcher = matcher_for({e}, options);
+    for (int k = 0; k < 12; ++k) {
+      const Circuit big = check::shuffled(embedded(e, random.pick(others), random), random);
+      const Result r = matcher.match(big);
+      ++tried;
+      if (r.matches.empty() || r.matches[0].verdict != Verdict::contains) continue;
+      ++found;
+      CHECK(r.matches[0].coverage == 1 && r.matches[0].purity < 1 && r.matches[0].missing.empty(), big.name);
+      const std::string wrong = check::objection(e, big, r.matches[0], random);
+      CHECK(wrong.empty(), big.name + ": " + wrong);
+
+      const Result other_way = matcher_for({big}, options).match(e);  // and the other way round
+      CHECK(!other_way.matches.empty() && other_way.matches[0].verdict == Verdict::part_of, big.name);
+      if (other_way.matches.empty()) continue;
+      const std::string wrong_too = check::objection(big, e, other_way.matches[0], random);
+      CHECK(wrong_too.empty(), big.name + ", part of: " + wrong_too);
+    }
+  }
+  CHECK(found > 0.95 * tried, std::to_string(found) + " of " + std::to_string(tried));
+}
+
+TEST("match: with NMOS and PMOS exchanged") {
+  Random random(33);
+  Options no_swap;
+  no_swap.try_swapped = false;
+  int swapped = 0;
+  for (const Circuit& c : whole_library()) {
+    const Circuit other = check::shuffled(upside_down(c), random);
+    const Result r = matcher_for({c}).match(other);
+    CHECK(!r.matches.empty(), c.name);
+    if (r.matches.empty() || r.status == Status::same) continue;  // some look the same upside down
+    const Match& m = r.matches[0];
+    if (!m.swapped && (m.same_function || m.score > 90)) continue;  // some nearly do
+    ++swapped;
+    CHECK(m.swapped && is_proof(m.verdict) && std::abs(m.score - 90) < 1e-9, c.name + " " + gist(r));
+    CHECK(m.size_agreement == 1 || m.size_agreement == -1, c.name + " " + gist(r));
+    const std::string wrong = check::objection(c, other, m, random);
+    CHECK(wrong.empty(), c.name + ": " + wrong);
+    for (const Match& x : matcher_for({c}, no_swap).match(other).matches) CHECK(!x.swapped, c.name);
+  }
+  CHECK(swapped > 80, std::to_string(swapped));
+}
+
+TEST("match: results do not depend on the order of nets, devices, examples or calls") {
+  Random random(34);
+  const std::vector<Circuit> examples = check::library("examples");
+  std::vector<Circuit> candidates = whole_library();
+  for (const Circuit& e : examples) {
+    for (int steps = 1; steps <= 3; ++steps) candidates.push_back(check::changed(e, random, steps));
+  }
+  const Matcher matcher = matcher_for(examples);
+  for (const Circuit& c : candidates) {
+    const Circuit again = check::shuffled(c, random);
+    const std::string first = gist(matcher.match(c));
+    CHECK_EQUAL(gist(matcher.match(again)), first, c.name);                // from memory
+    CHECK_EQUAL(gist(matcher_for(examples).match(again)), first, c.name);  // calculated again
+  }
+}
+
+TEST("match: circuits that make no sense still equal their copies") {
+  Random random(35);
+  int compared = 0;
+  for (int round = 0; round < 1500; ++round) {
+    const Circuit c = nonsense(random);
+    Circuit copy = check::shuffled(c, random);
+    for (Device& d : copy.devices) {  // the ends of these mean the same
+      const bool two = d.type == "res" || d.type == "cap" || d.type == "ind" || d.type == "wire";
+      if ((two || d.pins.size() == 4) && random.chance(0.5)) std::swap(d.pins[0], d.pins[two ? 1 : 2]);
+    }
+    Options options;
+    options.ignore_rc = random.chance(0.2);
+    options.keep_dummies = random.chance(0.3);
+    const Result r = matcher_for({c}, options).match(copy);
+    if (r.devices.total() == 0) continue;  // nothing is left of it
+    ++compared;
+    CHECK(r.status == Status::same, to_json(c) + "\n" + to_json(copy));
+  }
+  CHECK(compared > 1000, std::to_string(compared));
+}
+
+TEST("match: one by one, all at once, as a stream, on any number of threads") {
+  Random random(35);
+  const std::vector<Circuit> examples = check::library("examples");
+  std::vector<Circuit> candidates;
+  for (int k = 0; k < 300; ++k) {
+    candidates.push_back(check::changed(random.pick(examples), random, static_cast<int>(random.below(4))));
+    candidates.back().name = "candidate " + std::to_string(k);
+  }
+  std::vector<std::string> want;
+  const Matcher matcher = matcher_for(examples);
+  for (const Circuit& c : candidates) want.push_back(to_json(matcher.match(c)));
+  for (const int threads : {1, 2, 7}) {
+    Options options;
+    options.threads = threads;
+    const Matcher m = matcher_for(examples, options);
+    std::vector<std::string> got;
+    for (const Result& r : m.match_all(candidates)) got.push_back(to_json(r));
+    CHECK(got == want, std::to_string(threads) + " threads, all at once");
+    got.clear();
+    std::size_t next = 0;
+    m.match_stream(
+        [&]() -> Matcher::Loader {
+          if (next == candidates.size()) return nullptr;
+          return [&c = candidates[next++]] { return c; };
+        },
+        [&](Result&& r) { got.push_back(to_json(r)); });
+    CHECK(got == want, std::to_string(threads) + " threads, as a stream");
+  }
+  CHECK(matcher.match_all({}).empty());
+}
+
+TEST("match: errors while loading or saving stop the stream and reach the caller") {
+  for (int k = 0; k < 90; ++k) {  // often, because which mistakes show depends on how the threads happen to run
+    Options options;
+    options.threads = k % 5 == 0 ? 1 : 4;
+    const Matcher matcher = matcher_for({inverter_chain(3)}, options);
+    const int where = k % 3;  // in the loader, in next(), in done()
+    std::size_t asked = 0, received = 0;
+    std::string caught;
+    try {
+      matcher.match_stream(
+          [&]() -> Matcher::Loader {
+            if (++asked == 100 && where == 1) throw std::runtime_error("no more");
+            return [number = asked, where] {
+              if (number == 100 && where == 0) throw std::runtime_error("no more");
+              return inverter_chain(static_cast<int>(number % 5) + 1);
+            };
+          },
+          [&](Result&&) {
+            if (++received == 100 && where == 2) throw std::runtime_error("no more");
+          });
+    } catch (const std::runtime_error& e) {
+      caught = e.what();
+    }
+    CHECK_EQUAL(caught, "no more");
+    CHECK_EQUAL(received, where == 2 ? 100u : 99u);  // everything before the error, and nothing after it
+    CHECK(asked >= 100 && asked < 400, std::to_string(asked));
+  }
+  CircuitBuilder c("bad");
+  Circuit bad = c.device("nmos", "m1", {"a", "b", "c"}).build();
+  bad.devices[0].pins[1] = 77;
+  Matcher matcher;
+  std::string caught;
+  try {
+    matcher.add_example(bad);
+  } catch (const std::invalid_argument& e) {
+    caught = e.what();
+  }
+  CHECK_EQUAL(caught, "bad: device m1 refers to net number 77, but there are only 3");
+  CHECK_EQUAL(matcher.examples(), 0u);
+}
+
+TEST("match: circuits with nothing in them") {
+  const std::vector<Circuit> examples{inverter_chain(2), CircuitBuilder("nothing").port("a").build(), Circuit{}};
+  const Matcher matcher = matcher_for(examples);
+  CHECK(matcher.match(inverter_chain(2)).matches[0].name == "chain2");
+  CHECK(matcher.match(CircuitBuilder("one").device("res", "r", {"a", "b"}).build()).status == Status::no_match);
+  CHECK(Matcher().match(inverter_chain(2)).status == Status::no_match);
+  CHECK(matcher.match(CircuitBuilder("no pins").device("logo", "x", {}).build()).status == Status::no_match);
+  CHECK_EQUAL(gist(matcher.match(CircuitBuilder("empty").port("b").build())),
+              "NO MATCH 0 there is nothing in it to compare");
+}
+
+TEST("options: supplies") {
+  const auto gates = [](const char* power, Role role) {  // without wells, so that only the names can tell
+    CircuitBuilder c("gates");
+    c.port("a").port("b").port("z").port(power, role).port("vss");
+    c.device("nmos", "m1", {"x", "a", "vss"}, 1).device("pmos", "m2", {"x", "a", power}, 1);
+    c.device("nmos", "m3", {"z", "x", "y"}, 1).device("nmos", "m4", {"y", "b", "vss"}, 1);
+    c.device("pmos", "m5", {"z", "x", power}, 1).device("pmos", "m6", {"z", "b", power}, 1);
+    return c.build();
+  };
+  const Circuit example = gates("vdd", Role::automatic);
+  const auto verdict = [&](const Circuit& candidate, const Options& options) {
+    const Result r = matcher_for({example}, options).match(candidate);
+    return r.matches.empty() ? Verdict::different : r.matches[0].verdict;
+  };
+  Options options;
+  CHECK(verdict(gates("supply7", Role::automatic), options) == Verdict::equivalent);
+  CHECK(verdict(gates("supply7", Role::power), options) == Verdict::identical);
+  options.power_names = {"supply*"};
+  CHECK(verdict(gates("supply7", Role::automatic), options) == Verdict::identical);
+}
+
+TEST("options: dummies, parasitic R and C") {
+  const Circuit example = inverter_chain(4);
+  Circuit extracted = example;
+  const auto net = [&](const char* name) {
+    extracted.nets.push_back({name, Role::automatic, false});
+    return static_cast<std::uint32_t>(extracted.nets.size() - 1);
+  };
+  const auto number = [&](const char* name) {
+    for (std::uint32_t n = 0; n < extracted.nets.size(); ++n) {
+      if (extracted.nets[n].name == name) return n;
+    }
+    throw std::runtime_error("no such net");
+  };
+  const std::uint32_t half = net("n1_far"), n1 = number("n1"), vss = number("vss");
+  for (Device& d : extracted.devices) {
+    if (d.pins[1] == n1) d.pins[1] = half;
+  }
+  extracted.devices.push_back({"r1", "res", {n1, half}, 12});
+  extracted.devices.push_back({"c1", "cap", {half, vss}, 1e-15});
+  Options options;
+  CHECK(matcher_for({example}, options).match(extracted).status != Status::same);
+  options.ignore_rc = true;
+  CHECK(matcher_for({example}, options).match(extracted).status == Status::same);
+
+  Circuit with_dummy = example;
+  with_dummy.devices.push_back({"dummy", "nmos", {n1, vss, vss, vss}, 10});
+  options = Options();
+  CHECK(matcher_for({example}, options).match(with_dummy).status == Status::same);
+  options.keep_dummies = true;
+  const Result r = matcher_for({example}, options).match(with_dummy);
+  CHECK(r.status != Status::same);
+  CHECK(r.matches.size() == 1 && r.matches[0].extra.size() == 1 && r.matches[0].extra[0].names[0] == "dummy", gist(r));
+}
+
+TEST("options: how much is reported, and from which score on") {
+  Random random(36);
+  const std::vector<Circuit> examples = check::library("examples");
+  for (const std::size_t top : {1u, 2u, 5u}) {
+    for (const double least : {40.0, 65.0, 80.0}) {
+      Options options;
+      options.top = top;
+      options.min_score = least;
+      const Matcher matcher = matcher_for(examples, options);
+      std::size_t most = 0;
+      for (const Circuit& c : check::library("variants")) {
+        const Result r = matcher.match(c);
+        most = std::max(most, r.matches.size());
+        CHECK_EQUAL(r.matches.empty(), r.status == Status::no_match, c.name);
+        for (std::size_t k = 0; k < r.matches.size(); ++k) {
+          const Match& m = r.matches[k];
+          CHECK(m.score >= least || m.same_function || m.verdict == Verdict::contains, c.name);
+          CHECK(k == 0 || r.matches[k - 1].same_function || r.matches[k - 1].score > m.score - 0.1, c.name);
+        }
+      }
+      CHECK(most <= top && (least > 40 || most == top), std::to_string(most));
+    }
+  }
+}
+
+TEST("options: circuits that are too large to be scored") {
+  Options options;
+  options.max_devices = 20;
+  const Matcher matcher = matcher_for({inverter_chain(8), inverter_chain(30)}, options);
+  CHECK(matcher.match(inverter_chain(8)).status == Status::same);
+  CHECK(matcher.match(inverter_chain(30)).status == Status::same);
+  Circuit nearly = inverter_chain(30);
+  std::swap(nearly.devices[20].pins[0], nearly.devices[20].pins[1]);
+  const Result r = matcher.match(nearly);
+  CHECK(r.status == Status::review);
+  CHECK(!r.notes.empty() && r.notes.back() == "too large to be scored: chain30", gist(r));
+  options.max_devices = 100;
+  CHECK(matcher_for({inverter_chain(8), inverter_chain(30)}, options).match(nearly).status == Status::likely);
+}
+
+TEST("options: function") {
+  std::map<std::string, Circuit> library;
+  for (const Circuit& c : whole_library()) library.emplace(c.name, c);
+  Options options;
+  const Circuit &example = library.at("dff_tg"), &other = library.at("dff_tspc");
+  Result r = matcher_for({library.at("xor2"), example}, options).match(other);
+  CHECK(r.status == Status::same_function);
+  CHECK(r.matches.size() == 1 && r.matches[0].name == "dff_tg" && r.matches[0].same_function, gist(r));
+  std::map<std::string, std::string> pins(r.matches[0].pins.begin(), r.matches[0].pins.end());
+  CHECK(pins == (std::map<std::string, std::string>{{"clk", "clk"}, {"d", "d"}, {"q", "q"}}));
+  r = matcher_for({example}, options).match(library.at("dff_tspc__no_output_inverter"));
+  CHECK(r.status == Status::same_function && r.matches[0].notes[0].find("is inverted") != std::string::npos, gist(r));
+  options.compare_function = false;
+  CHECK(matcher_for({example}, options).match(other).status == Status::no_match);
+}
+
+TEST("sizes: do not count for the verdict, but decide between equal circuits") {
+  const Matcher matcher = matcher_for({inverter_chain(3, 40), inverter_chain(3, 12), inverter_chain(3, 1)});
+  const Result r = matcher.match(inverter_chain(3, 10));
+  CHECK(r.status == Status::same && r.matches.size() == 3);
+  CHECK_EQUAL(r.matches[0].example, 1u);
+  CHECK_EQUAL(r.matches[1].example, 0u);
+  CHECK_EQUAL(r.matches[2].example, 2u);
+  CHECK(std::abs(r.matches[0].size_agreement - 10.0 / 12) < 1e-9);
+  CHECK(std::abs(r.matches[1].size_agreement - 0.25) < 1e-9);
+  CHECK_EQUAL(matcher.match(inverter_chain(3, 0)).matches[0].size_agreement, -1);
+}
+
+TEST("types: gates with interchangeable inputs, closed boxes, transistors told apart by their wells") {
+  // A netlist of gates: which input of a NAND is used must only matter if its type says so.
+  const auto latch = [](bool other_way, const char* gate) {
+    CircuitBuilder c("latch");
+    c.port("s").port("r").port("q").port("qb");
+    if (other_way) {
+      c.device(gate, "x1", {"qb", "s", "q"}).device(gate, "x2", {"r", "q", "qb"});
+    } else {
+      c.device(gate, "x1", {"s", "qb", "q"}).device(gate, "x2", {"r", "q", "qb"});
+    }
+    c.device("inv_x4", "x3", {"q", "s"});
+    return c.build();
+  };
+  Options options;
+  CHECK(matcher_for({latch(false, "nand2")}, options).match(latch(true, "nand2")).status != Status::same);
+  options.types.add({"NAND2", Behaviour::block, "aab", 0, ""});
+  options.types.alias("nand2_hvt", "nand2");
+  CHECK(matcher_for({latch(false, "nand2")}, options).match(latch(true, "nand2")).status == Status::same);
+  CHECK(matcher_for({latch(false, "nand2")}, options).match(latch(true, "Nand2_HVT")).status == Status::same);
+  CHECK(matcher_for({latch(false, "nand2")}, options).match(latch(false, "nor2")).status != Status::same);
+  bool refused = false;
+  try {
+    options.types.alias("x", "no such type");
+  } catch (const std::invalid_argument&) {
+    refused = true;
+  }
+  CHECK(refused);
+
+  const auto gates = [](const char* n, const char* p) {
+    CircuitBuilder c("nor");
+    c.port("a").port("b").port("z").port("vdd").port("vss");
+    c.device(n, "m1", {"z", "a", "vss", "vss"}).device(n, "m2", {"z", "b", "vss", "vss"});
+    c.device(p, "m3", {"z", "a", "y", "vdd"}).device(p, "m4", {"y", "b", "vdd", "vdd"});
+    return c.build();
+  };
+  const Matcher matcher = matcher_for({gates("nmos", "pmos")});
+  CHECK(matcher.match(gates("mos", "mos")).status == Status::same);
+  CHECK(matcher.match(gates("NCH", "pfet")).status == Status::same);
+  CHECK(matcher.match(gates("pmos", "nmos")).status != Status::same);
+}
+
+TEST("speed: large circuits, equal and one inside the other") {
+  Random random(37);
+  const Circuit big = check::shuffled(inverter_chain(10000), random);
+  Result r = matcher_for({inverter_chain(5), inverter_chain(10000)}).match(big);
+  CHECK(r.status == Status::same && r.matches[0].name == "chain10000", gist(r));
+  Options options;
+  options.min_score = 0;
+  r = matcher_for({inverter_chain(5)}, options).match(big);
+  CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains && r.matches[0].coverage == 1, gist(r));
+}

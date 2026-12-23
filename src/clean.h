@@ -1,0 +1,89 @@
+// Clean-up: removes everything from a circuit that does not change what it is.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "reduce.h"
+#include "sgm/circuit.h"
+#include "sgm/matcher.h"
+
+namespace sgm {
+
+/// Disjoint groups of the numbers 0 .. n-1. Joining two groups takes constant time.
+class Groups {
+ public:
+  Groups() = default;
+  explicit Groups(std::size_t n) : next_(n) {
+    for (std::uint32_t i = 0; i < n; ++i) next_[i] = i;
+  }
+  /// a and b must be in different groups.
+  void join(std::uint32_t a, std::uint32_t b) { std::swap(next_[a], next_[b]); }
+  template <class F>
+  void for_each(std::uint32_t member, F&& f) const {
+    std::uint32_t i = member;
+    do {
+      f(i);
+      i = next_[i];
+    } while (i != member);
+  }
+
+ private:
+  std::vector<std::uint32_t> next_;
+};
+
+struct CleanNet {
+  std::uint32_t source;  ///< index in Circuit::nets, for its name
+  Role role;             ///< signal, power or ground
+  bool port;
+};
+
+/// Labels of pins that every transistor, resistor and capacitor has. Those of blocks start at kFirstBlockPin.
+inline constexpr std::uint32_t kEnd = 1, kGate = 2, kFirstBlockPin = 16;
+
+struct Pin {
+  NetId net;
+  std::uint32_t label;  ///< pins of a device with equal labels are interchangeable
+};
+
+/// A device after clean-up: it may stand for many fingers in parallel or units in series.
+struct Unit {
+  const DeviceType* type = nullptr;  ///< nullptr if the type is not in the table
+  std::uint64_t label = 0;           ///< equal for devices that can correspond to each other
+  Behaviour behaviour = Behaviour::block;
+  NetId a = kNone, b = kNone;  ///< transistors, resistors, capacitors: the two ends
+  NetId gate = kNone;          ///< transistors
+  std::vector<Pin> pins;       ///< diodes and blocks
+  double size = 0;
+  std::uint32_t device = 0;  ///< one of the devices it stands for, see Cleaned::merged
+
+  bool is_branch() const {
+    return behaviour == Behaviour::transistor || behaviour == Behaviour::resistor || behaviour == Behaviour::capacitor;
+  }
+};
+
+struct Cleaned {
+  const Circuit* source = nullptr;
+  std::vector<CleanNet> nets;
+  std::vector<Unit> units;
+  Groups merged;                                      ///< devices of the source that became one unit
+  std::vector<std::pair<std::string, int>> removed;  ///< what was dropped, and how often
+  std::vector<std::string> notes;
+
+  std::string net_name(NetId n) const { return source->nets[nets[n].source].name; }
+};
+
+DeviceCount count_devices(const Cleaned& circuit);
+
+/// How two sizes add up. Unknown sizes (0) stay unknown.
+double joined_size(Behaviour behaviour, bool in_series, double x, double y);
+
+/// The circuit and the options must outlive the result.
+Cleaned clean_up(const Circuit& circuit, const Options& options);
+
+/// The same circuit with NMOS and PMOS, and supply and ground, exchanged.
+Cleaned mirrored(const Cleaned& circuit, const DeviceTypes& types);
+
+}  // namespace sgm

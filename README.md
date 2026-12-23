@@ -1,125 +1,208 @@
 # Subckt graph match
 
-Finds which HSPICE subckts in a group are the same circuit as your example subckts. It compares the wiring as
-graphs. Subckt, net and device names are not compared, so renamed or restyled netlists still match. Names are only
-used to recognise supplies (`vdd`, `vss` ...) and device types (`nch`, `pch_svt_mac` ...).
+Takes a list of example circuits and any number of candidate circuits. For each candidate it finds the examples with a
+similar **topology** or the same **function**, and shows the evidence: which net is which, which device is which, and
+what is different.
 
-## Run the demo
+Circuits are compared as graphs. Names do not matter, so renamed or restyled netlists still match. They are only used to
+recognise supplies (`vdd`, `vss` ...).
 
-    python3 subckt_match.py --examples demo/examples --candidates demo/candidates --lib demo/cells \
-                            --truth demo/truth.csv --html report.html
+This is a C++17 library without dependencies. The matcher knows nothing about netlist formats: it takes nets and devices
+from whatever tool you have. A small SPICE reader and a command-line tool come along, so that you can use it right away.
 
-19 examples, 88 candidates with meaningless names, about 15 seconds. Open `report.html` to see the result.
-Python 3.6 or newer, nothing to install (tested on 3.11, 3.12 and 3.13). If numpy and scipy are present, large
-blocks run faster.
+## Build
 
-## Run it on your netlists
+```bash
+cmake -S . -B build
+```
 
-1. Put the example netlists in one folder and the candidate netlists in another.
-2. Check that a netlist is read correctly. Pick one subckt you know well:
+```bash
+cmake --build build -j4
+```
 
-       python3 subckt_match.py --examples ex --candidates cand --show my_sense_amp
+You need CMake 3.15 and a C++17 compiler. It was tested with GCC 9 and 13 and with Clang 18, on Linux. To run the tests:
+`cd build && ctest -j4`.
 
-   It lists the supplies, the device counts and every branch it sees.
-3. Run the match:
+## Try it
 
-       python3 subckt_match.py --examples ex --candidates cand --html report.html --csv matches.csv
+```bash
+build/subckt_match --examples demo/examples --candidates demo/candidates --lib demo/cells \
+                   --truth demo/truth.csv --html report.html
+```
 
-If something is read wrongly:
-
-| You see | Add |
-|---|---|
-| "called subckts have no definition" | `--lib folder_with_those_cells` |
-| a transistor or resistor macro is not recognised | `--map my_macro=n` (kinds: n p r c l d npn pnp block) |
-| a supply is not recognised | `--power "^vint"` or `--ground "^vneg"` |
-| extracted netlist with parasitic R and C | `--ignore-rc` |
+This compares 88 candidates with meaningless names with 19 examples, in less than 0.1 seconds. Open `report.html` to see
+the result. `subckt_match --help` lists all options.
 
 ## Read the result
 
 | Status | Meaning | What to do |
 |---|---|---|
-| SAME | proven to be the same circuit | accept |
-| LIKELY | score 85 or more, and at least 5 ahead of the next example | accept, glance at the differences |
-| REVIEW | score 65 to 85, a close race, a very small circuit, or an example inside a bigger block | look at the differences |
-| NO MATCH | nothing is close | skip |
+| SAME | Proven to be the same circuit, once fingers are merged and dummies are dropped | accept |
+| SAME FUNCTION | Wired differently, but it does the same. For logic circuits | accept, if the function is what you look for |
+| LIKELY | A variant: score 85 or more, and at least 5 ahead of the next example | accept, glance at the differences |
+| REVIEW | Related: score 65 to 85, a close race, a very small circuit, or an example inside a bigger block | look at the differences |
+| NO MATCH | Nothing is close | skip |
 
-The verdict says how the match was found:
+Each match also says how the two are related:
 
-- **IDENTICAL**: same graph after merging fingers and dropping dummies.
-- **EQUIVALENT**: the same circuit, but the order inside a series stack differs, or a supply was recognised on one
-  side only (the note says which).
+- **IDENTICAL**: the same graph.
+- **EQUIVALENT**: the same circuit, but the order inside a series stack differs, or a supply was recognised on one side
+  only. A note says which.
 - **CONTAINS** / **PART OF**: one circuit sits completely inside the other.
-- **SIMILAR**: not the same. The score is the average of two shares: how much of the example's wiring is found in
-  the candidate, and how much of the candidate's wiring the example explains.
-- **(N/P swapped)**: matches the example with NMOS and PMOS exchanged, such as a PMOS-input version of an amplifier.
+- **SIMILAR**: not the same. The score is the average of two shares: how much of the example's wiring is found in the
+  candidate, and how much of the candidate's wiring the example explains.
+- **(N/P swapped)**: matches with NMOS and PMOS exchanged, such as a PMOS-input version of an amplifier.
 
-The report also lists the net map (which candidate pin is `clk`), the device map, and what is extra, missing or
-connected differently.
+The first three are proofs. SIMILAR is the best pin-by-pin alignment that was found, with a list of what is extra,
+missing or connected differently.
 
-## Check the accuracy on your own blocks
+## Feed it from your own tools
 
-Write the answers you are sure of in a CSV with two columns, `candidate,example`. Use `none` for a candidate that
-should match nothing. Then add `--truth answers.csv`. The run prints the hit rate and lists every disagreement.
-To compare with another method, such as LLM subagents, put its picks in that file.
+**In C++.** Fill in nets and devices, and hand them over. [demo/own_input.cpp](demo/own_input.cpp) is a complete program.
 
-## Use it with AI agents
+```cpp
+#include "sgm/matcher.h"
 
-`--json matches.json` writes the status, net map and differences for each candidate. Let the graph step settle SAME
-and LIKELY, and send only the REVIEW rows to an agent, together with their listed differences.
+sgm::Circuit inverter = sgm::CircuitBuilder("inv")
+    .port("a").port("z").port("vdd", sgm::Role::power).port("vss", sgm::Role::ground)
+    .device("nmos", "mn", {"z", "a", "vss", "vss"}, 10)   // drain, gate, source, bulk; W/L
+    .device("pmos", "mp", {"z", "a", "vdd", "vdd"}, 20)
+    .build();
+
+sgm::Matcher matcher;                      // options, such as the minimum score, go in here
+matcher.add_example(inverter);             // as many as you like
+sgm::Result r = matcher.match(candidate);  // can be called from many threads at once
+```
+
+`r.status` is the answer, and `r.matches` holds the best examples with their score, net map, device map and differences.
+For large numbers of candidates, `match_stream()` loads and compares them on all cores without keeping them in memory.
+
+In your `CMakeLists.txt`, use `add_subdirectory(subckt_graph_match)` or, after `cmake --install build`,
+`find_package(sgm)`. Then link `sgm::sgm`. With `-DSGM_SPICE=OFF` only the matcher is built.
+
+**In any other language.** Write one JSON object per circuit and line, and pass the `.jsonl` file to `subckt_match` like
+a netlist. `--json FILE` writes the results in the same way. `--export FILE` turns SPICE files into this format.
+
+```json
+{"name": "inv", "ports": ["a", "z", "vdd", "vss"], "power": ["vdd"], "ground": ["vss"], "devices": [{"name": "mn", "type": "nmos", "pins": ["z", "a", "vss", "vss"], "size": 10}, {"name": "mp", "type": "pmos", "pins": ["z", "a", "vdd", "vdd"], "size": 20}]}
+```
+
+Only `devices` with `type` and `pins` are needed. Without `power` and `ground`, supplies are recognised by their names;
+without `ports`, nets with a loose end are taken for ports. The details are in [json.h](include/sgm/json.h).
+
+## Compare gates, blocks or anything else
+
+What the matcher does to a device follows from a table of types ([device_types.h](include/sgm/device_types.h)).
+Transistors, resistors, capacitors, inductors and diodes are in it. A type that is not in the table is a closed box whose
+pins are all different. Add your own types to say which pins are interchangeable:
+
+```cpp
+sgm::Options options;
+options.types.add({"nand2", sgm::Behaviour::block, "aab"});   // two equal inputs and an output
+options.types.alias("nch_svt_mac", "nmos");                   // another name for an NMOS
+```
+
+On the command line, the same is `--box nand2=aab--` ('-' = a pin that is not compared, here the supplies) and
+`--map nch_svt_mac=nmos`. With this, gate-level and block-level netlists can be compared, too.
+
+## Use it on SPICE files
+
+The reader takes HSPICE, CDL and similar netlists: hierarchy, parameters, `.include`, `.global`, PDK macros called with
+X. It is only an aid. To check that a circuit is read correctly, pick one that you know well:
+
+```bash
+build/subckt_match --examples ex --candidates cand --show my_sense_amp
+```
+
+This lists its supplies, device counts, inputs and outputs, and every branch. If something is wrong:
+
+| You see | Add |
+|---|---|
+| "cells are called but defined nowhere" | `--lib folder_with_those_cells` |
+| a transistor macro is taken for a box | `--map my_macro=nmos` |
+| a supply is not recognised | `--power "vint*"` or `--ground "vneg*"` |
+| many parasitic R and C from a layout | `--ignore-rc` |
+
+## Check the accuracy on your own circuits
+
+Write the answers that you are sure of into a CSV file with two columns, `candidate,example`. Use `none` for a candidate
+that should match nothing. With `--truth answers.csv`, the tool prints the hit rate and every disagreement.
 
 ## How it works
 
-1. Read and flatten. Handles hierarchy, parameters, `.include`, `.global`, PDK macros called with X, CDL style.
-2. Clean up. Merges fingers and unit R/C, ignores drain/source swaps, drops dummies, decaps and antenna diodes.
-3. Exact tests. Graph isomorphism (same circuit) and subgraph isomorphism (one inside the other). Each positive
-   answer is checked pin by pin before it is reported.
-4. Alignment for the rest. Finds the net map and device map that keep the most connections. A pair is skipped only
-   when an upper bound proves it cannot reach the minimum score.
+1. **Clean up.** Merges fingers and units in series, ignores the order of drain and source, drops dummies, decaps and
+   antenna diodes.
+2. **Look up.** Each circuit gets a hash that only depends on its topology. A candidate with a known topology is
+   answered at once, whether it is the same as an example or was seen before among the candidates.
+3. **Exact tests.** Graph isomorphism by partition refinement (is it the same circuit?), and subgraph isomorphism by
+   constraint propagation (is one inside the other?), both also with series stacks in any order.
+4. **Alignment.** For the rest, a search finds the net map and the device map that keep the most connections. Examples
+   that cannot reach the minimum score or the best three are skipped, because an upper bound proves it.
+5. **Function.** Logic circuits are simulated with transistors as switches, through every state they can reach. The
+   result is reduced to the smallest state machine and compared with those of the examples, whatever the order of the
+   pins. So a transmission-gate XOR matches a static CMOS XOR, and one flip-flop another.
 
-A trained graph neural network was not used: it needs many labelled circuits and cannot prove a match.
+## Accuracy
 
-## Measured accuracy
+`build/tests/sgm_benchmark --rounds 30` disguises circuits with known answers and asks for the right one of 27 examples:
+other names, order, sizes and fingers, long channels made of units, added dummies and decaps.
 
-`python3 benchmark/benchmark.py` disguises circuits with known answers and asks for the right one of 27 examples.
+| The candidate is | Cases | Right example first | Accepted (SAME, SAME FUNCTION or LIKELY) |
+|---|---|---|---|
+| an exact copy, disguised | 1620 | 100% | 100%, all as SAME |
+| a hand-made design variant | 1920 | 96.9% | 74% |
+| changed at random in 1 place | 810 | 99.9% | 91% |
+| changed at random in 2 places | 810 | 98.9% | 69% |
+| changed at random in 3 places | 810 | 96.8% | 49% |
+| changed at random in 4 places | 810 | 91.7% | 32% |
+| another design for the same job | 90 | 100% | 100%, all as SAME FUNCTION |
+| not related to any example | 900 | | 0% |
 
-| Candidate is | Cases | Right example first | Simple graph kernel | Device counts |
-|---|---|---|---|---|
-| an exact copy, disguised | 162 | 100% | 100% | 88.9% |
-| a hand-made design variant | 192 | 96.9% | 93.8% | 28.9% |
-| changed at random in 1 place | 81 | 97.5% | 97.5% | 58.0% |
-| changed at random in 2 places | 81 | 100% | 91.4% | 40.5% |
-| changed at random in 3 places | 81 | 98.8% | 88.9% | 32.9% |
-| changed at random in 4 places | 81 | 93.8% | 71.6% | 23.5% |
+None of the 7,770 candidates was accepted for a wrong example. Related circuits that are not accepted end up in REVIEW,
+rarely in NO MATCH. Of the unrelated ones, 63% end up in REVIEW because they share parts with an example, such as a latch
+or a current mirror, and the rest in NO MATCH.
 
-None of the 777 candidates was wrongly marked SAME or LIKELY, including 90 unrelated circuits.
+These are textbook circuits written for this test, not production netlists. Expect other numbers on yours, and measure
+them as described above.
 
-These are textbook circuits written for this test, not production netlists. 21 of them were written after the
-ranking method was fixed; on those it was right in 181 of 183 cases. That run also showed one wrong LIKELY, an
-inverter taken for a variant of a 3-transistor driver, which is why very small circuits now go to REVIEW.
+The parts are tested against independent answers: the search against brute force on small circuits, the function
+comparison against truth tables and state tables of random logic, and every reported map by switching the transistors of
+both circuits at random.
 
-The proofs and the search were also checked with other tools (those scripts are not in this repo):
+## Speed
 
-- 5,520 disguised copies: 5,505 proven to be the same circuit. Of the other 15, 8 had supplies without telling
-  names and 7 were a passive RC filter with a diode added (diodes are kept in cells that have no transistors).
-- networkx as referee on 4,186 pairs of different circuits and 3,603 single design changes: no wrong proof. In 5
-  cases an R or C had been added next to an existing one, and the tool merges those on purpose.
-- An exact solver as referee for the alignment search: best possible alignment found in 385 of 389 related pairs.
+Measured on 4 cores of a 2.1 GHz Xeon, with circuits of about 16 devices:
+
+| Task | Speed |
+|---|---|
+| 27 examples, all candidates different | about 1,000 candidates per second |
+| 200 examples, all candidates different | about 250 candidates per second |
+| 27 examples, candidates are copies of 124 topologies | about 13,000 candidates per second |
+| score one pair of circuits with 1,000 devices | less than 0.5 s |
+| prove that two circuits with 98,000 devices are the same | less than 1 s |
+
+60,000 different candidates needed 57 MB of memory.
 
 ## Limits
 
-- It compares wiring, not function. A transmission-gate XOR does not match a static CMOS XOR. Add one example per
-  topology you want to find.
-- Examples with fewer than about 6 transistors resemble many things. Trust only SAME for them.
-- W/L does not affect the score. It only orders candidates that score the same, and is shown in the report.
-- If supplies have no telling name and are not tied to any well, dummies may stay in and lower the score.
+- The function is compared for logic circuits only: up to 8 inputs and 400 devices, transistors as ideal switches, no
+  delays. It says nothing about analog circuits, pulse generators and plain buffers. Those are compared by their wiring.
+- The search for the best alignment is a heuristic, so a score can be a little lower than the best possible one.
+- Circuits with fewer than about 6 transistors resemble many things. Trust only SAME and SAME FUNCTION for them.
+- Large logic blocks resemble each other because many gates line up. Unrelated ones can score 70.
+- Circuits with more than 2,000 devices get no score, only exact answers. `--max-devices` changes that; the time grows
+  with the square of the size.
+- W/L does not affect the score. It decides between examples with the same score, and is shown in the report.
+- Which nets are pins of a circuit is not compared.
+- Supplies without a telling name are recognised by the wells tied to them. If there are none either, name them.
 
 ## Files
 
-| File | Purpose |
+| Folder | Content |
 |---|---|
-| `subckt_match.py` | the tool, one file |
-| `demo/` | examples, candidates, cells they call, answer key, result report |
-| `benchmark/benchmark.py` | the accuracy test above |
-| `benchmark/disguise.py` | rewrites a netlist so it looks different, or changes the circuit |
-| `benchmark/test_reader.py` | checks unusual HSPICE spellings |
-| `benchmark/circuits_*.sp` | the clean circuits used by the tests |
+| `include/sgm/` | the interface: `matcher.h`, `circuit.h`, `device_types.h`, `json.h`, `spice.h` |
+| `src/` | the matcher |
+| `spice/` | the SPICE reader, a library of its own |
+| `app/` | the command-line tool |
+| `demo/` | examples, candidates, answer key, result, and a program that uses the library |
+| `tests/` | tests and benchmark, with the circuits they use |

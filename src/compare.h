@@ -1,0 +1,77 @@
+// One example against one candidate: proofs first, a score if there is no proof.
+#pragma once
+
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "align.h"
+#include "clean.h"
+#include "proof.h"
+#include "sgm/matcher.h"
+#include "stacks.h"
+#include "view.h"
+
+namespace sgm {
+
+/// A circuit with everything that is needed to compare it.
+struct Prepared {
+  Cleaned circuit;
+  Parts units;
+  Chains chains;
+  Trees trees;
+  ProofGraph plain[2], folded[2];  ///< device by device, and with stacks as trees. [1] = supplies count as such
+  View views[2];                   ///< [0] with whole stacks, [1] with split ones
+  std::uint64_t keys[2];           ///< two circuits that can be proven to be the same have one of these in common
+};
+Prepared prepare(Cleaned circuit);
+
+/// Which list of parts the numbers in a Finding refer to.
+enum class Numbering : std::uint8_t { units, chains, trees };
+
+/// What is known about a pair, in numbers instead of names, so that it holds for every circuit with this topology.
+struct Finding {
+  struct Rewired {
+    std::uint32_t example, candidate;  ///< parts
+    bool gate;                         ///< the gate, or the other pins
+    std::vector<NetId> want, have;     ///< nets of the candidate, kNone = the example's net has no counterpart
+  };
+
+  Verdict verdict = Verdict::different;
+  Numbering numbering = Numbering::units;
+  double score = 0, coverage = 0, purity = 0, shared = 0;
+  std::vector<std::pair<NetId, NetId>> nets;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> parts;
+  std::vector<std::uint32_t> missing, extra;
+  std::vector<Rewired> rewired;
+  std::vector<const char*> notes;
+};
+
+/// Is it the same circuit? Fills in `out` if so.
+bool prove_same(const Prepared& example, const Prepared& candidate, Finding& out);
+/// Does one contain the other? Fills in `out` on `yes`. Both need at least one connection.
+Answer prove_inside(const Prepared& example, const Prepared& candidate, Finding& out);
+
+/// No alignment of the two can score more than this. Fast, but not as close as Scoring::bound().
+double quick_score_bound(const Prepared& example, const Prepared& candidate);
+
+/// The best alignment of a pair, looking at stacks both ways. Both circuits must outlive it.
+class Scoring {
+ public:
+  Scoring(const Prepared& example, const Prepared& candidate);
+
+  double bound() const { return std::max(bound_[0], bound_[1]); }  ///< no alignment can score more
+  double score() const { return score_; }
+  void search(int starts, int kicks);  ///< can be called again to search on
+  Finding finding() const;
+
+ private:
+  const Prepared& e_;
+  const Prepared& c_;
+  double weight_[2], bound_[2];
+  std::unique_ptr<Aligner> aligner_[2];
+  int best_ = 0;
+  double score_ = 0;
+};
+
+}  // namespace sgm
