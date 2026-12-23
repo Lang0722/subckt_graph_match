@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+
+# Your own netlists and results. They stay on your machine and are never committed.
+/ex/
+/cand/
+/report.html
+/matches.csv
+/matches.json

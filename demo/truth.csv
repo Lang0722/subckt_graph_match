@@ -1,0 +1,89 @@
+candidate,example,what it really is
+blk_001,none,tg_mux2
+blk_002,none,cml_latch
+blk_003,dff_tg,scan_mux
+blk_004,ota_folded,exact copy
+blk_005,ota_5t,source_degeneration
+blk_006,vco_ring5,seven_stage
+blk_007,none,tristate_pad_driver
+blk_008,ls_dcvs,contention_reduced
+blk_009,ota_folded,output_stage
+blk_010,double_tail_sa,local_clkb
+blk_011,none,cml_buffer
+blk_012,dram_blsa,no_column_select
+blk_013,strongarm_sa,two_input_pairs
+blk_014,dram_blsa,exact copy
+blk_015,none,rc_filter3
+blk_016,ota_5t,pmos_input
+blk_017,strongarm_sa,enable_and_output_inverters
+blk_018,ls_dcvs,exact copy
+blk_019,xor2,exact copy
+blk_020,none,charge_pump_pll
+blk_021,none,source_follower
+blk_022,vco_ring5,exact copy
+blk_023,none,muller_c
+blk_024,ota_folded,fully_differential
+blk_025,bandgap,startup
+blk_026,sram_6t,8t_read_port
+blk_027,dff_tg,external_clocks
+blk_028,none,hysteresis_comparator
+blk_029,double_tail_sa,output_inverters
+blk_030,vco_ring5,nmos_starved_with_enable
+blk_031,ldo,enable_and_nulling_resistor
+blk_032,none,current_dac4
+blk_033,bandgap,low_voltage_shunt
+blk_034,ldo,buffered_gate
+blk_035,none,decoder2to4
+blk_036,bias_beta,no_startup
+blk_037,vco_ring5,three_stage
+blk_038,clk_nonoverlap,exact copy
+blk_039,double_tail_sa,first_stage_regeneration
+blk_040,strongarm_sa,pmos_input
+blk_041,dff_tg,falling_edge
+blk_042,none,clock_gate
+blk_043,cp_doubler,local_clock_drivers
+blk_044,bias_beta,cascode_mirror
+blk_045,strongarm_sa,exact copy
+blk_046,dram_blsa,direct_sense_read
+blk_047,ls_dcvs,both_outputs_and_enable
+blk_048,cp_doubler,two_stage
+blk_049,sram_6t,dual_port
+blk_050,opamp_miller,triode_nulling_and_power_down
+blk_051,ls_dcvs,hv_cascode
+blk_052,dff_tspc,exact copy
+blk_053,double_tail_sa,exact copy
+blk_054,dff_tg,async_reset
+blk_055,strongarm_sa,no_internal_precharge
+blk_056,dram_blsa,isolation
+blk_057,schmitt,enable
+blk_058,schmitt,exact copy
+blk_059,bias_beta,exact copy
+blk_060,opamp_miller,pmos_input
+blk_061,opamp_miller,no_nulling_resistor
+blk_062,clk_nonoverlap,short_delay
+blk_063,ota_folded,nmos_input
+blk_064,none,delay_chain8
+blk_065,dff_tspc,no_output_inverter
+blk_066,swd_3t,exact copy
+blk_067,none,gilbert_mixer
+blk_068,clk_nonoverlap,nor_type
+blk_069,schmitt,output_inverter
+blk_070,opamp_miller,exact copy
+blk_071,none,full_adder_mirror
+blk_072,none,esd_power_clamp
+blk_073,dff_tspc,reset
+blk_074,dff_tg,exact copy
+blk_075,ota_5t,power_down
+blk_076,sram_6t,exact copy
+blk_077,xor2,output_buffer
+blk_078,dff_tg,feedback_inverter_plus_tg
+blk_079,none,resistor_ladder8
+blk_080,strongarm_sa,with_sr_latch
+blk_081,cp_doubler,exact copy
+blk_082,bandgap,exact copy
+blk_083,ldo,exact copy
+blk_084,none,aoi22
+blk_085,ota_5t,exact copy
+blk_086,xor2,xnor
+blk_087,none,nand4
+blk_088,none,shunt_feedback_tia

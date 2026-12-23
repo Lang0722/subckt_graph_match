@@ -1,0 +1,527 @@
+* demo candidates, style 4
+
+.subckt blk_003 gnd sig377 sig266 sig348 sig104 vdd_core sig308
+m20 sig104 sig309 vdd_core vdd_core pmos_lvt w='0.4*1u' l=40n
+m41 sig235 sig121 sig283 vdd_core pmos_lvt l=0.03u nfin=6 nf=2
+m27 sig306 sig217 sig31 gnd nmos_lvt w='2*1u' l=60n
+m38 sig121 sig217 gnd gnd nmos_lvt w=3u l=0.06u
+m30 sig348 sig377 sig48 vdd_core pmos_lvt w=2u l=0.03u
+m13 sig31 sig217 sig381 vdd_core pmos_lvt l=0.03u nfin=2 nf=2
+m10 gnd sig309 sig104 gnd nmos_lvt l=0.04u nfin=2 nf=2
+m44 sig102 sig48 gnd gnd nmos_lvt l=0.03u nfin=10 nf=2
+m22 sig179 sig217 sig102 gnd nmos_lvt w='2*1u' l=30n
+m33 sig348 sig377 sig48 vdd_core
++ pmos_lvt l=0.03u nfin=20 nf=2
+m18 sig339 sig217 sig121 vdd_core
++ pmos_lvt l=0.03u nfin=6 nf=2
+m37 sig31 sig121 sig381 gnd nmos_lvt l=0.04u nfin=6 nf=2
+m17 sig283 sig309 sig31 vdd_core pmos_lvt w=1.5u l=0.03u
+m35 vdd_core sig217 sig339 vdd_core
++ pmos_lvt l=0.03u nfin=6 nf=2 $ checked
+m11 sig34 sig217 sig179 vdd_core pmos_lvt l=0.03u nfin=2 nf=2
+m9 vdd_core sig31 sig309 vdd_core pmos_lvt w='0.2*1u' l=40n
+m34 vdd_core sig377 sig103 vdd_core
++ pmos_lvt l=0.03u nfin=6 nf=2
+m39 sig381 sig179 gnd gnd nmos_lvt w='1.5*1u' l=60n
+m3 sig348 sig377 sig48 vdd_core
++ pmos_lvt l=0.03u nfin=20 nf=2
+m1 gnd sig179 sig381 gnd nmos_lvt w='1.5*1u' l=60n
+m15 sig48 sig103 sig348 gnd nmos_lvt l=0.03u w=1.5u nf=2 m=1
+m29 sig179 sig381 sig91 gnd nmos_lvt l=0.06u w=0.4u nf=2 m=1
+m21 gnd sig377 sig103 gnd nmos_lvt w='2*1u' l=30n
+xi0 sig91 sig121 gnd sig217 sig266 vdd_core sig31 sig306 sig308 sig103 sig48 sig348 sig377 sig381 sig329 sig179 sig309 blk_003_sub0
+m14 sig102 sig121 sig179 vdd_core pmos_lvt l=0.03u w=0.2u nf=2 m=1
+m6 gnd sig31 sig309 gnd nmos_lvt w=0.2u l=0.03u
+m12 sig34 sig381 vdd_core vdd_core pmos_lvt w='1*1u' l=30n
+m31 vdd_core sig48 sig102 vdd_core pmos_lvt w='1.5*1u' l=30n
+m16 sig102 sig48 vdd_core vdd_core
++ pmos_lvt l=0.03u w=1.5u nf=2 m=1
+m25 gnd sig179 sig381 gnd nmos_lvt l=0.06u w=1.5u nf=2 m=1
+m7 sig235 sig121 vdd_core vdd_core pmos_lvt l=0.03u w=0.6u nf=2 m=1
+m19 sig48 sig103 sig308 vdd_core pmos_lvt w=1.5u l=0.04u
+m23 sig48 sig377 sig308 gnd nmos_lvt w=2u l=0.06u
+.ends blk_003
+
+.SUBCKT BLK_007 VPERI NET304 NET7 NET252 DVSS
+M17 NET67 NET7 NET98 VPERI PMOS_LVT W=0.6U L=0.03U
+M8 NET67 NET278 DVSS DVSS NMOS_LVT W='3*1U' L=30N
+M1 NET180 NET7 VPERI VPERI PMOS_LVT L=0.06U W=1U NF=2 M=1
+M10 NET98 VPERI VPERI VPERI PMOS_LVT L=0.03U NFIN=2 NF=2
+M4 DVSS NET67 NET90 DVSS NMOS_LVT W=0.2U L=0.03U
+M12 NET67 NET7 DVSS DVSS NMOS_LVT W=3U L=0.03U
+M16 VPERI NET252 NET278 VPERI PMOS_LVT
++ L=0.06U W=0.2U NF=2 M=1
+M6 NET98 NET7 NET67 VPERI PMOS_LVT W=0.6U L=0.03U
+M20 NET67 NET7 DVSS DVSS NMOS_LVT L=0.03U W=3U NF=2 M=1
+M3 NET33 NET7 NET180 DVSS NMOS_LVT L=0.06U NFIN=10 NF=2
+M13 NET258 NET67 NET304 DVSS NMOS_LVT
++ L=0.03U W=0.2U NF=2 M=1
+M2 VPERI NET252 NET180 VPERI PMOS_LVT W='2*1U' L=30N
+M11 NET98 NET7 NET67 VPERI PMOS_LVT L=0.03U W=0.6U NF=2 M=1
+M19 NET258 NET67 NET90 DVSS NMOS_LVT L=0.03U NFIN=2 NF=2
+M14 VPERI NET278 NET98 VPERI PMOS_LVT L=0.04U NFIN=2 NF=2
+M9 NET67 NET7 NET98 VPERI PMOS_LVT W=0.6U L=0.03U
+D15 DVSS NET180 NDIO AREA=0.1P
+M18 DVSS NET252 NET33 DVSS NMOS_LVT W=0.6U L=0.04U
+M5 DVSS NET252 NET278 DVSS NMOS_LVT W='3*1U' L=40N
+M7 VPERI NET180 NET304 VPERI PMOS_LVT W=0.6U L=0.03U
+.ENDS BLK_007
+
+.subckt blk_011 x26_i vss vddq x47_i x316_i x16_i x175_i
+m1 x291_i x175_i x47_i vss nmos_lvt l=0.04u nfin=20 nf=2
+r2 vddq x316_i 500
+r3 vddq x47_i 500
+m4 vss x16_i x291_i vss nmos_lvt l=0.03u w=0.4u nf=2 m=1
+m5 x316_i x26_i x291_i vss nmos_lvt l=0.03u w=0.6u nf=2 m=1
+.ends blk_011
+
+.subckt blk_015 n232 gnd n195
+r10 n158 n050 0.02 $ checked
+xi1 gnd n050 n158 n195 blk_015_sub1
+xi2 gnd n195 n050 blk_015_sub2
+c11 n050 gnd 1p
+r1 n158 n338 10k
+c3 n195 gnd 1p $ checked
+xi0 n338 gnd n232 blk_015_sub0
+c9 gnd n338 1p
+.ends blk_015
+
+.subckt blk_019 vss x106_i x287_i vdd x211_i
+m1 x139_i x258_i x106_i vdd pmos_lvt w='1*1u' l=30n $ checked
+m9 vdd x211_i x373_i vdd pmos_lvt w='1.5*1u' l=40n
+m2 x272_i x211_i x106_i vss nmos_lvt l=0.03u nfin=10 nf=2
+m5 x373_i x211_i vss vss nmos_lvt l=0.03u nfin=20 nf=2
+m10 x139_i x373_i x106_i vdd pmos_lvt w=2u l=0.04u
+m3 x272_i x287_i vss vss nmos_lvt w='0.2*1u' l=30n
+m8 vdd x287_i x139_i vdd pmos_lvt w=1.5u l=0.06u
+m4 x12_i x373_i vss vss nmos_lvt w='2*1u' l=40n
+m7 x106_i x258_i x12_i vss nmos_lvt l=0.03u w=1.5u nf=2 m=1 $ checked
+m12 x258_i x287_i vdd vdd pmos_lvt l=0.04u w=1.5u nf=2 m=1
+m6 vss x287_i x258_i vss nmos_lvt w=3u l=0.06u $ checked
+m11 x139_i x211_i vdd vdd pmos_lvt w='2*1u' l=30n
+.ends blk_019
+
+.subckt blk_023 net238 vss net263 net341 vdd
+m8 net242 net238 net144 vdd pmos_lvt l=0.03u w=0.4u nf=2 m=1
+m10 net307 net263 vdd vdd pmos_lvt w=0.6u l=0.03u
+xi1 vss net263 net307 net341 net285 blk_023_sub1
+m3 net263 net307 vss vss nmos_lvt w='2*1u' l=60n
+m2 net307 net238 net144 vdd pmos_lvt w=0.4u l=0.03u
+xi0 net285 net238 net307 vss net228
++ net341 vdd net263 blk_023_sub0
+m1 net228 net238 net242 vdd pmos_lvt l=0.03u nfin=4 nf=2
+.ends blk_023
+
+.SUBCKT BLK_027 DVSS NET159 NET287 NET312 NET370 VDD_CORE NET295
+M27 NET253 NET142 VDD_CORE VDD_CORE PMOS_LVT W='0.2*1U' L=30N
+M24 NET142 NET370 NET357 DVSS NMOS_LVT W='2*1U' L=30N
+M1 NET340 NET370 NET142 DVSS NMOS_LVT W='2*1U' L=30N
+M4 NET5 NET85 DVSS DVSS NMOS_LVT L=0.03U W=2U NF=2 M=1
+M5 NET90 NET312 DVSS DVSS NMOS_LVT W=1U L=0.03U
+M10 NET85 NET287 NET253 VDD_CORE PMOS_LVT L=0.04U NFIN=20 NF=2
+M21 NET253 DVSS NET386 DVSS NMOS_LVT W='0.2*1U' L=30N
+M18 NET90 NET312 VDD_CORE VDD_CORE PMOS_LVT W=0.4U L=0.04U
+M9 DVSS NET253 NET357 DVSS NMOS_LVT W=2U L=0.03U
+M25 VDD_CORE VDD_CORE NET90 VDD_CORE PMOS_LVT L=0.03U W=0.2U NF=2 M=1
+M14 NET28 NET287 DVSS DVSS NMOS_LVT W=1U L=0.06U
+M2 NET253 NET370 NET85 DVSS NMOS_LVT L=0.03U W=3U NF=2 M=1
+M13 NET142 NET287 NET113 VDD_CORE PMOS_LVT L=0.04U W=0.2U NF=2 M=1
+M26 VDD_CORE NET295 NET302 VDD_CORE PMOS_LVT W='0.4*1U' L=40N
+M11 DVSS NET295 NET159 DVSS NMOS_LVT W=1U L=0.06U
+M19 NET253 NET370 NET85 DVSS NMOS_LVT L=0.03U NFIN=30 NF=2
+XI0 NET253 NET142 DVSS VDD_CORE BLK_027_SUB0
+M15 NET142 NET370 NET357 DVSS NMOS_LVT W=2U L=0.03U
+M23 NET28 NET295 NET85 DVSS NMOS_LVT W='1*1U' L=60N
+M20 NET142 NET370 NET357 DVSS NMOS_LVT W='2*1U' L=30N
+M12 NET142 NET370 NET90 VDD_CORE PMOS_LVT W='2*1U' L=60N $ CHECKED
+M29 NET90 NET287 NET142 DVSS NMOS_LVT L=0.06U NFIN=10 NF=2
+M30 DVSS NET253 NET340 DVSS NMOS_LVT L=0.03U W=2U NF=2 M=1
+M16 VDD_CORE NET85 NET295 VDD_CORE
++ PMOS_LVT L=0.03U W=1U NF=2 M=1
+M6 NET85 NET370 NET302 VDD_CORE PMOS_LVT W='0.4*1U' L=30N
+M3 DVSS NET253 NET340 DVSS NMOS_LVT L=0.03U W=2U NF=2 M=1 $ CHECKED
+M28 NET159 NET295 VDD_CORE VDD_CORE PMOS_LVT L=0.06U NFIN=30 NF=2
+M22 NET5 NET85 NET295 DVSS NMOS_LVT W=2U L=0.03U
+M8 VDD_CORE NET253 NET113 VDD_CORE PMOS_LVT W='0.4*1U' L=30N
+.ENDS BLK_027
+
+.subckt blk_031 net0275 net0100 vss vcc net0364 net0379 net0301
+m6 net0224 net0379 vcc vcc pmos_lvt w='3*1u' l=30n
+r1 net0253 vss 100k
+r19 net0100 net087 0.02
+c4 net0301 net0113 3p
+r8 net0113 net098 5k
+m23 net012 net0253 net0398 vss nmos_lvt w='0.6*1u' l=60n
+c3 net0301 net0113 3p
+m9 net0275 net0364 vss vss nmos_lvt l=0.03u w=3u nf=2 m=1
+m12 vcc net0398 net0224 vcc pmos_lvt l=0.03u nfin=6 nf=2
+c7 net0113 net0301 3p
+m2 vcc net0224 net0301 vcc pmos_lvt w='2*1u' l=30n
+m22 vss net0275 net012 vss nmos_lvt l=0.03u nfin=6 nf=2
+r16 net0224 net098 5k
+c21 net0301 net0113 3p
+m10 vcc net0398 net0398 vcc pmos_lvt w='3*1u' l=30n
+m11 net0275 net0275 vss vss nmos_lvt l=0.03u w=3u nf=2 m=1
+m5 vcc net0398 net0398 vcc pmos_lvt l=0.03u w=3u nf=2 m=1
+m14 net012 net0253 net0398 vss nmos_lvt w=0.6u l=0.06u
+r18 net0253 net0301 100k
+m13 net012 net0100 net0224 vss nmos_lvt l=0.04u nfin=10 nf=2
+m15 net0398 net0253 net012 vss nmos_lvt w='0.6*1u' l=60n
+m17 vcc net0398 net0398 vcc pmos_lvt w=3u l=0.03u
+m20 net0398 net0253 net012 vss nmos_lvt l=0.06u w=0.6u nf=2 m=1
+.ends blk_031
+
+.SUBCKT BLK_035 NET249 NET55 NET37 VDDQ NET54 NET179 DVSS NET216
+M1 NET291 NET216 DVSS DVSS NMOS_LVT L=0.03U W=0.2U NF=2 M=1
+M32 DVSS NET54 NET177 DVSS NMOS_LVT W=1U L=0.03U
+M21 DVSS NET262 NET37 DVSS NMOS_LVT W=0.2U L=0.03U
+M12 DVSS NET262 NET37 DVSS NMOS_LVT L=0.03U W=0.2U NF=2 M=1
+M13 NET179 NET74 DVSS DVSS NMOS_LVT L=0.03U W=0.6U NF=2 M=1
+M14 NET17 NET54 DVSS DVSS NMOS_LVT W=2U L=0.03U
+M19 NET173 NET216 NET64 DVSS NMOS_LVT L=0.03U W=1U NF=2 M=1 $ CHECKED
+M39 NET291 NET216 DVSS DVSS NMOS_LVT W=0.2U L=0.03U
+M31 NET249 NET246 DVSS DVSS NMOS_LVT W='0.4*1U' L=60N
+M41 VDDQ NET291 NET246 VDDQ PMOS_LVT W='2*1U' L=60N
+M37 NET68 NET17 NET246 DVSS NMOS_LVT W='0.6*1U' L=30N
+M3 NET249 NET246 VDDQ VDDQ PMOS_LVT W=0.2U L=0.06U
+M33 NET388 NET216 NET296 VDDQ PMOS_LVT L=0.03U W=2U NF=2 M=1
+M6 NET68 NET17 NET246 DVSS NMOS_LVT W=0.6U L=0.03U
+M25 DVSS NET216 NET173 DVSS NMOS_LVT L=0.03U NFIN=10 NF=2
+M16 VDDQ NET54 NET262 VDDQ PMOS_LVT L=0.03U W=1U NF=2 M=1
+M26 VDDQ NET216 NET262 VDDQ PMOS_LVT L=0.04U NFIN=20 NF=2
+M9 NET131 NET216 VDDQ VDDQ PMOS_LVT L=0.03U NFIN=20 NF=2
+M36 NET74 NET54 VDDQ VDDQ PMOS_LVT W=0.6U L=0.03U
+M38 DVSS NET388 NET55 DVSS NMOS_LVT W='2*1U' L=60N
+M5 DVSS NET216 NET85 DVSS NMOS_LVT L=0.03U NFIN=30 NF=2
+M2 NET262 NET54 NET64 DVSS NMOS_LVT L=0.04U NFIN=10 NF=2
+M30 NET291 NET216 DVSS DVSS NMOS_LVT L=0.03U NFIN=2 NF=2
+M34 NET179 NET74 DVSS DVSS NMOS_LVT L=0.03U W=0.6U NF=2 M=1
+M28 NET37 NET262 VDDQ VDDQ PMOS_LVT L=0.04U W=0.2U NF=2 M=1
+M10 VDDQ NET262 NET37 VDDQ PMOS_LVT L=0.04U W=0.2U NF=2 M=1
+M27 NET68 NET17 NET246 DVSS NMOS_LVT W=0.6U L=0.03U
+M22 VDDQ NET54 NET17 VDDQ PMOS_LVT L=0.03U W=1.5U NF=2 M=1
+M17 NET388 NET17 NET85 DVSS NMOS_LVT W='1.5*1U' L=60N
+M35 DVSS NET54 NET17 DVSS NMOS_LVT W=2U L=0.03U
+XI0 VDDQ NET388 NET55 DVSS NET216 NET291 NET17 NET246 NET74 NET177 NET54 BLK_035_SUB0
+M15 NET296 NET216 NET131 VDDQ PMOS_LVT W='2*1U' L=30N
+M20 NET68 NET17 NET246 DVSS NMOS_LVT L=0.03U NFIN=6 NF=2
+M24 VDDQ NET17 NET388 VDDQ PMOS_LVT W=1U L=0.03U
+M18 NET291 NET216 VDDQ VDDQ PMOS_LVT L=0.06U NFIN=6 NF=2
+M4 NET17 NET54 DVSS DVSS NMOS_LVT L=0.03U NFIN=20 NF=2
+M8 DVSS NET291 NET68 DVSS NMOS_LVT L=0.03U NFIN=6 NF=2
+M40 NET179 NET74 VDDQ VDDQ PMOS_LVT L=0.03U NFIN=15 NF=2
+.ENDS BLK_035
+
+.SUBCKT BLK_039 SIG166 SIG83 SIG18 SIG308 SIG192 SIG230 VSS VPERI
+M1 SIG192 SIG378 VSS VSS NMOS_LVT L=0.03U NFIN=4 NF=2
+M19 VSS SIG378 SIG192 VSS NMOS_LVT W=0.4U L=0.03U
+M16 SIG230 SIG192 SIG247 VPERI PMOS_LVT L=0.03U NFIN=2 NF=2
+M23 VSS SIG166 SIG141 VSS NMOS_LVT W=0.2U L=0.06U
+M4 VSS SIG10 SIG230 VSS NMOS_LVT W=3U L=0.03U
+M2 VSS SIG166 SIG141 VSS NMOS_LVT L=0.06U W=0.2U NF=2 M=1
+M21 SIG192 SIG378 VSS VSS NMOS_LVT W='0.4*1U' L=30N $ CHECKED
+M9 SIG10 SIG83 SIG141 VSS NMOS_LVT L=0.03U NFIN=10 NF=2
+M15 VPERI SIG378 SIG10 VPERI PMOS_LVT L=0.04U W=3U NF=2 M=1
+M12 VSS SIG10 SIG230 VSS NMOS_LVT L=0.03U NFIN=30 NF=2
+M10 SIG192 SIG230 VSS VSS NMOS_LVT L=0.03U NFIN=10 NF=2
+M20 VSS SIG10 SIG230 VSS NMOS_LVT W='3*1U' L=30N
+M13 VSS SIG166 SIG141 VSS NMOS_LVT L=0.06U NFIN=2 NF=2
+M5 VPERI SIG18 SIG247 VPERI PMOS_LVT L=0.04U W=1.5U NF=2 M=1
+M3 SIG230 SIG10 VSS VSS NMOS_LVT W='3*1U' L=30N
+M11 SIG141 SIG308 SIG378 VSS NMOS_LVT L=0.03U W=1U NF=2 M=1
+M18 SIG378 SIG10 VPERI VPERI PMOS_LVT L=0.03U NFIN=30 NF=2
+M8 SIG10 SIG166 VPERI VPERI PMOS_LVT W=0.2U L=0.04U
+M17 SIG247 SIG230 SIG192 VPERI PMOS_LVT W=3U L=0.04U
+M14 SIG192 SIG378 VSS VSS NMOS_LVT L=0.03U W=0.4U NF=2 M=1
+M22 SIG230 SIG192 SIG247 VPERI PMOS_LVT L=0.03U NFIN=2 NF=2 $ CHECKED
+M6 SIG378 SIG166 VPERI VPERI PMOS_LVT L=0.06U W=1U NF=2 M=1
+M7 SIG230 SIG192 VSS VSS NMOS_LVT L=0.03U W=0.6U NF=2 M=1
+.ENDS BLK_039
+
+.subckt blk_043 sig129 sig98 vperi sig256 vss
+c3 sig224 sig44 5p
+c13 sig39 sig92 5p
+m1 sig98 sig44 sig39 vss nmos_lvt w=0.6u l=0.03u $ checked
+c12 sig44 sig224 5p $ checked
+m7 vperi sig224 sig92 vperi pmos_lvt l=0.04u w=3u nf=2 m=1
+m10 sig129 sig44 sig39 sig129 pmos_lvt w='3*1u' l=30n
+m6 sig44 sig39 sig98 vss nmos_lvt l=0.03u nfin=4 nf=2
+m4 vperi sig256 sig224 vperi pmos_lvt w='0.6*1u' l=30n
+c8 sig44 sig224 5p
+m5 sig224 sig256 vss vss nmos_lvt l=0.06u w=0.4u nf=2 m=1 $ checked
+m9 vss sig224 sig92 vss nmos_lvt w='3*1u' l=40n
+c2 sig224 sig44 5p
+m11 sig44 sig39 sig129 sig129 pmos_lvt w='0.4*1u' l=60n
+.ends blk_043
+
+.subckt blk_047 vddl net171 vdd2 dvss net151 net326 net65
+m15 dvss net151 net69 dvss nmos_lvt_25 w='2*1u' l=60n
+m12 net69 net107 dvss dvss nmos_lvt_25 l=0.04u nfin=2 nf=2
+m17 net69 net179 vdd2 vdd2 pmos_lvt_25 w='0.6*1u' l=30n
+m9 net151 vddl vddl vddl pmos_lvt l=0.03u w=0.2u nf=2 m=1
+m1 dvss vddl dvss dvss nmos_lvt l=0.03u nfin=2 nf=2
+m3 net69 net107 dvss dvss nmos_lvt_25 l=0.04u nfin=2 nf=2
+m6 net107 net326 dvss dvss nmos_lvt l=0.06u w=0.6u nf=2 m=1
+xi1 dvss net326 net179 vddl net107
++ net69 net171 vdd2 blk_047_sub1
+m11 vdd2 net69 net171 vdd2 pmos_lvt_25 w='2*1u' l=40n
+m16 vdd2 net69 net179 vdd2 pmos_lvt_25 l=0.06u nfin=30 nf=2
+m2 dvss net151 net69 dvss nmos_lvt_25 l=0.06u w=2u nf=2 m=1
+m19 dvss net179 net65 dvss nmos_lvt_25
++ l=0.06u w=0.2u nf=2 m=1
+m8 vdd2 net179 net69 vdd2 pmos_lvt_25 l=0.03u nfin=6 nf=2
+xi0 vdd2 net179 net69 net107 dvss
++ net1 net249 net65 blk_047_sub0
+m20 net249 net179 vdd2 vdd2 pmos_lvt_25 w='1.5*1u' l=30n
+.ends blk_047
+
+.SUBCKT BLK_051 GND VDDL NET185 NET262 VDD2
+M13 NET8 NET185 VDDL VDDL PMOS_LVT W=0.4U L=0.04U
+M7 GND NET185 NET28 GND NMOS_LVT L=0.03U W=0.2U NF=2 M=1
+M12 NET211 NET28 NET269 GND NMOS_LVT_25 W=3U L=0.04U
+M5 VDD2 NET32 NET211 VDD2 PMOS_LVT_25 W='3*1U' L=30N
+M15 NET262 NET32 VDD2 VDD2 PMOS_LVT_25 W=1U L=0.03U
+M1 GND NET185 NET28 GND NMOS_LVT W=0.2U L=0.03U
+M8 NET262 NET32 GND GND NMOS_LVT_25 W='1*1U' L=30N
+M11 NET75 VDDL NET32 GND NMOS_LVT_25 W=0.6U L=0.03U
+M6 NET237 VDDL NET32 GND NMOS_LVT_25 W='0.6*1U' L=30N
+M10 NET28 NET185 GND GND NMOS_LVT L=0.03U NFIN=2 NF=2
+M17 GND NET185 NET28 GND NMOS_LVT W='0.2*1U' L=30N
+M3 NET32 NET211 VDD2 VDD2 PMOS_LVT_25 L=0.04U W=1.5U NF=2 M=1
+M4 NET390 NET185 NET28 VDDL PMOS_LVT L=0.04U NFIN=4 NF=2
+M9 NET390 NET185 NET8 VDDL PMOS_LVT L=0.04U NFIN=4 NF=2
+M2 GND NET185 NET237 GND NMOS_LVT W='1.5*1U' L=60N
+M16 GND VDDL NET269 GND NMOS_LVT W=3U L=0.03U
+M14 NET75 NET185 GND GND NMOS_LVT L=0.06U W=1.5U NF=2 M=1
+.ENDS BLK_051
+
+.subckt blk_055 vperi net0107 net0298 net081 vss net091 net0186
+m9 vperi net0107 net0298 vperi pmos_lvt l=0.06u w=0.2u nf=2 m=1 $ checked
+m13 net0124 net0107 net0298 vss nmos_lvt w='3*1u' l=60n
+m3 net0124 net091 net0195 vss nmos_lvt l=0.06u nfin=4 nf=2
+m10 vperi net0186 net0107 vperi pmos_lvt w='1*1u' l=60n
+d7 vss net0107 ndio area=0.1p
+m5 net0195 net081 net012 vss nmos_lvt l=0.03u nfin=30 nf=2
+m14 net0195 net0186 vss vss nmos_lvt l=0.03u nfin=10 nf=2
+m2 net0298 net0186 vperi vperi
++ pmos_lvt l=0.03u w=2u nf=2 m=1
+m1 vss net0186 net0195 vss nmos_lvt w='1*1u' l=30n
+m11 net0124 net091 net0195 vss nmos_lvt l=0.06u nfin=4 nf=2
+m8 net0107 net0298 vperi vperi pmos_lvt l=0.03u nfin=30 nf=2
+m4 net0107 net0298 net012 vss nmos_lvt w='0.6*1u' l=40n
+m6 vperi net0107 net0298 vperi pmos_lvt w='0.2*1u' l=60n
+m12 net0195 net0186 vss vss nmos_lvt w=1u l=0.03u
+.ends blk_055
+
+.subckt blk_059 vddq dvss sig113
+m5 dvss sig287 sig355 dvss nmos_lvt w='0.2*1u' l=60n
+m8 vddq sig224 sig224 vddq pmos_lvt l=0.06u nfin=30 nf=2
+m7 sig224 sig224 vddq vddq pmos_lvt l=0.06u nfin=30 nf=2
+m4 sig287 sig224 vddq vddq pmos_lvt l=0.03u nfin=4 nf=2
+m3 dvss sig287 sig287 dvss nmos_lvt l=0.03u nfin=2 nf=2
+m11 vddq dvss sig355 vddq pmos_lvt w=0.2u l=0.06u
+m9 sig224 sig224 vddq vddq pmos_lvt l=0.06u w=3u nf=2 m=1 $ checked
+r18 sig227 sig247 5k
+m13 sig102 sig287 sig224 dvss nmos_lvt w=2u l=0.04u
+r1 sig247 sig150 5k
+m14 dvss sig287 sig287 dvss nmos_lvt w='0.2*1u' l=30n
+r2 sig150 sig102 5k
+m16 sig224 sig287 sig102 dvss nmos_lvt l=0.04u nfin=20 nf=2
+m6 sig224 sig224 vddq vddq pmos_lvt l=0.06u w=3u nf=2 m=1
+m17 dvss dvss sig113 dvss nmos_lvt l=0.03u w=0.2u nf=2 m=1
+r15 sig227 dvss 5k
+m10 vddq sig224 sig113 vddq pmos_lvt l=0.03u w=1.5u nf=2 m=1
+m12 sig224 sig355 dvss dvss nmos_lvt w=2u l=0.03u
+.ends blk_059
+
+.SUBCKT BLK_063 PIN90 SIG214 SIG89 SIG204 SIG112 PIN91 SIG108 SIG322 SIG73
+M2 PIN91 SIG244 SIG300 PIN91 NMOS_LVT L=0.03U NFIN=20 NF=2
+M3 SIG270 SIG73 SIG204 PIN90 PMOS_LVT W=2U L=0.03U
+M4 SIG399 SIG108 SIG204 PIN91 NMOS_LVT L=0.04U W=1U NF=2 M=1
+M19 SIG204 SIG108 SIG399 PIN91 NMOS_LVT L=0.04U NFIN=10 NF=2
+M14 SIG110 SIG89 PIN90 PIN90 PMOS_LVT W=1U L=0.06U
+M5 SIG244 PIN91 SIG388 PIN91 NMOS_LVT L=0.03U NFIN=2 NF=2
+M11 SIG399 SIG108 SIG204 PIN91
++ NMOS_LVT L=0.04U W=1U NF=2 M=1
+M6 SIG367 SIG214 SIG259 PIN91 NMOS_LVT W='0.4*1U' L=30N
+M9 SIG244 SIG108 SIG374 PIN91 NMOS_LVT W=0.4U L=0.04U
+M1 PIN91 SIG244 SIG300 PIN91 NMOS_LVT L=0.03U W=2U NF=2 M=1
+M20 SIG259 SIG322 PIN91 PIN91 NMOS_LVT W='1.5*1U' L=30N
+M17 SIG244 SIG108 SIG374 PIN91 NMOS_LVT W='0.4*1U' L=40N
+M25 SIG374 SIG108 SIG244 PIN91 NMOS_LVT W='0.4*1U' L=40N
+M13 SIG38 PIN91 SIG108 PIN91 NMOS_LVT W=0.2U L=0.03U
+M15 SIG270 SIG112 SIG259 PIN91 NMOS_LVT W=0.2U L=0.04U
+M22 PIN91 PIN91 SIG108 PIN91 NMOS_LVT W=0.2U L=0.03U
+M23 SIG399 SIG244 PIN91 PIN91 NMOS_LVT W='2*1U' L=40N
+M12 SIG300 SIG244 PIN91 PIN91 NMOS_LVT L=0.03U W=2U NF=2 M=1
+M10 SIG244 SIG108 SIG300 PIN91 NMOS_LVT W=0.4U L=0.04U
+M16 SIG244 SIG108 SIG374 PIN91 NMOS_LVT W=0.4U L=0.04U
+M7 SIG244 SIG73 SIG110 PIN90 PMOS_LVT W=0.6U L=0.03U
+M18 SIG399 SIG108 SIG204 PIN91 NMOS_LVT W='1*1U' L=40N
+M24 SIG270 SIG89 PIN90 PIN90 PMOS_LVT L=0.03U NFIN=2 NF=2
+R8 SIG367 SIG110 0.02
+M26 PIN91 SIG244 SIG374 PIN91 NMOS_LVT L=0.03U NFIN=20 NF=2
+M21 SIG300 SIG244 PIN91 PIN91 NMOS_LVT W='2*1U' L=30N
+.ENDS BLK_063
+
+.subckt blk_067 n015 n347 n349 n031 dvss vperi n122 n120 n387
+m6 n031 n349 n116 dvss nmos_lvt w=0.4u l=0.06u
+m9 n075 n347 n112 dvss nmos_lvt w=0.6u l=0.04u $ checked
+m7 n004 n349 n387 dvss nmos_lvt w='1.5*1u' l=40n
+m4 n004 n349 n387 dvss nmos_lvt l=0.04u w=1.5u nf=2 m=1
+m5 n112 n015 n116 dvss nmos_lvt w=0.2u l=0.04u
+m12 n387 n122 n116 dvss nmos_lvt w=0.4u l=0.03u
+r8 n391 n044 0.02
+m11 n044 n120 n112 dvss nmos_lvt w=2u l=0.06u
+r2 n387 vperi 1k
+m13 n391 n120 dvss dvss nmos_lvt w='2*1u' l=60n $ checked
+r1 n031 vperi 1k
+m10 n075 n347 n004 dvss nmos_lvt l=0.04u nfin=6 nf=2
+m3 n031 n122 n004 dvss nmos_lvt l=0.03u nfin=6 nf=2
+.ends blk_067
+
+.SUBCKT BLK_071 VPERI X124_I X151_I X382_I X201_I GND X355_I
+M28 X124_I X354_I VPERI VPERI PMOS_LVT W=1.5U L=0.04U
+M12 X144_I X201_I VPERI VPERI PMOS_LVT W='0.4*1U' L=60N
+M44 X354_I X151_I X178_I GND NMOS_LVT
++ L=0.06U W=0.2U NF=2 M=1
+M17 X124_I X354_I VPERI VPERI PMOS_LVT
++ L=0.04U W=1.5U NF=2 M=1
+M38 X144_I X382_I X354_I VPERI PMOS_LVT L=0.03U NFIN=20 NF=2
+M39 GND X382_I X178_I GND NMOS_LVT W=3U L=0.03U
+M41 X100_I X151_I X397_I VPERI PMOS_LVT W=3U L=0.03U $ CHECKED
+M27 GND X382_I X330_I GND NMOS_LVT W=2U L=0.03U
+M16 X199_I X151_I X40_I GND NMOS_LVT L=0.03U W=3U NF=2 M=1
+M14 GND X199_I X355_I GND NMOS_LVT L=0.03U W=0.2U NF=2 M=1
+M13 X325_I X382_I X354_I VPERI PMOS_LVT W=2U L=0.03U
+M18 VPERI X382_I X152_I VPERI PMOS_LVT W='1.5*1U' L=30N $ CHECKED
+M50 X144_I X201_I VPERI VPERI PMOS_LVT W='0.4*1U' L=60N
+M11 X144_I X382_I X354_I VPERI PMOS_LVT W='2*1U' L=30N
+M5 X297_I X201_I GND GND NMOS_LVT L=0.06U W=2U NF=2 M=1
+M24 X311_I X201_I VPERI VPERI PMOS_LVT W='0.4*1U' L=60N
+M37 X297_I X382_I X40_I GND NMOS_LVT L=0.04U NFIN=10 NF=2
+M10 X397_I X151_I X100_I VPERI PMOS_LVT W=3U L=0.03U
+M2 X397_I X151_I X100_I VPERI PMOS_LVT W=3U L=0.03U
+M31 X100_I X151_I X364_I VPERI
++ PMOS_LVT L=0.03U W=3U NF=2 M=1
+M26 VPERI X201_I X397_I VPERI PMOS_LVT W=0.4U L=0.04U
+M15 X332_I X354_I X199_I GND NMOS_LVT W=2U L=0.03U
+M40 X354_I X382_I X144_I VPERI PMOS_LVT L=0.03U NFIN=20 NF=2
+M49 X325_I X201_I VPERI VPERI PMOS_LVT L=0.06U NFIN=4 NF=2
+M34 X199_I X382_I X100_I VPERI PMOS_LVT L=0.03U W=0.4U NF=2 M=1
+M7 X152_I X151_I X354_I VPERI PMOS_LVT L=0.03U W=2U NF=2 M=1
+M45 X270_I X151_I X364_I VPERI PMOS_LVT L=0.03U NFIN=30 NF=2
+M25 GND X354_I X124_I GND NMOS_LVT W='2*1U' L=60N
+M32 X124_I X354_I VPERI VPERI PMOS_LVT W=1.5U L=0.04U
+M8 X40_I X151_I X199_I GND NMOS_LVT W=3U L=0.03U
+M4 X364_I X151_I X270_I VPERI PMOS_LVT L=0.03U W=3U NF=2 M=1
+M35 X330_I X201_I X354_I GND NMOS_LVT W='1.5*1U' L=30N
+M21 X354_I X382_I X144_I VPERI PMOS_LVT L=0.03U W=2U NF=2 M=1
+M46 X152_I X201_I VPERI VPERI PMOS_LVT L=0.04U NFIN=15 NF=2
+M43 X199_I X151_I X40_I GND NMOS_LVT W=3U L=0.03U
+M29 X311_I X354_I X199_I VPERI PMOS_LVT L=0.03U NFIN=30 NF=2
+M51 X364_I X201_I VPERI VPERI PMOS_LVT
++ L=0.04U W=0.4U NF=2 M=1
+M47 X364_I X151_I X100_I VPERI PMOS_LVT W='3*1U' L=30N
+M22 X199_I X151_I X40_I GND NMOS_LVT W='3*1U' L=30N
+M30 X178_I X201_I GND GND NMOS_LVT W=2U L=0.06U
+M3 GND X382_I X332_I GND NMOS_LVT L=0.04U W=0.2U NF=2 M=1
+M36 X270_I X382_I X199_I VPERI PMOS_LVT W='0.4*1U' L=30N
+M42 X332_I X151_I GND GND NMOS_LVT W='2*1U' L=60N
+M23 VPERI X382_I X311_I VPERI PMOS_LVT W='1.5*1U' L=40N
+M48 VPERI X201_I X311_I VPERI PMOS_LVT L=0.06U NFIN=4 NF=2
+M9 X100_I X151_I X397_I VPERI PMOS_LVT L=0.03U NFIN=30 NF=2
+M1 GND X201_I X178_I GND NMOS_LVT L=0.06U NFIN=20 NF=2
+M19 X355_I X199_I VPERI VPERI PMOS_LVT L=0.04U NFIN=20 NF=2
+M33 GND X201_I X332_I GND NMOS_LVT L=0.06U NFIN=6 NF=2
+M6 VPERI X151_I X311_I VPERI PMOS_LVT W=0.6U L=0.03U
+M52 X100_I X151_I X364_I VPERI
++ PMOS_LVT L=0.03U W=3U NF=2 M=1
+M20 X124_I X354_I VPERI VPERI PMOS_LVT L=0.04U W=1.5U NF=2 M=1
+.ENDS BLK_071
+
+.subckt blk_075 net0131 net042 vperi vssq net0296 net011 net0270 net0393
+m8 net0172 net0131 net0270 vssq nmos_lvt w='2*1u' l=30n
+m14 net0270 net0216 vperi vperi pmos_lvt l=0.03u w=0.6u nf=2 m=1
+m11 vssq vperi vssq vssq nmos_lvt w=0.2u l=0.03u $ checked
+m15 net0270 net0131 net014 vssq nmos_lvt l=0.03u w=2u nf=2 m=1
+m16 vssq net0296 net0296 vssq nmos_lvt l=0.03u nfin=4 nf=2
+m19 net014 net0393 net0216 vssq nmos_lvt w='3*1u' l=30n
+m1 net0296 net0296 vssq vssq nmos_lvt w='0.4*1u' l=30n
+m5 vssq vssq net0393 vssq nmos_lvt l=0.03u nfin=2 nf=2
+m2 net0296 net042 vssq vssq nmos_lvt w='3*1u' l=30n
+m9 net0216 net0393 net0172 vssq nmos_lvt l=0.03u w=3u nf=2 m=1
+m17 net0270 net0131 net014 vssq
++ nmos_lvt l=0.03u nfin=20 nf=2
+m4 net0216 net011 vperi vperi pmos_lvt w=0.6u l=0.06u
+m12 net0172 net0296 vssq vssq nmos_lvt w='1.5*1u' l=30n
+r7 net0172 net014 0.02
+m20 net0216 vperi vperi vperi pmos_lvt w=0.2u l=0.03u
+m6 net0216 net0216 vperi vperi pmos_lvt w=0.2u l=0.03u
+m21 net0216 net011 vperi vperi pmos_lvt l=0.06u w=0.6u nf=2 m=1
+m13 vssq net0296 net0296 vssq nmos_lvt w=0.4u l=0.03u
+m10 net014 net0131 net0270 vssq nmos_lvt w=2u l=0.03u
+m18 vperi net011 net0216 vperi pmos_lvt w='0.6*1u' l=60n
+m3 net0296 net0296 vssq vssq nmos_lvt w='0.4*1u' l=30n
+.ends blk_075
+
+.subckt blk_079 x238_i x257_i x329_i x87_i x212_i x7_i x317_i x16_i x374_i
+r13 x7_i x49_i 1k
+r1 x238_i x95_i 1k $ checked
+r6 x87_i x7_i 1k
+r18 x244_i x157_i 1k
+r5 x62_i x87_i 1k
+r8 x139_i x329_i 1k
+r17 x139_i x23_i 1k
+r19 x354_i x95_i 1k
+r14 x256_i x317_i 1k
+r2 x374_i x244_i 1k $ checked
+r3 x256_i x18_i 1k
+r4 x257_i x144_i 1k
+r7 x157_i x317_i 1k
+r11 x62_i x329_i 1k
+r16 x374_i x49_i 1k
+r15 x23_i x16_i 1k
+r12 x212_i x354_i 1k
+r9 x238_i x144_i 1k
+r10 x212_i x18_i 1k
+.ends blk_079
+
+.subckt blk_083 net65 net209 vss net55 vddq
+c1 net55 net158 3p
+m18 vss net209 net209 vss nmos_lvt l=0.06u w=2u nf=2 m=1
+m10 vss net209 net191 vss nmos_lvt w=1u l=0.06u
+m11 vss net209 net191 vss nmos_lvt w=1u l=0.06u
+c21 net55 net158 3p
+m25 net191 net65 net158 vss nmos_lvt w=1.5u l=0.03u
+m4 vddq net280 net158 vddq pmos_lvt w=0.6u l=0.03u
+r12 net240 vss 100k
+m23 vddq net280 net158 vddq pmos_lvt l=0.03u w=0.6u nf=2 m=1
+m24 net191 net240 net280 vss nmos_lvt w=0.6u l=0.04u
+m16 net158 net65 net191 vss nmos_lvt w=1.5u l=0.03u
+c15 net158 net55 3p
+r13 net55 net176 100k
+m2 vddq net280 net280 vddq pmos_lvt l=0.06u nfin=2 nf=2
+m22 net191 net209 vss vss nmos_lvt w=1u l=0.06u
+c7 net158 net55 3p
+m19 net191 net65 net158 vss nmos_lvt l=0.03u w=1.5u nf=2 m=1
+m20 net158 net65 net191 vss nmos_lvt w=1.5u l=0.03u
+m17 vddq net158 net55 vddq pmos_lvt w='0.4*1u' l=30n
+m6 vddq net280 net158 vddq pmos_lvt l=0.03u nfin=6 nf=2
+r14 net240 net332 100k
+m8 vddq net280 net158 vddq pmos_lvt l=0.03u w=0.6u nf=2 m=1
+m9 net55 net158 vddq vddq pmos_lvt w='0.4*1u' l=30n
+r5 net332 net176 100k
+m3 net55 net158 vddq vddq pmos_lvt w='0.4*1u' l=30n
+.ends blk_083
+
+.SUBCKT BLK_087 NET0397 PIN90 NET028 NET02 NET0275 PIN91 NET0373
+XI0 NET061 NET0275 NET0104 PIN91 NET0174 NET02 PIN90 NET0373 NET028 BLK_087_SUB0
+M15 NET0388 NET0373 NET028 PIN91 NMOS_LVT W=0.2U L=0.04U
+M2 PIN90 NET02 NET028 PIN90 PMOS_LVT W='1.5*1U' L=30N
+M4 NET028 NET0275 PIN90 PIN90 PMOS_LVT L=0.06U NFIN=2 NF=2
+M9 NET0104 NET0275 NET0174 PIN91 NMOS_LVT W='1*1U' L=40N
+XI1 NET0388 NET0397 NET0104 PIN91 NET028 NET0275 PIN90 NET02 BLK_087_SUB1
+XI2 PIN90 NET0275 NET028 BLK_087_SUB2
+M3 PIN90 NET0397 NET028 PIN90 PMOS_LVT W=3U L=0.04U
+.ENDS BLK_087
