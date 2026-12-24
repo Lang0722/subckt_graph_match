@@ -33,7 +33,7 @@ inline double connections(Role a, Role b, double pins) {
 /// How series stacks appear in a view.
 enum class Stacks : std::uint8_t {
   whole,  ///< a stack is one item, so the order inside does not matter
-  split   ///< every transistor is an item, so a tap on an inner net costs little
+  split   ///< every transistor is an item, so a tap on an inner net costs little. The order can be changed: View::series
 };
 
 struct View {
@@ -62,6 +62,10 @@ struct View {
     std::uint32_t count;  ///< number of its pins in the slot
     double weight;        ///< of each of them
   };
+  /// Two or more transistors in series, and the nets before, between and behind them.
+  struct Series {
+    std::vector<std::uint32_t> items, nets;
+  };
 
   std::vector<std::uint64_t> kinds;       ///< device labels, sorted
   std::vector<std::uint32_t> kind_first;  ///< items of kind k are kind_first[k] .. kind_first[k + 1] - 1
@@ -78,6 +82,7 @@ struct View {
   std::vector<double> weight;             ///< [net * slots + slot] -> their weights added up
   std::vector<std::uint32_t> user_first;  ///< [net * slots + slot] -> its items are users[user_first[..]] ..
   std::vector<User> users;
+  std::vector<Series> series;             ///< of split stacks
 
   double total = 0;            ///< all connections of the circuit
   double outside = 0;          ///< those that do not lie inside an ordinary gate
@@ -94,6 +99,9 @@ struct View {
 };
 
 View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks);
+
+/// Gives the transistors of a series another order. What the circuit does and how many connections it has stay the same.
+void put_in_series(View& v, std::size_t number, const std::vector<std::uint32_t>& items);
 
 /// Which kinds and slots of one view are which in the other. kNone if there is no such device.
 struct Translation {

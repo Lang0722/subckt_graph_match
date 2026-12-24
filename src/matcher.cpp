@@ -44,6 +44,8 @@ const char* to_text(Status status) {
   return "";
 }
 
+bool is_proven(Verdict verdict) { return verdict <= Verdict::part_of; }
+
 std::string DeviceGroup::label() const {
   if (names.empty()) return "";
   return names.front() + (names.size() > 1 ? " (+" + std::to_string(names.size() - 1) + " merged)" : "");
@@ -103,6 +105,7 @@ struct Wiring {
   bool same = false;                   ///< the entries are proven to be the same circuit
   std::vector<std::size_t> maybe_same;  ///< topologies for which the test for being the same ran out of its budget
   std::vector<std::size_t> undecided;  ///< the same for the containment test
+  std::vector<std::size_t> common;     ///< topologies that are inside, but that is not worth listing
   std::vector<std::size_t> too_large;  ///< topologies that were not scored
 };
 
@@ -242,7 +245,10 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
       f.notes.push_back("matches with NMOS and PMOS exchanged");
     }
     Entry entry{t, swapped, std::move(f)};
-    if (!is_worth_listing(entry)) return;
+    if (!is_worth_listing(entry)) {
+      if (entry.finding.verdict == Verdict::contains && !swapped) out.common.push_back(t);
+      return;
+    }
     if (!best[t] || entry.finding.score > best[t]->finding.score + 0.05) best[t] = std::move(entry);
   };
   std::vector<Contest> contests;
@@ -283,7 +289,6 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
   // Most promising first. Later ones are skipped once enough others are sure to be better.
   const auto score_to_beat = [&] {
     std::vector<double> scores(topologies.size(), 0);
-    for (std::size_t t = 0; t < best.size(); ++t) scores[t] = best[t] ? best[t]->finding.score : 0;
     for (const Contest& x : contests) scores[x.topology] = std::max(scores[x.topology], x.score());
     const std::size_t rank = std::max<std::size_t>(options.top, 2) - 1;
     if (scores.size() <= rank) return options.min_score;
@@ -296,16 +301,13 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
     if (x.bound() < score_to_beat()) break;
     x.scoring->search(options.starts, 0);
   }
-  // Then the best ones are searched harder, because they decide the ranking. Who is far behind hardly ever catches up.
+  // Then whatever may still get on the list is searched harder. Who is far behind hardly ever catches up.
   constexpr double kReach = 10;
-  std::stable_sort(contests.begin(), contests.end(),
-                   [](const Contest& x, const Contest& y) { return x.score() > y.score(); });
-  double leader = contests.empty() ? 0 : contests[0].score();
-  for (const std::optional<Entry>& e : best) leader = std::max(leader, e ? e->finding.score : 0);
-  for (std::size_t i = 0; i < contests.size(); ++i) {
-    if (contests[i].inside || (i < 4 && contests[i].score() >= leader - kReach)) {
-      contests[i].scoring->search(0, options.kicks);
-    }
+  constexpr int kMoreStarts = 10;
+  const double in_reach = score_to_beat() - kReach;
+  for (Contest& x : contests) {
+    const bool may_win = x.score() >= in_reach;
+    if (may_win || x.inside) x.scoring->search(may_win ? kMoreStarts * options.starts : 0, options.kicks);
   }
   for (const Contest& x : contests) {
     if (x.score() <= 0 || (x.score() < options.min_score && !x.inside)) continue;
@@ -455,14 +457,15 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
   out.notes = cleaned.notes;
   const auto add_note = [&](const char* text, const std::vector<std::size_t>& about) {
     if (about.empty()) return;
-    std::string note = text + examples[topologies[about[0]].members[0]].source.name;
-    if (about.size() > 1) note += " and " + std::to_string(about.size() - 1) + " more";
-    out.notes.push_back(std::move(note));
+    std::vector<std::string> names;
+    for (const std::size_t t : about) names.push_back(examples[topologies[t].members[0]].source.name);
+    out.notes.push_back(text + list_of(names));
   };
   if (cleaned.units.empty()) out.notes.push_back("there is nothing in it to compare");
   add_note("the search budget did not suffice to tell whether it is the same circuit: ", wiring.maybe_same);
   add_note("the search budget did not suffice to tell whether one contains the other: ", wiring.undecided);
   add_note("too large to be scored: ", wiring.too_large);
+  add_note("inside it, but too small or too common to be a match: ", wiring.common);
 
   AllParts own(cleaned);
   struct Row {
@@ -519,9 +522,10 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     out.status = Status::review;  // not known, see the notes
   }
 
-  if (rows.size() > options.top) rows.resize(options.top);
+  std::size_t scored = 0;
   for (const Row& r : rows) {
     const Finding& f = r.entry->finding;
+    if (r.twin == nullptr && !is_proven(f.verdict) && ++scored > options.top) continue;
     const Cleaned& example = r.entry->swapped ? examples[r.example].mirror : examples[r.example].normal;
     AllParts theirs(example);
     const Parts &parts_e = theirs.get(f.numbering), &parts_c = own.get(f.numbering);

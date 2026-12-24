@@ -456,7 +456,8 @@ TEST("options: how much is reported, and from which score on") {
       std::size_t most = 0;
       for (const Circuit& c : check::library("variants")) {
         const Result r = matcher.match(c);
-        most = std::max(most, r.matches.size());
+        const auto counts = [](const Match& m) { return !is_proven(m.verdict) && !m.same_function; };
+        most = std::max<std::size_t>(most, std::count_if(r.matches.begin(), r.matches.end(), counts));
         CHECK_EQUAL(r.matches.empty(), r.status == Status::no_match, c.name);
         for (std::size_t k = 0; k < r.matches.size(); ++k) {
           const Match& m = r.matches[k];
@@ -468,6 +469,36 @@ TEST("options: how much is reported, and from which score on") {
       CHECK(most <= top && (least > 40 || most == top), std::to_string(most));
     }
   }
+}
+
+TEST("options: what is proven is listed in any case") {
+  Random random(39);
+  const std::vector<Circuit> examples = check::library("examples");
+  Options options;
+  options.top = 1;
+  const Matcher matcher = matcher_for(examples, options);
+  int listed = 0, noted = 0;
+  for (int round = 0; round < 20; ++round) {
+    std::vector<Circuit> inside = examples;
+    random.shuffle(inside);
+    inside.resize(random.between(2, 8));
+    Circuit block = inside[0];
+    for (std::size_t k = 1; k < inside.size(); ++k) block = check::embedded(inside[k], block, random);
+    const Result r = matcher.match(check::shuffled(block, random));
+    for (const Circuit& e : inside) {
+      const auto it = std::find_if(r.matches.begin(), r.matches.end(), [&](const Match& m) { return m.name == e.name; });
+      if (it != r.matches.end()) {
+        CHECK(is_proven(it->verdict), e.name + " " + gist(r));
+        ++listed;
+      } else {  // it has little more than ordinary gates
+        const std::string note = r.notes.empty() ? "" : r.notes.back();
+        CHECK(note.find("inside it, but too small") == 0 && note.find(e.name) != std::string::npos, e.name + " " + gist(r));
+        ++noted;
+      }
+    }
+    CHECK(std::count_if(r.matches.begin(), r.matches.end(), [](const Match& m) { return !is_proven(m.verdict); }) <= 1);
+  }
+  CHECK(noted > 0 && listed > 10 * noted, std::to_string(listed) + " " + std::to_string(noted));
 }
 
 TEST("options: circuits that are too large to be scored") {

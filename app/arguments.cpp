@@ -29,11 +29,12 @@ Comparison
   --no-function         compare the wiring only
   --min-score N         NO MATCH below this score (default 65)
   --accept N            LIKELY from this score on (default 85)
-  --max-devices N       larger circuits get no score, only exact matches are found (default 2000)
+  --max-devices N       no score for a pair of more than N x N devices, such as 40 x 100000. Whether it is the same, or
+                        inside, is always tested (default 2000)
   --threads N           default: one per core
 
 Output
-  --csv FILE            one line for each candidate and each of its three best examples
+  --csv FILE            one line for each candidate and each example that is in it or among its three best likenesses
   --json FILE           all details, one JSON object per candidate and line
   --html FILE           a report for the browser
   --top N               candidates listed per example on the screen and in the HTML report (default 5)

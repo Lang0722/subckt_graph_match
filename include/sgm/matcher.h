@@ -39,11 +39,12 @@ struct Options {
                           ///< likeness without closed loops. 0 = list whatever has the score. See Match::shared
 
   // How hard to search
-  int starts = 4;                   ///< alignment restarts per pair
-  int kicks = 30;                   ///< further rounds for the pairs that decide the ranking
-  std::size_t max_devices = 2000;   ///< larger circuits are not scored, but still tested for being the same, or one
-                                    ///< inside the other. The time for a score grows with the square of the size
-  std::size_t top = 3;              ///< examples reported per candidate
+  int starts = 4;                   ///< starting points of the alignment, ten times as many for pairs that may be listed
+  int kicks = 100;                  ///< further rounds for these pairs
+  std::size_t max_devices = 2000;   ///< no score for a pair with more than this times this, such as 40 x 100,000 devices:
+                                    ///< the time grows with the product. Being the same, or one inside the other, is
+                                    ///< tested for all
+  std::size_t top = 3;              ///< examples listed per candidate. What is proven comes on top: it is always listed
   int threads = 0;                  ///< for match_all and match_stream, 0 = one per core
 };
 
@@ -71,6 +72,7 @@ enum class Status : std::uint8_t {
 
 const char* to_text(Verdict verdict);
 const char* to_text(Status status);
+bool is_proven(Verdict verdict);  ///< the first four. The others are the best that a search has found
 
 /// A device as it is compared: fingers in parallel, units in series and transistors that do the same job in a stack count
 /// as one.
@@ -121,7 +123,7 @@ struct Result {
   std::string source;
   DeviceCount devices;
   Status status = Status::no_match;
-  std::vector<Match> matches;  ///< best first, at most Options::top. Empty if nothing reaches the minimum score.
+  std::vector<Match> matches;  ///< best first, see Options::top. Empty if nothing reaches the minimum score.
   std::vector<std::string> notes;
 };
 

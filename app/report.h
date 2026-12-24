@@ -32,7 +32,8 @@ class Summary {
     std::string name;
     std::size_t devices;
     std::vector<std::string> ports;
-    std::vector<Hit> hits;                                   ///< best first
+    std::vector<Hit> hits;  ///< best first
+    std::size_t more = 0;   ///< candidates that are not among the hits for lack of room
     std::array<std::size_t, kAllStatuses.size()> count{};  ///< candidates that have it as their best example
   };
   /// One line per candidate.

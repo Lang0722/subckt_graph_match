@@ -53,34 +53,93 @@ class SameJob {
   std::map<std::string, std::optional<Function>> function_;
 };
 
+/// The circuits of top.sp and others.sp that have something to do with an example. All others there have not.
+struct Related {
+  std::vector<std::string> want;  ///< it is a variant of this example, or has it inside
+  std::vector<std::string> may;   ///< it shares a part with these, so they may be listed
+};
+const std::map<std::string, Related> kRelated{
+    {"aoi21", {{}, {"oai21_bank"}}},
+    {"oai21", {{"oai21_bank"}, {}}},
+    {"oa21", {{}, {"oai21_bank"}}},
+    {"xor2_10t", {{"xor2"}, {"oai21_bank"}}},
+    {"xnor2_10t", {{}, {"xor2", "oai21_bank"}}},
+    {"ha", {{}, {"xor2"}}},
+    {"fa_gates", {{}, {"xor2"}}},
+    {"equal4", {{}, {"oai21_bank"}}},
+    {"mux2", {{}, {"mux4_tree"}}},
+    {"mux2_aoi", {{}, {"mux4_tree"}}},
+    {"srlatch", {{}, {"sram_6t", "clk_nonoverlap"}}},
+    {"latch", {{}, {"dff_tg", "mux4_tree"}}},
+    {"icg", {{}, {"dff_tg"}}},
+    {"dff", {{"dff_tg"}, {"dff_tspc"}}},
+    {"dffr", {{"dff_tg"}, {}}},
+    {"sdff", {{"dff_tg"}, {}}},
+    {"dff_nand6", {{"dff_tg"}, {"pfd_nand", "dff_tspc"}}},
+    {"sync2", {{"dff_tg"}, {}}},
+    {"reg4", {{"dff_tg"}, {}}},
+    {"count3", {{"dff_tg"}, {}}},
+    {"sense_top", {{"strongarm_sa"}, {"sram_6t"}}},
+    {"sense_top_eq", {{"strongarm_sa"}, {"sram_6t"}}},
+    {"bitcell", {{"sram_6t"}, {}}},
+    {"sram_col4", {{"sram_6t"}, {}}},
+    {"levelshift", {{"ls_dcvs"}, {"sram_6t", "duty_corrector"}}},
+    {"amp_top", {{"opamp_miller"}, {"ota_5t"}}},
+    {"ldo_top", {{"ldo"}, {"ota_5t", "opamp_miller"}}},
+    {"pll_top", {{"pll_cp"}, {"vco_ring5", "dff_tg"}}},
+    {"other__clock_gate", {{}, {"dff_tg"}}},
+    {"other__tg_mux2", {{}, {"mux4_tree"}}},
+    {"other__sr_latch_nor", {{}, {"sram_6t", "clk_nonoverlap"}}},
+    {"other__gilbert_mixer", {{}, {"cml_dlatch"}}},
+    {"other__hysteresis_comparator", {{}, {"ota_5t", "opamp_miller", "duty_corrector"}}}};
+
 struct Task {
-  std::string group, name, want;  // want = "": nothing may be accepted
+  std::string group, name;
+  Related answer;
+  bool complete;  // every other example in the list is a mistake
   Circuit circuit;
 };
 
+/// The groups, in the order of the table.
+const char* const kGroups[] = {"exact copy", "hand-made variant", "1 random change", "2 random changes", "3 random changes",
+                               "4 random changes", "same job, new design", "has one inside", "... with 1 change",
+                               "... with 2 changes", "cell of a top netlist", "unrelated circuit"};
+
 std::vector<Task> known_answers(const Settings& s) {
-  const std::vector<Circuit> examples = check::library("examples");
+  const std::vector<Circuit> examples = check::library("examples"), others = check::library("others");
   Random random(static_cast<std::uint64_t>(s.seed));
   std::vector<Task> out;
-  const auto add = [&](const std::string& group, const Circuit& c, const std::string& want) {
-    out.push_back({group, c.name, want, check::disguised(c, random)});
+  const auto add = [&](const std::string& group, const Circuit& c, const Related& answer, bool complete = false) {
+    out.push_back({group, c.name, answer, complete, check::disguised(c, random)});
+  };
+  const auto add_labelled = [&](const Circuit& c) {
+    const auto related = kRelated.find(c.name);
+    const Related answer = related == kRelated.end() ? Related{} : related->second;
+    add(answer.want.empty() ? "unrelated circuit" : "cell of a top netlist", c, answer, true);
   };
   for (long round = 0; round < s.rounds; ++round) {
     for (const Circuit& c : examples) {
-      for (int k = 0; k < 2; ++k) add("exact copy", c, c.name);
+      const Related itself{{c.name}, {}};
+      for (int k = 0; k < 2; ++k) add("exact copy", c, itself);
       for (int k = 1; k <= 4; ++k) {
-        add(std::to_string(k) + " random change" + (k > 1 ? "s" : ""), check::changed(c, random, k), c.name);
+        add(std::to_string(k) + " random change" + (k > 1 ? "s" : ""), check::changed(c, random, k), itself);
+      }
+      for (int k = 0; k <= 2; ++k) {
+        Circuit large = check::hidden(check::changed(c, random, k), others, random.between(50, 400), random);
+        large.name = c.name;
+        add(kGroups[7 + k], large, itself);
       }
     }
-    for (const Circuit& c : check::library("variants")) add("hand-made variant", c, first_part(c.name));
-    for (const Circuit& c : check::library("others")) {
+    for (const Circuit& c : check::library("variants")) add("hand-made variant", c, {{first_part(c.name)}, {}});
+    for (const Circuit& c : others) {
       const bool same_job = first_part(c.name) == "samefunc";
       if (same_job) {
-        add("same job, new design", c, first_part(c.name.substr(10)));
+        add("same job, new design", c, {{first_part(c.name.substr(10))}, {}});
       } else {
-        add("unrelated circuit", c, "");
+        add_labelled(c);
       }
     }
+    for (const Circuit& c : check::library("top")) add_labelled(c);
   }
   return out;
 }
@@ -102,43 +161,67 @@ bool accuracy(const Settings& s) {
   const double seconds = seconds_since(start);
 
   struct Row {
-    int cases = 0, right = 0, status[5] = {}, wrongly_accepted = 0;
+    int cases = 0, first = 0, listed = 0, unrelated = 0, status[5] = {}, wrongly_accepted = 0;
   };
   std::map<std::string, Row> rows;
-  std::map<std::string, int> missed;
+  std::map<std::string, int> missed, surprising;
+  const auto has = [](const std::vector<std::string>& list, const std::string& name) {
+    return std::find(list.begin(), list.end(), name) != list.end();
+  };
   for (std::size_t i = 0; i < tasks.size(); ++i) {
     const Task& t = tasks[i];
     const Result& r = results[i];
     Row& row = rows[t.group];
     ++row.cases;
     ++row.status[static_cast<int>(r.status)];
-    const std::string answer = r.matches.empty() ? "nothing" : r.matches[0].name;
-    const bool right = answer == t.want || (r.status == Status::same_function && !t.want.empty() && same_job(answer, t.want));
+    const auto is_right = [&](const Match& m) {
+      return has(t.answer.want, m.name) ||
+             (m.same_function && !t.answer.want.empty() && same_job(m.name, t.answer.want.front()));
+    };
+    const bool first = !r.matches.empty() && is_right(r.matches[0]);
     const bool accepted = r.status == Status::same || r.status == Status::same_function || r.status == Status::likely;
-    row.right += right;
-    row.wrongly_accepted += accepted && !right;
-    if (!right && !t.want.empty()) ++missed[t.group + ": " + t.name + " -> " + answer];
+    const bool listed = std::any_of(r.matches.begin(), r.matches.end(), is_right);
+    row.first += first;
+    row.listed += listed;
+    row.wrongly_accepted += accepted && !first && !has(t.answer.may, r.matches[0].name);
+    bool unrelated = false;
+    for (const Match& m : r.matches) {
+      if (!t.complete || is_right(m) || has(t.answer.may, m.name)) continue;
+      unrelated = true;
+      ++surprising[t.name + " -> " + m.name + ", " + to_text(m.verdict)];
+    }
+    row.unrelated += unrelated;
+    const std::string answer = r.matches.empty() ? "nothing" : r.matches[0].name;
+    if (!listed && !t.answer.want.empty()) ++missed[t.group + ": " + t.name + " -> " + answer];
   }
   std::printf("%zu candidates x %zu examples in %.2f s\n\n", tasks.size(), examples.size(), seconds);
-  std::printf("%-22s %5s  %7s  %5s %9s %7s %7s %9s  %8s\n", "candidate is ...", "cases", "right", "SAME", "SAME FCT.", "LIKELY",
-              "REVIEW", "NO MATCH", "wrongly");
-  std::printf("%-22s %5s  %7s  %5s %9s %7s %7s %9s  %8s\n", "", "", "first", "", "", "", "", "", "accepted");
-  for (const char* group : {"exact copy", "hand-made variant", "1 random change", "2 random changes", "3 random changes",
-                            "4 random changes", "same job, new design", "unrelated circuit"}) {
+  std::printf("%-22s %5s  %7s %7s  %5s %9s %7s %7s %9s  %9s %9s\n", "candidate is ...", "cases", "right", "right", "SAME",
+              "SAME FCT.", "LIKELY", "REVIEW", "NO MATCH", "unrelated", "wrongly");
+  std::printf("%-22s %5s  %7s %7s  %5s %9s %7s %7s %9s  %9s %9s\n", "", "", "first", "listed", "", "", "", "", "", "listed",
+              "accepted");
+  for (const char* group : kGroups) {
     const Row& r = rows[group];
-    char share[16] = "-";
-    if (std::string(group) != "unrelated circuit") std::snprintf(share, sizeof share, "%.1f%%", 100.0 * r.right / std::max(r.cases, 1));
-    std::printf("%-22s %5d  %7s  %5d %9d %7d %7d %9d  %8d\n", group, r.cases, share, r.status[0], r.status[1], r.status[2],
-                r.status[3], r.status[4], r.wrongly_accepted);
+    const auto share = [&](int n) {
+      char text[16] = "-";
+      if (std::string(group) != "unrelated circuit") std::snprintf(text, sizeof text, "%.1f%%", 100.0 * n / std::max(r.cases, 1));
+      return std::string(text);
+    };
+    std::printf("%-22s %5d  %7s %7s  %5d %9d %7d %7d %9d  %9d %9d\n", group, r.cases, share(r.first).c_str(),
+                share(r.listed).c_str(), r.status[0], r.status[1], r.status[2], r.status[3], r.status[4], r.unrelated,
+                r.wrongly_accepted);
   }
   std::printf("\nmissed:\n");
   for (const auto& [what, times] : missed) std::printf("  %d x  %s\n", times, what.c_str());
+  std::printf("\nlisted, but not related:\n");
+  for (const auto& [what, times] : surprising) std::printf("  %d x  %s\n", times, what.c_str());
 
-  const Row &copies = rows["exact copy"], &variants = rows["hand-made variant"], &jobs = rows["same job, new design"];
+  const Row &copies = rows["exact copy"], &variants = rows["hand-made variant"], &jobs = rows["same job, new design"],
+            &inside = rows["has one inside"], &top = rows["cell of a top netlist"];
   int accepted = 0;
   for (const auto& [group, row] : rows) accepted += row.wrongly_accepted;
-  return copies.status[0] == copies.cases && copies.right == copies.cases && jobs.right == jobs.cases &&
-         variants.right >= 0.95 * variants.cases && accepted <= 0.002 * static_cast<double>(tasks.size());
+  return copies.status[0] == copies.cases && copies.first == copies.cases && jobs.first == jobs.cases &&
+         variants.first >= 0.95 * variants.cases && inside.listed >= 0.95 * inside.cases && top.listed == top.cases &&
+         accepted <= 0.002 * static_cast<double>(tasks.size());
 }
 
 /// The candidate with this number: a disguised circuit of the library, with up to six changes.

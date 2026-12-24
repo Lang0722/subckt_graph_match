@@ -207,7 +207,7 @@ Circuit disguised(const Circuit& circuit, Random& rng, bool telling_supplies) {
 
   const std::vector<NetId> grounds = e.supplies(true), powers = e.supplies(false), signals = e.signals();
   const auto transistors = std::count_if(c.devices.begin(), c.devices.end(), Editor::is_mos);
-  if (transistors > 1 && !grounds.empty() && rng.chance(0.6)) {
+  if (transistors > 1 && !grounds.empty() && !signals.empty() && rng.chance(0.6)) {
     const NetId n_well = e.well("nmos", grounds[0]);
     const NetId p_well = powers.empty() ? n_well : e.well("pmos", powers[0]);
     for (std::size_t k = rng.below(4); k > 0; --k) {
@@ -221,7 +221,7 @@ Circuit disguised(const Circuit& circuit, Random& rng, bool telling_supplies) {
       }
     }
   }
-  if (rng.chance(0.2)) {  // a net split by a metal resistor
+  if (!signals.empty() && rng.chance(0.2)) {  // a net split by a metal resistor
     const NetId net = rng.pick(signals), half = e.net();
     for (Device& d : c.devices) {
       for (std::size_t k = 0; k < std::min<std::size_t>(d.pins.size(), 3); ++k) {

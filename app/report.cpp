@@ -118,6 +118,7 @@ void Summary::add(const Result& r) {
   for (const Match& m : r.matches) {
     std::vector<Hit>& hits = examples_[m.example].hits;
     const auto place = std::find_if(hits.begin(), hits.end(), [&](const Hit& h) { return rank(h.match) < rank(m); });
+    examples_[m.example].more += hits.size() >= top_;
     if (place == hits.end() && hits.size() >= top_) continue;
     const std::string& best = r.matches.front().name;
     hits.insert(place, {r.candidate, r.status, m.example == r.matches.front().example ? "" : best, m});
@@ -147,6 +148,7 @@ void print(std::ostream& out, const Summary& summary) {
           << pad(h.best_example.empty() ? to_text(h.status) : "", 13) << pad(fixed(h.match.score, 1), 7, true) << "  "
           << pad(title(h.match), 24) << " " << remark(h) << "\n";
     }
+    if (e.more > 0) out << "      and " << e.more << " more, see --top\n";
   }
 
   out << "\nBEST EXAMPLE FOR EACH CANDIDATE\n";
@@ -392,6 +394,7 @@ void write_html(const std::string& path, const Summary& summary) {
     out << "<section class=\"ex\"><h3>" << escaped(e.name) << " <small>" << e.devices << " devices</small></h3>\n";
     if (e.hits.empty()) out << "<p class=\"dim\">No candidate reaches the minimum score.</p>\n";
     for (const Summary::Hit& h : e.hits) write_hit(out, e, h);
+    if (e.more > 0) out << "<p class=\"dim\">" << e.more << " more candidates match it. --top sets how many are shown.</p>\n";
     out << "</section>\n";
   }
   out << "<h2>Best example for each candidate</h2>\n";

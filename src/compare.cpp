@@ -247,12 +247,12 @@ Finding Scoring::finding() const {
   out.verdict = Verdict::similar;
   out.numbering = Numbering::chains;
   const Alignment& best = aligner_[best_]->best();
-  const View &a = e_.views[best_], &b = c_.views[best_];
+  const View &a = aligner_[best_]->example(), &b = aligner_[best_]->candidate();
   rate(out, a, b, best);
   out.score = std::min(out.score, 99.0);
   for (const int v : {0, 1}) {  // often both are about equally good, but only one of them keeps the gates together
     if (aligner_[v] == nullptr || aligner_[v]->best().kept <= 0) continue;
-    out.loops = std::max(out.loops, count_loops(e_.views[v], c_.views[v], aligner_[v]->best()));
+    out.loops = std::max(out.loops, count_loops(aligner_[v]->example(), aligner_[v]->candidate(), aligner_[v]->best()));
   }
 
   std::vector<NetId> partner(e_.circuit.nets.size(), kNone);  // net of the example -> net of the candidate

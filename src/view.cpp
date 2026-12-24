@@ -1,7 +1,9 @@
 #include "view.h"
 
+#include <array>
 #include <numeric>
 #include <tuple>
+#include <utility>
 
 namespace sgm {
 
@@ -65,7 +67,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   const auto& parts = chains.parts.list;
   for (const Chain& c : chains.list) {
     const auto size = static_cast<std::uint32_t>(c.inner.size()) + 1;
-    if (stacks == Stacks::whole) {
+    if (stacks == Stacks::whole || size == 1) {
       std::vector<Pin> pins{{c.a, kEnd}, {c.b, kEnd}};
       for (std::uint32_t i = 0; i < size; ++i) pins.push_back({parts[c.first + i].gate, kGate});
       add(c.label, c.first, c.first + size, std::move(pins));
@@ -75,6 +77,9 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
       const NetId a = i == 0 ? c.a : c.inner[i - 1], b = i + 1 == size ? c.b : c.inner[i];
       add(c.label, c.first + i, c.first + i + 1, {{a, kEnd}, {b, kEnd}, {parts[c.first + i].gate, kGate}});
     }
+    v.series.push_back({{c.first}, {c.a}});  // in numbers of the circuit for now
+    v.series.back().nets.insert(v.series.back().nets.end(), c.inner.begin(), c.inner.end());
+    v.series.back().nets.push_back(c.b);
   }
   for (std::uint32_t i = chains.others; i < parts.size(); ++i) {
     const Unit& u = circuit.units[parts[i].unit];
@@ -168,6 +173,15 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     }
   }
 
+  std::vector<std::uint32_t> item_of(parts.size(), kNone);
+  for (std::uint32_t i = 0; i < v.items.size(); ++i) item_of[v.items[i].parts] = i;
+  for (View::Series& s : v.series) {
+    const std::uint32_t first = s.items[0];
+    s.items.clear();
+    for (std::uint32_t k = 0; k + 1 < s.nets.size(); ++k) s.items.push_back(item_of[first + k]);
+    for (std::uint32_t& n : s.nets) n = number[n];
+  }
+
   for (std::size_t n = 0; n < v.nets.size(); ++n) v.wiring.push_back(connections(v.role[n], v.role[n], v.weight_on[n]));
   v.total = std::accumulate(v.wiring.begin(), v.wiring.end(), 0.0) +
             std::accumulate(v.inside.begin(), v.inside.end(), 0.0);
@@ -176,6 +190,31 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
 
   v.outside = count_kept(v, v, identity(v)).outside;
   return v;
+}
+
+void put_in_series(View& v, std::size_t number, const std::vector<std::uint32_t>& items) {
+  View::Series& s = v.series[number];
+  const std::vector<std::uint32_t> before = std::exchange(s.items, items);
+  const auto ends = [&](std::uint32_t item) {  // both lie next to each other
+    std::uint32_t k = v.items[item].contacts;
+    while (v.slots[v.contacts[k].slot].label != kEnd) ++k;
+    return v.contacts.begin() + k;
+  };
+  std::vector<std::array<View::Contact, 2>> places;
+  std::vector<View::User*> users;  // who is at the nets of each place
+  for (const std::uint32_t item : before) {
+    const auto at = ends(item);
+    places.push_back({at[0], at[1]});
+    for (const View::Contact& contact : places.back()) {
+      const std::size_t slot = contact.net * v.slots.size() + contact.slot;
+      const auto first = v.users.begin() + v.user_first[slot], last = v.users.begin() + v.user_first[slot + 1];
+      users.push_back(&*std::find_if(first, last, [&](const View::User& u) { return u.item == item; }));
+    }
+  }
+  for (std::size_t p = 0; p < items.size(); ++p) {
+    std::copy(places[p].begin(), places[p].end(), ends(items[p]));
+    users[2 * p]->item = users[2 * p + 1]->item = items[p];
+  }
 }
 
 Kept count_kept(const View& e, const View& c, const Alignment& map) {

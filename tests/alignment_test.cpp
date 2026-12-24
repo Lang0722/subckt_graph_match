@@ -12,25 +12,38 @@ using namespace sgm;
 
 namespace {
 
-/// The connections that two maps keep, counted straight from the definition in view.h.
-double kept(const View& e, const View& c, const std::vector<std::uint32_t>& net, const std::vector<std::uint32_t>& item) {
-  std::vector<double> pins(e.net_count(), 0);
-  double sum = 0;
+/// What a map of the items keeps, counted straight from the definition in view.h.
+struct Common {
+  double inside = 0;          ///< stacks
+  std::vector<double> nets;  ///< [p * nets of c + q] connections, if net p of e is net q of c
+};
+Common in_common(const View& e, const View& c, const std::vector<std::uint32_t>& item) {
+  const std::size_t width = c.net_count();
+  Common out{0, std::vector<double>(e.net_count() * width, 0)};
   for (std::size_t i = 0; i < item.size(); ++i) {
     if (item[i] == kNone) continue;
     const View::Item &x = e.items[i], &y = c.items[item[i]];
     CHECK(e.kinds[x.kind] == c.kinds[y.kind]);
-    sum += std::min(x.inside, y.inside);
+    out.inside += std::min(x.inside, y.inside);
     for (std::uint32_t k = x.contacts; k < x.contacts_end; ++k) {
       for (std::uint32_t l = y.contacts; l < y.contacts_end; ++l) {
         const View::Contact &p = e.contacts[k], &q = c.contacts[l];
-        if (e.slots[p.slot].label != c.slots[q.slot].label || net[p.net] != q.net) continue;
-        pins[p.net] += std::min(p.count, q.count) * std::min(p.weight, q.weight);
+        if (e.slots[p.slot].label != c.slots[q.slot].label) continue;
+        out.nets[p.net * width + q.net] += std::min(p.count, q.count) * std::min(p.weight, q.weight);
       }
     }
   }
+  for (std::size_t p = 0; p < e.net_count(); ++p) {
+    for (std::size_t q = 0; q < width; ++q) out.nets[p * width + q] = connections(e.role[p], c.role[q], out.nets[p * width + q]);
+  }
+  return out;
+}
+
+double kept(const View& e, const View& c, const std::vector<std::uint32_t>& net, const std::vector<std::uint32_t>& item) {
+  const Common common = in_common(e, c, item);
+  double sum = common.inside;
   for (std::size_t p = 0; p < net.size(); ++p) {
-    if (net[p] != kNone) sum += connections(e.role[p], c.role[net[p]], pins[p]);
+    if (net[p] != kNone) sum += common.nets[p * c.net_count() + net[p]];
   }
   return sum;
 }
@@ -55,17 +68,54 @@ void for_each_map(std::size_t n, std::size_t m, const std::function<bool(std::si
   place(0);
 }
 
+/// Tries every map of the items. For each of them, the best map of the nets follows from the best ones for fewer nets.
 double best_possible(const View& e, const View& c) {
   double best = 0;
-  std::vector<std::vector<std::uint32_t>> items;
+  const std::size_t width = c.net_count(), sets = std::size_t{1} << width;
+  std::vector<double> with;  // the best so far with this set of nets of c in use
   for_each_map(e.items.size(), c.items.size(),
                [&](std::size_t i, std::size_t j) { return e.kinds[e.items[i].kind] == c.kinds[c.items[j].kind]; },
-               [&](const std::vector<std::uint32_t>& map) { items.push_back(map); });
-  for_each_map(e.net_count(), c.net_count(), [](std::size_t, std::size_t) { return true; },
-               [&](const std::vector<std::uint32_t>& net) {
-                 for (const auto& item : items) best = std::max(best, kept(e, c, net, item));
+               [&](const std::vector<std::uint32_t>& map) {
+                 const Common common = in_common(e, c, map);
+                 with.assign(sets, 0);
+                 for (std::size_t p = 0; p < e.net_count(); ++p) {
+                   for (std::size_t set = sets; set-- > 0;) {
+                     for (std::size_t q = 0; q < width; ++q) {
+                       const double sum = common.nets[p * width + q];
+                       if ((set >> q & 1) != 0 && sum > 0) with[set] = std::max(with[set], with[set ^ std::size_t{1} << q] + sum);
+                     }
+                   }
+                 }
+                 best = std::max(best, common.inside + with[sets - 1]);
                });
   return best;
+}
+
+/// The same circuit with the gates of the transistors in each series in every possible order.
+std::vector<Circuit> all_drawings(const Circuit& circuit, const Options& options) {
+  const Cleaned clean = clean_up(circuit, options);
+  const Chains chains = find_chains(clean);
+  std::vector<Circuit> out{circuit};
+  for (const Chain& chain : chains.list) {
+    std::vector<std::vector<std::uint32_t>> devices;  // of each transistor, with all its fingers
+    std::vector<std::uint32_t> gates;
+    for (std::uint32_t k = 0; k <= chain.inner.size(); ++k) {
+      devices.push_back(devices_of(clean, chains.parts, chain.first + k));
+      gates.push_back(clean.nets[chains.parts.list[chain.first + k].gate].source);
+    }
+    std::sort(gates.begin(), gates.end());
+    std::vector<Circuit> more;
+    do {
+      for (Circuit c : out) {
+        for (std::size_t k = 0; k < devices.size(); ++k) {
+          for (const std::uint32_t d : devices[k]) c.devices[d].pins[1] = gates[k];
+        }
+        more.push_back(std::move(c));
+      }
+    } while (std::next_permutation(gates.begin(), gates.end()));
+    out = std::move(more);
+  }
+  return out;
 }
 
 bool same_maps(const View& e, const View& c, const Alignment& a) {  // is every partner used once?
@@ -82,7 +132,8 @@ bool same_maps(const View& e, const View& c, const Alignment& a) {  // is every 
 
 TEST("alignment: finds the best one, as trying everything says") {
   Random random(11);
-  int pairs = 0, optimal = 0;
+  int pairs = 0, optimal = 0, reordered = 0;
+  int good_pairs = 0, optimal_good = 0;     // those that score enough to be listed
   int there = 0, found = 0, not_there = 0, proven = 0;  // places that keep at least a given share
   for (int test = 0; test < 4000; ++test) {
     std::vector<Circuit> circuits;
@@ -111,22 +162,55 @@ TEST("alignment: finds the best one, as trying everything says") {
       Device& d = circuits[1].devices[random.below(circuits[1].devices.size())];
       d.pins[random.below(3)] = d.pins[random.below(3)];
     }
+    if (random.chance(0.3)) {  // and sometimes both have a series, with other gates or something else at an inner net
+      const std::size_t length = random.chance(0.7) ? 2 : 3;
+      for (Circuit& c : circuits) {
+        const auto net = [&] { return static_cast<std::uint32_t>(random.below(3)); };
+        c.devices.resize(std::min(c.devices.size(), 4 - length + random.below(length == 2 ? 2 : 1)));
+        std::uint32_t last = 0;
+        for (std::size_t k = 0; k < length; ++k) {
+          const bool end = k + 1 == length;
+          if (!end) c.nets.push_back({"inner" + std::to_string(k), Role::signal, false});
+          const std::uint32_t next = end ? net() : static_cast<std::uint32_t>(c.nets.size() - 1);
+          c.devices.push_back({"s" + std::to_string(k), "nmos", {last, net(), next}, 1});
+          last = next;
+        }
+        if (random.chance(0.3)) {
+          c.devices.push_back({"tap", "nmos", {static_cast<std::uint32_t>(c.nets.size() - 1), net(), net()}, 1});
+        }
+      }
+    }
     Options options;
     options.keep_dummies = true;
     options.types.add({"nand", Behaviour::block, "aab", 0, ""});
     const Prepared e = prepare(clean_up(circuits[0], options)), c = prepare(clean_up(circuits[1], options));
+    std::vector<Prepared> all_e, all_c;  // the order in a series says nothing, so the best one counts
+    for (const Circuit& drawing : all_drawings(circuits[0], options)) all_e.push_back(prepare(clean_up(drawing, options)));
+    for (const Circuit& drawing : all_drawings(circuits[1], options)) all_c.push_back(prepare(clean_up(drawing, options)));
     for (const int v : {0, 1}) {
       const View &x = e.views[v], &y = c.views[v];
       if (x.total <= 0 || y.total <= 0) continue;
-      const double best = best_possible(x, y);
+      double best = best_possible(x, y);
+      const double as_drawn = best;
+      for (const Prepared& e2 : all_e) {
+        CHECK(std::abs(e2.views[v].total - x.total) < 1e-9);
+        for (const Prepared& c2 : all_c) {
+          if (all_e.size() * all_c.size() > 1) best = std::max(best, best_possible(e2.views[v], c2.views[v]));
+        }
+      }
+      reordered += best > as_drawn + 1e-9;
       const std::string about = "test " + std::to_string(test) + ", view " + std::to_string(v);
       CHECK(quick_bound(x, y) > best - 1e-9, about);
       CHECK(close_bound(x, y) > best - 1e-9, about);
       Aligner aligner(x, y);
-      aligner.search(options.starts, options.kicks);
+      aligner.search(10 * options.starts, options.kicks);
       CHECK(aligner.best().kept < best + 1e-9, about);
       ++pairs;
-      optimal += aligner.best().kept > best - 1e-9;
+      const bool is_best = aligner.best().kept > best - 1e-9;
+      const bool is_good = 50 * best / x.total + 50 * best / y.total >= options.min_score;
+      optimal += is_best;
+      good_pairs += is_good;
+      optimal_good += is_good && is_best;
 
       // The anchored search: "no such place" is a proof.
       for (const double share : {0.5, 0.75, 0.9}) {
@@ -148,8 +232,10 @@ TEST("alignment: finds the best one, as trying everything says") {
   }
   CHECK(found > 0.99 * there && there > 3000, std::to_string(found) + " of " + std::to_string(there) + " places found");
   CHECK(proven > 0.5 * not_there, std::to_string(proven) + " of " + std::to_string(not_there) + " proven not to be there");
-  CHECK(pairs > 4000, std::to_string(pairs));
-  CHECK(optimal > 0.995 * pairs, std::to_string(optimal) + " of " + std::to_string(pairs) + " are the best ones");
+  CHECK(pairs > 4000 && reordered > 100, std::to_string(pairs) + " " + std::to_string(reordered));
+  CHECK(optimal > 0.99 * pairs, std::to_string(optimal) + " of " + std::to_string(pairs) + " are the best ones");
+  CHECK(optimal_good > 0.995 * good_pairs && good_pairs > 1000,
+        std::to_string(optimal_good) + " of " + std::to_string(good_pairs) + " good ones are the best ones");
 }
 
 TEST("alignment: scores of real circuits are what their maps keep, and within the bounds") {
@@ -170,7 +256,7 @@ TEST("alignment: scores of real circuits are what their maps keep, and within th
         aligner.search(2, 2);
         const Alignment& a = aligner.best();
         CHECK(same_maps(x, y, a), about);
-        CHECK(std::abs(kept(x, y, a.net, a.item) - a.kept) < 1e-9, about);
+        CHECK(std::abs(kept(aligner.example(), aligner.candidate(), a.net, a.item) - a.kept) < 1e-9, about);
         CHECK(a.kept <= std::min(quick_bound(x, y), close_bound(x, y)) + 1e-9, about);
       }
     }
