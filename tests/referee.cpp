@@ -68,27 +68,38 @@ struct Side {
     idle.assign(c.devices.size(), 0);
     for (bool changed = true; changed;) {
       changed = false;
-      std::vector<int> users(c.nets.size(), 0);
-      for (NetId n = 0; n < c.nets.size(); ++n) users[wires.find(n)] += c.nets[n].port ? 2 : 0;
-      for (std::size_t i = 0; i < c.devices.size(); ++i) {
-        const std::size_t pins = is_mos(c.devices[i]) ? 3 : c.devices[i].pins.size();  // wells carry no signal
-        for (std::size_t k = 0; k < pins && !idle[i] && c.devices[i].type != "wire"; ++k) ++users[pin(i, k)];
+      ways.assign(c.nets.size(), {});
+      const auto is_used = [&](NetId n) { ways[n].insert({kOutside, kOutside + 1}); };
+      for (NetId n = 0; n < c.nets.size(); ++n) {
+        if (c.nets[n].port) is_used(wires.find(n));
       }
       for (std::size_t i = 0; i < c.devices.size(); ++i) {
-        if (idle[i] || !does_nothing(i, users)) continue;
+        const std::string& type = c.devices[i].type;
+        if (idle[i] || type == "wire") continue;
+        if (is_branch(i) || type == "diode") {
+          const auto [a, b] = ends(i);
+          ways[a].insert(b);
+          ways[b].insert(a);
+          if (is_mos(c.devices[i]) && !is_gate_cap(i)) is_used(pin(i, 1));  // but wells carry no signal
+        } else {
+          for (std::size_t k = 0; k < c.devices[i].pins.size(); ++k) is_used(pin(i, k));
+        }
+      }
+      for (std::size_t i = 0; i < c.devices.size(); ++i) {
+        if (idle[i] || !does_nothing(i)) continue;
         idle[i] = 1;
         changed = true;
       }
     }
   }
-  bool does_nothing(std::size_t i, const std::vector<int>& users) {
+  bool does_nothing(std::size_t i) {
     const Device& d = c.devices[i];
     const auto rail = [&](NetId n) { return is_rail(n, true) || is_rail(n, false); };
     if (d.type == "wire") return true;
-    if (d.type == "diode") return is_rail(pin(i, 0), true) || is_rail(pin(i, 1), false) || pin(i, 0) == pin(i, 1);
-    if (!is_branch(i)) return false;
+    if (!is_branch(i) && d.type != "diode") return false;
     const auto [a, b] = ends(i);
-    if (a == b || users[a] == 1 || users[b] == 1) return true;
+    if (a == b || ways[a].size() == 1 || ways[b].size() == 1) return true;
+    if (d.type == "diode") return is_rail(a, true) || is_rail(b, false);
     if (is_mos(d) && !is_gate_cap(i)) return is_rail(pin(i, 1), d.type == "nmos");
     return (d.type == "cap" || is_mos(d)) && rail(a) && rail(b);
   }
@@ -99,6 +110,8 @@ struct Side {
   std::unordered_map<std::string, std::size_t> device;
   std::vector<int> group;  // of each device, -1 = in none
   std::vector<char> idle;
+  static constexpr NetId kOutside = 0xffff'0000;
+  std::vector<std::set<NetId>> ways;  // where a current can go from each net, two or more if the net is used otherwise
 };
 
 /// What a note says after this beginning, item by item, or nothing if there is no such note.

@@ -186,6 +186,32 @@ class Cleaner {
     return count;
   }
 
+  /// Both ends of a device that current flows through from one net to another, kNone for all others.
+  static std::pair<NetId, NetId> ends_of(const Unit& u) {
+    if (u.is_branch()) return {u.a, u.b};
+    return u.pins.size() == 2 ? std::make_pair(u.pins[0].net, u.pins[1].net) : std::make_pair(kNone, kNone);
+  }
+
+  /// Which nets do nothing but lead to one other net, no matter by how many devices?
+  std::vector<char> one_way() const {
+    std::vector<char> out(port_.size(), 1);
+    std::vector<NetId> next(port_.size(), kNone);
+    for (const Raw& u : units_) {
+      if (u.gate != kNone) out[u.gate] = 0;
+      const auto [x, y] = ends_of(u);
+      if (x == kNone) {
+        for (const Pin& p : u.pins) out[p.net] = 0;
+      } else if (x != y) {
+        if (next[x] != kNone && next[x] != y) out[x] = 0;
+        if (next[y] != kNone && next[y] != x) out[y] = 0;
+        next[x] = y;
+        next[y] = x;
+      }
+    }
+    for (NetId n = 0; n < out.size(); ++n) out[n] = out[n] && next[n] != kNone;
+    return out;
+  }
+
   /// A circuit without declared pins: nets that nothing drives, or that go to one place only, lead outside.
   void guess_ports() {
     std::vector<char> driven(port_.size(), 0);
@@ -195,8 +221,9 @@ class Cleaner {
       });
     }
     const std::vector<std::uint32_t> count = count_pins();
+    const std::vector<char> end = one_way();
     for (NetId n = 0; n < port_.size(); ++n) {
-      if (count[n] == 1 || (count[n] > 0 && !driven[n])) port_[n] = 1;
+      if (count[n] == 1 || end[n] || (count[n] > 0 && !driven[n])) port_[n] = 1;
     }
   }
 
@@ -325,43 +352,33 @@ class Cleaner {
     return nullptr;
   }
 
-  /// Devices that no current can flow through, because an end is open or both ends are the same net.
+  /// Devices that no current can flow through: both ends are the same net, or behind one of them it only goes back.
   void drop_dead_devices() {
     const DeviceType* const capacitor = options_.types.find("cap");
-    std::vector<std::uint32_t> count = count_pins();
-    const auto open = [&](NetId n) { return count[n] == 1 && !port_[n] && role_[n] == Role::signal; };
     for (bool changed = true; changed;) {
-      changed = false;
+      for (Raw& u : units_) {
+        if (u.behaviour != Behaviour::transistor || u.a != u.b || u.gate == u.a || capacitor == nullptr) continue;
+        u.type = capacitor;  // a transistor used as a capacitor
+        u.label = hash_text(capacitor->name);
+        u.behaviour = Behaviour::capacitor;
+        u.b = u.gate;
+        u.gate = u.bulk = kNone;
+        u.size = 0;
+      }
+      const std::vector<char> back = one_way();
+      const auto open = [&](NetId n) { return back[n] && !port_[n] && role_[n] == Role::signal; };
       std::size_t kept = 0;
       for (std::size_t i = 0; i < units_.size(); ++i) {
-        Raw& u = units_[i];
-        const char* why = nullptr;
-        if (u.behaviour == Behaviour::transistor) {
-          if (u.a == u.b && u.gate != u.a && capacitor != nullptr) {  // a transistor used as a capacitor
-            --count[u.a];
-            u.type = capacitor;
-            u.label = hash_text(capacitor->name);
-            u.behaviour = Behaviour::capacitor;
-            u.b = u.gate;
-            u.gate = u.bulk = kNone;
-            u.size = 0;
-            changed = true;
-          } else if (u.a == u.b || open(u.a) || open(u.b)) {
-            why = "dummy transistor";
-          }
-        } else if (u.is_branch() || u.pins.size() == 2) {
-          const NetId x = u.is_branch() ? u.a : u.pins[0].net, y = u.is_branch() ? u.b : u.pins[1].net;
-          if (x == y || open(x) || open(y)) why = "dangling two-terminal device";
-        }
-        if (why != nullptr) {
-          removed(why);
-          for_each_pin(u, [&](NetId n) { --count[n]; });
-          changed = true;
+        const auto [x, y] = ends_of(units_[i]);
+        if (x != kNone && (x == y || open(x) || open(y))) {
+          const bool transistor = units_[i].behaviour == Behaviour::transistor;
+          removed(transistor ? "dummy transistor" : "dangling two-terminal device");
           continue;
         }
-        if (kept != i) units_[kept] = std::move(u);
+        if (kept != i) units_[kept] = std::move(units_[i]);
         ++kept;
       }
+      changed = kept < units_.size();
       units_.resize(kept);
     }
   }
@@ -427,14 +444,18 @@ class Cleaner {
     for (std::size_t i = 1; i < next.size(); ++i) {
       if (next[i].first == next[i - 1].first) rename[next[i].second] = rename[next[i - 1].second];
     }
-    for (Raw& u : units_) {
-      if (u.behaviour != Behaviour::transistor) continue;
-      u.a = rename[u.a];
-      u.b = rename[u.b];
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < units_.size(); ++i) {
+      Raw& u = units_[i];
+      if (u.behaviour == Behaviour::transistor && u.a != u.b) {
+        u.a = rename[u.a];
+        u.b = rename[u.b];
+        if (u.a == u.b) continue;  // from one copy to the other
+      }
+      if (kept != i) units_[kept] = std::move(u);
+      ++kept;
     }
-    units_.erase(std::remove_if(units_.begin(), units_.end(),
-                                [](const Raw& u) { return u.behaviour == Behaviour::transistor && u.a == u.b; }),
-                 units_.end());
+    units_.resize(kept);
   }
 
   /// Fingers in parallel, long channels made of units in series, and all series and parallel R and C.

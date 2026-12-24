@@ -168,12 +168,28 @@ TEST("clean-up: accessories are dropped") {
     CHECK_EQUAL(left_of(c), kInverter, text);
     CHECK_EQUAL(dropped_from(c), what, text);
   }
-  // A whole row of dummies next to each other goes, too.
-  const Circuit row = with_inverter().device("nmos", "d1", {"z", "vss", "x"}).device("nmos", "d2", {"x", "a", "y"}).build();
-  CHECK_EQUAL(left_of(row), kInverter);
+  // A whole row of dummies next to each other goes, too, and so do several fingers, and what only leads back.
+  const std::vector<std::vector<Nets>> groups = {{{"z", "vss", "x"}, {"x", "a", "y"}},
+                                                 {{"z", "a", "x"}, {"x", "a", "z"}},
+                                                 {{"z", "a", "x"}, {"x", "vdd", "z"}},
+                                                 {{"z", "a", "x"}, {"x", "a", "y"}, {"y", "a", "x"}}};
+  for (const std::vector<Nets>& group : groups) {
+    CircuitBuilder c = with_inverter();
+    for (const Nets& nets : group) c.device("nmos", "d" + std::to_string(&nets - group.data()), nets);
+    CHECK_EQUAL(left_of(c.build()), kInverter);
+  }
+  const Circuit both = with_inverter().device("cap", "c", {"z", "x"}, 1).device("res", "r", {"x", "z"}, 1).build();
+  CHECK_EQUAL(left_of(both), kInverter);
+  CHECK_EQUAL(dropped_from(both), "2 dangling two-terminal device");
+  // The same between two different nets is a part of the circuit.
+  const Circuit alive = with_inverter().device("nmos", "d1", {"z", "a", "x"}).device("nmos", "d2", {"x", "vdd", "vss"}).build();
+  CHECK_EQUAL(left_of(alive), "nmos vss-x gate vdd; nmos vss-z gate a size 1; nmos x-z gate a; pmos vdd-z gate a size 2");
+
   Options keep;
   keep.keep_dummies = true;
   CHECK_EQUAL(left_of(with_inverter().device("cap", "c", {"vdd", "vss"}, 4).build(), keep), "cap vdd-vss size 4; " + kInverter);
+  CHECK_EQUAL(left_of(with_inverter().device("nmos", "c", {"vss", "vdd", "vss"}).build(), keep),
+              "nmos vss-vss gate vdd; " + kInverter);
 }
 
 TEST("clean-up: where accessories are the circuit, they stay") {
@@ -221,6 +237,10 @@ TEST("clean-up: a circuit without declared ports") {
   std::sort(ports.begin(), ports.end());
   CHECK(ports == (std::vector<std::string>{"in", "out", "vdd!"}));
   CHECK_EQUAL(clean.units.size(), 3u);
+  // An output with two fingers is one, too.
+  CircuitBuilder two("two");
+  two.device("nmos", "m1", {"out", "in", "vss!"}, 1).device("nmos", "m2", {"vss!", "in", "out"}, 1);
+  CHECK_EQUAL(left_of(two.build()), "nmos out-vss! gate in size 2 x2");
 }
 
 TEST("clean-up: boxes") {
