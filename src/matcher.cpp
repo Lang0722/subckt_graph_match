@@ -1,7 +1,6 @@
 #include "sgm/matcher.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <condition_variable>
 #include <deque>
@@ -78,17 +77,83 @@ struct AllParts {
   std::optional<Parts> parts_[3];
 };
 
+constexpr Keep kAllVersions[] = {Keep::what_works, Keep::all_devices, Keep::as_written};
+
+/// A circuit after clean-up, in all versions that differ from each other.
+struct Versions {
+  std::optional<Cleaned> of[3];              ///< by Keep. The first one is always there
+  Keep literal = Keep::what_works;           ///< the one that is the same as the circuit as written
+  std::optional<Hash> hash, hash_of_usual;  ///< only circuits with the same wiring share it, in every version or the usual one
+
+  const Cleaned& usual() const { return *of[0]; }
+  const std::optional<Cleaned>& get(Keep keep) const { return of[static_cast<std::size_t>(keep)]; }
+};
+
+Versions make_versions(const Circuit& circuit, const Options& options) {
+  Versions out;
+  std::map<Hash, Keep> known;
+  Hash all{0, 0};
+  bool is_known = true;
+  for (const Keep keep : kAllVersions) {
+    Cleaned c = clean_up(circuit, options, keep);
+    const auto hash = put_in_canonical_order(c);
+    if (keep == Keep::what_works) out.hash_of_usual = hash;
+    out.literal = keep;
+    if (hash) {
+      const auto [it, is_new] = known.try_emplace(*hash, keep);
+      out.literal = it->second;
+      if (!is_new) continue;
+      const auto number = static_cast<std::uint64_t>(keep) + 1;
+      all = {combine(combine(all.first, number), hash->first), combine(combine(all.second, number), hash->second)};
+    }
+    is_known = is_known && hash;
+    const bool is_literal = c.is_literal;
+    out.of[static_cast<std::size_t>(keep)] = std::move(c);
+    if (is_literal) break;  // so that the others are the same
+  }
+  if (is_known) out.hash = all;
+  return out;
+}
+
+Versions mirrored(const Versions& versions, const DeviceTypes& types) {
+  Versions out;
+  out.literal = versions.literal;
+  for (std::size_t k = 0; k < std::size(versions.of); ++k) {
+    if (versions.of[k]) out.of[k] = mirrored(*versions.of[k], types);
+  }
+  return out;
+}
+
+/// An example with everything that is needed to compare it.
+struct Pattern {
+  explicit Pattern(const Versions& versions) : usual(prepare(versions.usual())), literal(versions.literal) {
+    for (const Keep keep : kAllVersions) {
+      if (keep != Keep::what_works && versions.get(keep)) others.emplace_back(keep, make_provable(*versions.get(keep)));
+    }
+  }
+  Version get(Keep keep) const {
+    for (const auto& [k, provable] : others) {
+      if (k == keep) return {usual, provable, keep};
+    }
+    return {usual, usual, Keep::what_works};
+  }
+  Prepared usual;
+  std::vector<std::pair<Keep, Provable>> others;
+  Keep literal;
+};
+
 /// Examples that have the same topology are compared once. They only differ in names and sizes.
 struct Topology {
-  Prepared normal;
-  std::optional<Prepared> mirror;  // with N and P exchanged
+  Pattern normal;
+  std::optional<Pattern> mirror;  // with N and P exchanged
   std::vector<std::size_t> members;
-  std::size_t loops;  // closed loops of its wiring
+  std::size_t loops;   // closed loops of its wiring
+  std::size_t family;  // the first topology that is the same after clean-up, but may have other dummies
 };
 
 struct Example {
   Circuit source;
-  Cleaned normal, mirror;
+  Versions normal, mirror;
   std::size_t topology = 0;
   std::optional<Function> function;
 };
@@ -151,7 +216,7 @@ struct Matcher::State {
   Options options;
   std::deque<Example> examples;  // addresses stay valid when it grows
   std::deque<Topology> topologies;
-  std::map<Hash, std::size_t> by_hash;
+  std::map<Hash, std::size_t> by_hash, by_usual_hash;
   std::unordered_multimap<std::uint64_t, std::size_t> by_key[2];  // [mirrored]
 
   std::unordered_multimap<std::uint64_t, std::size_t> by_function;  // examples
@@ -172,10 +237,9 @@ struct Matcher::State {
 
   double evidence(const Entry& entry) const;
   bool is_worth_listing(const Entry& entry) const;
-  Wiring compare_wiring(const Prepared& c) const;
-  std::shared_ptr<const SameFunction> compare_function(const Cleaned& c, const std::optional<Hash>& hash,
-                                                       const Wiring& wiring) const;
-  Result report(const Circuit& candidate, const Cleaned& cleaned, const Wiring& wiring,
+  Wiring compare_wiring(const Versions& candidate) const;
+  std::shared_ptr<const SameFunction> compare_function(const Versions& candidate, const Wiring& wiring) const;
+  Result report(const Circuit& candidate, const Versions& versions, const Wiring& wiring,
                 const SameFunction* function) const;
 };
 
@@ -200,7 +264,7 @@ struct Contest {
 /// The connections in common that say something. If the example itself is hardly more than a gate, the gates of the
 /// candidate are what it must be told apart from.
 double Matcher::State::evidence(const Entry& entry) const {
-  const bool is_gate = topologies[entry.topology].normal.views[0].outside < kLeastShare * options.evidence;
+  const bool is_gate = topologies[entry.topology].normal.usual.views[0].outside < kLeastShare * options.evidence;
   return is_gate ? entry.finding.shared_c : entry.finding.shared;
 }
 
@@ -210,7 +274,7 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
   constexpr double kRound = 1e-6;
   constexpr std::size_t kLoops = 2;
   const Verdict verdict = entry.finding.verdict;
-  const double all = topologies[entry.topology].normal.views[0].outside;
+  const double all = topologies[entry.topology].normal.usual.views[0].outside;
   const double shared = evidence(entry) + kRound, least = kLeastShare * options.evidence;
   const bool good = entry.finding.score >= options.min_score;
   if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good || !entry.swapped;
@@ -226,21 +290,29 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
   return good && shared >= least && (closed || entry.finding.score >= options.accept);
 }
 
-Wiring Matcher::State::compare_wiring(const Prepared& c) const {
+Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   Wiring out;
-  if (c.circuit.units.empty()) return out;
+  if (candidate.usual().units.empty()) return out;
+  Prepared c = prepare(candidate.usual());
   std::vector<std::optional<Entry>> best(topologies.size());
-  const auto offer = [&](std::size_t t, bool swapped, Finding&& f) {
+  std::vector<char> is_common(topologies.size(), 0);
+  const auto offer = [&](std::size_t t, bool swapped, Finding&& f) {  // true if it is worth listing
     if (swapped) {
       f.score *= kSwappedFactor;
       f.notes.push_back("matches with NMOS and PMOS exchanged");
     }
     Entry entry{t, swapped, std::move(f)};
     if (!is_worth_listing(entry)) {
-      if (entry.finding.verdict == Verdict::contains && !swapped) out.common.push_back(t);
-      return;
+      if (entry.finding.verdict == Verdict::contains && !swapped) is_common[t] = 1;
+      return false;
     }
-    if (!best[t] || entry.finding.score > best[t]->finding.score + 0.05) best[t] = std::move(entry);
+    // That an example is in the candidate says more than that the candidate is a part of it, if both are true.
+    const auto is_piece = [](const Entry& x) { return x.finding.verdict == Verdict::part_of; };
+    if (!best[t] || (is_piece(*best[t]) != is_piece(entry) ? is_piece(*best[t])
+                                                           : entry.finding.score > best[t]->finding.score + 0.05)) {
+      best[t] = std::move(entry);
+    }
+    return true;
   };
 
   // Is it one of the examples, or one of them with N and P exchanged?
@@ -250,7 +322,8 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
     is_same[swapped].assign(topologies.size(), 0);
     for (const std::size_t t : with_common_key(c, swapped)) {
       if (is_same[false][t]) continue;
-      const Answer same = prove_same(swapped ? *topologies[t].mirror : topologies[t].normal, c, finding);
+      const Pattern& e = swapped ? *topologies[t].mirror : topologies[t].normal;
+      const Answer same = prove_same(e.usual, c, finding, options.effort);
       if (same == Answer::unknown && !swapped) out.maybe_same.push_back(t);
       if (same != Answer::yes) continue;
       is_same[swapped][t] = 1;
@@ -259,37 +332,93 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
     }
   }
 
-  // Is one inside the other? Where that is not so, the pair is scored, unless a bound rules it out, or it is already
-  // known what the candidate is.
-  std::vector<Contest> contests;
+  // Is one inside the other?
+  struct Pair {
+    std::size_t topology;
+    bool swapped;
+    bool is_inside = false;  // the example has been found in the candidate
+  };
+  std::vector<Pair> open;  // those that are not settled yet
+  const auto pattern = [&](const Pair& p) -> const Pattern& {
+    return p.swapped ? *topologies[p.topology].mirror : topologies[p.topology].normal;
+  };
+  std::vector<char> is_undecided(topologies.size(), 0);
   for (std::size_t t = 0; t < topologies.size(); ++t) {
-    if (is_same[false][t] || topologies[t].normal.circuit.units.empty()) continue;
+    if (is_same[false][t] || topologies[t].normal.usual.circuit.units.empty()) continue;
     for (const bool swapped : {false, true}) {
       if (swapped && (!topologies[t].mirror || is_same[true][t])) continue;
-      const Prepared& e = swapped ? *topologies[t].mirror : topologies[t].normal;
-      const Answer inside = prove_inside(e, c, finding);
-      if (inside == Answer::yes) {
-        offer(t, swapped, std::move(finding));
-        continue;
-      }
-      if (inside == Answer::unknown && !swapped) out.undecided.push_back(t);
-      if (out.same) continue;
-      const double factor = swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
-      const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
-      const auto may_be_similar = [&](const Limit& limit) { return factor * limit.score >= options.min_score; };
-      const auto may_hold_variant = [&](const Limit& limit) { return enough && limit.coverage >= least; };
-      const Limit rough = quick_limit(e, c);
-      if (!may_be_similar(rough) && !may_hold_variant(rough)) continue;
-      Contest contest{t, swapped, factor, false, std::make_unique<Scoring>(e, c)};
-      const Limit limit = contest.scoring->limit();
-      if (!may_be_similar(limit) && !may_hold_variant(limit)) continue;
-      if (e.circuit.units.size() * c.circuit.units.size() > options.max_devices * options.max_devices) {
-        if (!swapped) out.too_large.push_back(t);
-        continue;
-      }
-      contest.inside = may_hold_variant(limit) && contest.scoring->search_places(least, options.kicks);
-      if (may_be_similar(limit) || contest.inside) contests.push_back(std::move(contest));
+      Pair p{t, swapped};
+      const Answer inside = prove_inside(pattern(p).usual, c, finding, options.effort);
+      if (!swapped) is_undecided[t] = inside == Answer::unknown;
+      const bool contains = inside == Answer::yes && finding.verdict == Verdict::contains;
+      const bool is_listed = inside == Answer::yes && offer(t, swapped, std::move(finding));
+      p.is_inside = contains && is_listed;
+      if (!p.is_inside || pattern(p).literal != Keep::what_works) open.push_back(p);
     }
+  }
+
+  // If the pins of the smaller one are tied to a supply or to each other in the bigger one, or left open, then some of its
+  // devices do nothing there, or the same as others. So what makes the smaller one is also looked for among all devices of
+  // the bigger one. At last, both are compared as they are written. That finds every literal copy, wherever its pins go, and
+  // sometimes explains more of the bigger one. The proof that explains the most counts.
+  for (const Keep keep : kAllVersions) {
+    if (!candidate.get(keep) || open.empty()) continue;
+    std::optional<Provable> other;
+    if (keep != Keep::what_works) {
+      c.plain = c.folded = ProofGraph();  // large circuits need the memory
+      c.trees = Trees();
+      other = make_provable(*candidate.get(keep));
+    }
+    const Version there{c, other ? *other : c, keep};
+    const bool is_literal = keep == candidate.literal;
+    for (Pair& p : open) {
+      const Pattern& e = pattern(p);
+      const auto add = [&](Answer inside) {
+        if (!p.swapped && inside == Answer::unknown) is_undecided[p.topology] = 1;
+        return inside == Answer::yes && offer(p.topology, p.swapped, std::move(finding));
+      };
+      if (keep != Keep::what_works && !p.is_inside) {
+        p.is_inside = add(prove_contains(e.get(Keep::what_works), there, finding, options.effort));
+      }
+      if (is_literal && e.literal != Keep::what_works) {
+        p.is_inside = add(prove_contains(e.get(e.literal), there, finding, options.effort)) || p.is_inside;
+      }
+      if (keep == Keep::what_works) {
+        for (const auto& [k, provable] : e.others) {
+          if (!best[p.topology]) add(prove_part_of(e.get(k), there, finding, options.effort));
+        }
+      } else if (is_literal && !p.is_inside) {
+        add(prove_part_of(e.get(e.literal), there, finding, options.effort));
+      }
+    }
+    const auto is_settled = [&](const Pair& p) {
+      return p.is_inside && (keep >= candidate.literal || pattern(p).literal == Keep::what_works);
+    };
+    open.erase(std::remove_if(open.begin(), open.end(), is_settled), open.end());
+  }
+
+  // The other pairs are scored, unless a bound rules them out, or it is already known what the candidate is. A proof says
+  // more than any likeness, also than one with N and P exchanged. But if all that was found is a copy that is too small to be
+  // listed, such as one that is switched off, there may be something better.
+  std::vector<Contest> contests;
+  for (const Pair& p : open) {
+    if (out.same || best[p.topology]) continue;
+    const Prepared& e = pattern(p).usual;
+    const double factor = p.swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
+    const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
+    const auto may_be_similar = [&](const Limit& limit) { return factor * limit.score >= options.min_score; };
+    const auto may_hold_variant = [&](const Limit& limit) { return enough && limit.coverage >= least; };
+    const Limit rough = quick_limit(e, c);
+    if (!may_be_similar(rough) && !may_hold_variant(rough)) continue;
+    Contest contest{p.topology, p.swapped, factor, false, std::make_unique<Scoring>(e, c)};
+    const Limit limit = contest.scoring->limit();
+    if (!may_be_similar(limit) && !may_hold_variant(limit)) continue;
+    if (e.circuit.units.size() * c.circuit.units.size() > options.max_devices * options.max_devices) {
+      if (!p.swapped) out.too_large.push_back(p.topology);
+      continue;
+    }
+    contest.inside = may_hold_variant(limit) && contest.scoring->search_places(least, options.kicks);
+    if (may_be_similar(limit) || contest.inside) contests.push_back(std::move(contest));
   }
 
   // Most promising first. Later ones are skipped once enough others are sure to be better.
@@ -317,20 +446,23 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
   for (const Contest& x : contests) {
     if (x.score() <= 0 || (x.score() < options.min_score && !x.inside)) continue;
     Finding f = x.scoring->finding();
-    const double outside = topologies[x.topology].normal.views[0].outside, least = options.accept / 100 / x.factor;
+    const double outside = topologies[x.topology].normal.usual.views[0].outside, least = options.accept / 100 / x.factor;
     const bool nearly_all = f.coverage >= least && f.shared >= least * outside;
     if (nearly_all && x.score() < options.accept) f.verdict = Verdict::contains_variant;
     offer(x.topology, x.swapped, std::move(f));
   }
-  for (std::optional<Entry>& e : best) {
-    if (e) out.entries.push_back(std::move(*e));
+  for (std::size_t t = 0; t < topologies.size(); ++t) {
+    if (is_undecided[t] && !is_common[t] && !(best[t] && is_proven(best[t]->finding.verdict))) out.undecided.push_back(t);
+    if (is_common[t] && !best[t]) out.common.push_back(t);
+    if (best[t]) out.entries.push_back(std::move(*best[t]));
   }
   return out;
 }
 
 /// Finds the examples that do the same. How a candidate behaves can depend on its sizes, not only on its topology.
-std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Cleaned& c, const std::optional<Hash>& hash,
-                                                                     const Wiring& wiring) const {
+std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Versions& candidate, const Wiring& wiring) const {
+  const Cleaned& c = candidate.usual();
+  const std::optional<Hash>& hash = candidate.hash;
   std::uint64_t sizes = 1;
   if (hash) {
     for (const Unit& u : c.units) sizes = mix(sizes + hash_number(u.size));
@@ -360,7 +492,7 @@ std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Clean
         continue;
       }
       if (!prepared) prepared = prepare(c);
-      Scoring scoring(topologies[t].normal, *prepared);
+      Scoring scoring(topologies[t].normal.usual, *prepared);
       scoring.search(kMoreStarts * options.starts, options.kicks);
       Entry entry{t, false, {}};
       if (scoring.score() > 0) entry.finding = scoring.finding();
@@ -377,11 +509,21 @@ std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Clean
 
 namespace {
 
-double size_agreement(const Finding& f, const Parts& e, const Parts& c) {
+/// How well the sizes agree, or -1 if none are known. Devices of a circuit that is inside the other one can share a place
+/// there. Then they are in parallel.
+double size_agreement(const Finding& f, AllParts& e, AllParts& c) {
+  const bool flip = f.verdict == Verdict::part_of;
+  AllParts &small = flip ? c : e, &big = flip ? e : c;
+  std::map<std::uint32_t, double> size_at;  // part of the bigger circuit -> what the other one has there
+  for (const auto& [x, y] : f.parts) {
+    const Part& part = small.get(f.numbering).list[flip ? y : x];
+    const auto [it, is_first] = size_at.try_emplace(flip ? x : y, part.size);
+    if (!is_first) it->second = joined_size(small.circuit().units[part.unit].behaviour, false, it->second, part.size);
+  }
   double sum = 0;
   int known = 0;
-  for (const auto& [x, y] : f.parts) {
-    const double a = e.list[x].size, b = c.list[y].size;
+  for (const auto& [place, a] : size_at) {
+    const double b = big.get(f.numbering).list[place].size;
     if (a <= 0 || b <= 0) continue;
     sum += std::min(a, b) / std::max(a, b);
     ++known;
@@ -415,7 +557,7 @@ std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, c
   std::map<NetId, std::vector<NetId>> placed;  // net of the big one -> nets of the small one
   for (const auto& [x, y] : f.nets) placed[flip ? x : y].push_back(flip ? y : x);
   using Remarks = std::vector<std::pair<NetId, std::string>>;
-  Remarks tied, at_supply, tapped;
+  Remarks tied, at_supply, unused, tapped;
   for (auto& [there, nets] : placed) {
     std::sort(nets.begin(), nets.end(), earlier);
     std::string text = small.net_name(nets[0]);
@@ -427,6 +569,7 @@ std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, c
     }
   }
   for (const NetId n : f.tapped) tapped.emplace_back(n, small.net_name(n));
+  for (const NetId n : f.unused) unused.emplace_back(n, small.net_name(n));
 
   std::vector<std::string> out;
   const auto add = [&](const std::string& what, Remarks& remarks) {
@@ -438,6 +581,7 @@ std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, c
   };
   add("pins " + of_small + " are tied together " + in_big, tied);
   add("pins " + of_small + " are connected to a supply " + in_big, at_supply);
+  add("pins " + of_small + " are not connected with anything " + in_big, unused);
   add("other devices are connected to inner nets " + of_small, tapped);
   return out;
 }
@@ -456,8 +600,9 @@ std::vector<T> sorted_by(const std::vector<T>& list, Key&& key) {
 
 }  // namespace
 
-Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, const Wiring& wiring,
+Result Matcher::State::report(const Circuit& candidate, const Versions& versions, const Wiring& wiring,
                               const SameFunction* function) const {
+  const Cleaned& cleaned = versions.usual();
   Result out;
   out.candidate = candidate.name;
   out.source = candidate.source;
@@ -475,7 +620,15 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
   add_note("too large to be scored: ", wiring.too_large);
   add_note("inside it, but too small or too common to be a match: ", wiring.common);
 
-  AllParts own(cleaned);
+  std::optional<AllParts> own[3];  // by version
+  const auto parts_of_candidate = [&](const Finding& f) -> AllParts& {
+    std::optional<AllParts>& parts = own[static_cast<std::size_t>(f.version_c)];
+    if (!parts) parts.emplace(*versions.get(f.version_c));
+    return *parts;
+  };
+  const auto example_of = [&](const Entry& entry, std::size_t example) -> const Cleaned& {
+    return *(entry.swapped ? examples[example].mirror : examples[example].normal).get(entry.finding.version_e);
+  };
   struct Row {
     const Entry* entry;
     std::size_t example;
@@ -494,8 +647,8 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
         if (function->twins[k].example == member) twin = &function->twins[k];
       }
       if (only_twins && twin == nullptr) continue;
-      AllParts parts(entry.swapped ? examples[member].mirror : examples[member].normal);
-      rows.push_back({&entry, member, size_agreement(f, parts.get(f.numbering), own.get(f.numbering)), proof,
+      AllParts parts(example_of(entry, member));
+      rows.push_back({&entry, member, size_agreement(f, parts, parts_of_candidate(f)), proof,
                       std::round(f.score * 10) / 10, twin});
     }
   };
@@ -513,8 +666,9 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
   if (!rows.empty()) {
     const Finding& best = rows.front().entry->finding;
     double second = 0;  // of another circuit: examples that only differ in size do not compete with each other
+    const auto family = [&](const Row& r) { return topologies[r.entry->topology].family; };
     for (const Row& r : rows) {
-      if (r.entry->topology != rows.front().entry->topology) second = std::max(second, r.entry->finding.score);
+      if (family(r) != family(rows.front())) second = std::max(second, r.entry->finding.score);
     }
     if (wiring.same) {
       out.status = Status::same;
@@ -534,9 +688,9 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
   for (const Row& r : rows) {
     const Finding& f = r.entry->finding;
     if (r.twin == nullptr && !is_proven(f.verdict) && ++scored > options.top) continue;
-    const Cleaned& example = r.entry->swapped ? examples[r.example].mirror : examples[r.example].normal;
+    const Cleaned &example = example_of(*r.entry, r.example), &place = *versions.get(f.version_c);
     AllParts theirs(example);
-    const Parts &parts_e = theirs.get(f.numbering), &parts_c = own.get(f.numbering);
+    const Parts &parts_e = theirs.get(f.numbering), &parts_c = parts_of_candidate(f).get(f.numbering);
     Match m;
     m.example = r.example;
     m.name = examples[r.example].source.name;
@@ -551,36 +705,37 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     // Everything is listed in the order of the original circuit, pins before internal nets.
     const auto net_e = [&](NetId n) { return original_order(example, n); };
     const auto device_e = [&](std::uint32_t part) { return devices_of(example, parts_e, part).front(); };
-    const auto device_c = [&](std::uint32_t part) { return devices_of(cleaned, parts_c, part).front(); };
+    const auto device_c = [&](std::uint32_t part) { return devices_of(place, parts_c, part).front(); };
     if (r.twin != nullptr) {
-      for (const PinPair& p : sorted_by(r.twin->pins, [&](const PinPair& x) { return net_e(x.a); })) {
-        m.pins.emplace_back(example.net_name(p.a), cleaned.net_name(p.b));
+      const Cleaned& usual = examples[r.example].normal.usual();
+      for (const PinPair& p : sorted_by(r.twin->pins, [&](const PinPair& x) { return original_order(usual, x.a); })) {
+        m.pins.emplace_back(usual.net_name(p.a), cleaned.net_name(p.b));
         if (p.inverted) m.notes.push_back("its output " + m.pins.back().second + " is inverted");
       }
     }
     for (const auto& [x, y] : sorted_by(f.nets, [&](const auto& pair) { return net_e(pair.first); })) {
-      m.nets.emplace_back(example.net_name(x), cleaned.net_name(y));
+      m.nets.emplace_back(example.net_name(x), place.net_name(y));
     }
     for (const auto& [x, y] : sorted_by(f.parts, [&](const auto& pair) { return device_e(pair.first); })) {
-      m.devices.emplace_back(describe(example, parts_e, x), describe(cleaned, parts_c, y));
+      m.devices.emplace_back(describe(example, parts_e, x), describe(place, parts_c, y));
     }
     for (const std::uint32_t x : sorted_by(f.missing, device_e)) m.missing.push_back(describe(example, parts_e, x));
-    for (const std::uint32_t y : sorted_by(f.extra, device_c)) m.extra.push_back(describe(cleaned, parts_c, y));
+    for (const std::uint32_t y : sorted_by(f.extra, device_c)) m.extra.push_back(describe(place, parts_c, y));
     for (const Finding::Rewired& w : sorted_by(f.rewired, [&](const Finding::Rewired& x) { return device_e(x.example); })) {
       const auto nets = [&](const std::vector<NetId>& list) {
         std::string text;
         for (const NetId n : list) {
-          text += (text.empty() ? "" : " - ") + (n == kNone ? "(no counterpart)" : cleaned.net_name(n));
+          text += (text.empty() ? "" : " - ") + (n == kNone ? "(no counterpart)" : place.net_name(n));
         }
         return text;
       };
       m.rewired.push_back(describe(example, parts_e, w.example).label() + " = " +
-                          describe(cleaned, parts_c, w.candidate).label() +
+                          describe(place, parts_c, w.candidate).label() +
                           (w.gate ? ": its gate is " : ": connects ") + nets(w.have) +
                           (w.gate ? ", the example would put it on " : ", the example would give ") + nets(w.want));
     }
     m.notes.insert(m.notes.end(), f.notes.begin(), f.notes.end());
-    for (std::string& note : notes_about_place(f, example, cleaned)) m.notes.push_back(std::move(note));
+    for (std::string& note : notes_about_place(f, example, place)) m.notes.push_back(std::move(note));
     out.matches.push_back(std::move(m));
   }
   return out;
@@ -602,51 +757,51 @@ std::size_t Matcher::add_example(const Circuit& circuit) {
   s.examples.push_back({circuit, {}, {}, 0, std::nullopt});
   Example& example = s.examples.back();
   try {
-    example.normal = clean_up(example.source, s.options);
+    example.normal = make_versions(example.source, s.options);
   } catch (...) {
     s.examples.pop_back();
     throw;
   }
-  const auto hash = put_in_canonical_order(example.normal);
   if (s.options.try_swapped) example.mirror = mirrored(example.normal, s.options.types);
-  if (s.options.compare_function) example.function = find_function(example.normal).function;
+  if (s.options.compare_function) example.function = find_function(example.normal.usual()).function;
   if (example.function) {
     for (const Function::Form& form : example.function->forms) s.by_function.emplace(form.key, number);
   }
   s.wiring_kept.clear();
   s.function_kept.clear();
-  if (hash) {
-    const auto [it, added] = s.by_hash.try_emplace(*hash, s.topologies.size());
+  const std::size_t t = s.topologies.size();
+  if (example.normal.hash) {
+    const auto [it, added] = s.by_hash.try_emplace(*example.normal.hash, t);
     if (!added) {
       example.topology = it->second;
       s.topologies[it->second].members.push_back(number);
       return number;
     }
   }
-  example.topology = s.topologies.size();
-  const std::size_t t = s.topologies.size();
-  s.topologies.push_back({prepare(example.normal), std::nullopt, {number}, 0});
-  s.topologies[t].loops = count_loops(s.topologies[t].normal.views[0]);
-  for (const std::uint64_t key : s.topologies[t].normal.keys) s.by_key[0].emplace(key, t);
+  example.topology = t;
+  s.topologies.push_back({Pattern(example.normal), std::nullopt, {number}, 0, t});
+  Topology& topology = s.topologies.back();
+  topology.loops = count_loops(topology.normal.usual.views[0]);
+  if (example.normal.hash_of_usual) topology.family = s.by_usual_hash.try_emplace(*example.normal.hash_of_usual, t).first->second;
+  for (const std::uint64_t key : topology.normal.usual.keys) s.by_key[0].emplace(key, t);
   if (s.options.try_swapped) {
-    s.topologies[t].mirror = prepare(example.mirror);
-    for (const std::uint64_t key : s.topologies[t].mirror->keys) s.by_key[1].emplace(key, t);
+    topology.mirror.emplace(example.mirror);
+    for (const std::uint64_t key : topology.mirror->usual.keys) s.by_key[1].emplace(key, t);
   }
   return number;
 }
 
 Result Matcher::match(const Circuit& candidate) const {
   const State& s = *state_;
-  Cleaned cleaned = clean_up(candidate, s.options);
-  const auto hash = put_in_canonical_order(cleaned);
-  std::shared_ptr<const Wiring> wiring = hash ? s.wiring_kept.find(*hash) : nullptr;
+  const Versions versions = make_versions(candidate, s.options);
+  std::shared_ptr<const Wiring> wiring = versions.hash ? s.wiring_kept.find(*versions.hash) : nullptr;
   if (wiring == nullptr) {
-    wiring = std::make_shared<const Wiring>(s.compare_wiring(prepare(cleaned)));
-    if (hash) s.wiring_kept.add(*hash, wiring);
+    wiring = std::make_shared<const Wiring>(s.compare_wiring(versions));
+    if (versions.hash) s.wiring_kept.add(*versions.hash, wiring);
   }
   std::shared_ptr<const SameFunction> function;
-  if (!wiring->same && !s.by_function.empty()) function = s.compare_function(cleaned, hash, *wiring);
-  return s.report(candidate, cleaned, *wiring, function.get());
+  if (!wiring->same && !s.by_function.empty()) function = s.compare_function(versions, *wiring);
+  return s.report(candidate, versions, *wiring, function.get());
 }
 
 namespace {

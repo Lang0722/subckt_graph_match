@@ -31,6 +31,8 @@ Comparison
   --accept N            LIKELY from this score on (default 85)
   --max-devices N       no score for a pair of more than N x N devices, such as 40 x 100000 (default 2000). Whether it is
                         the same, inside, or has nothing in common is always tested
+  --effort N            work limit of each proof, relative to the usual one (default 1). Raise it if a note says that the
+                        search budget did not suffice
   --threads N           default: one per core
 
 Output
@@ -107,6 +109,7 @@ Arguments parse_arguments(const std::vector<std::string>& words) {
   single["--min-score"] = number(out.options.min_score, 0, 100);
   single["--accept"] = number(out.options.accept, 0, 100);
   single["--max-devices"] = number(out.options.max_devices, 0, 1e9);
+  single["--effort"] = number(out.options.effort, 0, 1e6);
   single["--threads"] = number(out.options.threads, 0, 1024);
   single["--csv"] = text(out.csv);
   single["--json"] = text(out.json);

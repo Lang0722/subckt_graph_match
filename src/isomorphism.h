@@ -32,15 +32,17 @@ struct CanonicalOrder {
   std::vector<Node> orbit;
 };
 
+/// Roughly the number of edges to look at. Enough for nearly every graph, and a few seconds at most.
+constexpr std::size_t kUsualWork = 100'000'000;
+
 /// `size` is one number per node. It decides which one of several interchangeable nodes comes first, and has no influence
 /// on the hash.
-CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& size = {},
-                               std::size_t max_work = 100'000'000);
+CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& size = {}, std::size_t max_work = kUsualWork);
 
 enum class Answer : std::uint8_t { no, yes, unknown };  ///< unknown: the effort limit was reached
 
 /// Is there a one-to-one map between the nodes that keeps all labels and edges? On `yes`, map[v] is the partner in b of
 /// node v of a, and the map has been checked edge by edge.
-Answer find_isomorphism(const Graph& a, const Graph& b, std::vector<Node>& map, std::size_t max_work = 100'000'000);
+Answer find_isomorphism(const Graph& a, const Graph& b, std::vector<Node>& map, std::size_t max_work = kUsualWork);
 
 }  // namespace sgm

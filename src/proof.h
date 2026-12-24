@@ -34,6 +34,8 @@ struct ProofGraph {
   std::vector<Role> role;            ///< of each net
   std::vector<char> open;            ///< nets that may have more connections elsewhere: ports and supplies
   std::vector<char> in_gate;         ///< node -> is it a device or a group in an ordinary gate?
+  std::vector<char> idle;            ///< node -> Unit::idle of a device, or is everything in the group idle?
+  std::vector<std::uint32_t> pieces;  ///< node -> Unit::pieces of a device, the most that one of its devices has for a net
   std::vector<Node> by_label;        ///< all devices and groups, sorted by label
   std::vector<std::uint64_t> labels;  ///< their labels in the same order
   std::vector<std::uint32_t> first_link;  ///< the links of node v are links[first_link[v]] .. links[first_link[v + 1] - 1]

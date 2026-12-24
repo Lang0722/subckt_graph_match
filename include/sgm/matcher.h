@@ -39,6 +39,8 @@ struct Options {
                           ///< likeness without closed loops. 0 = list whatever has the score. See Match::shared
 
   // How hard to search
+  double effort = 1;                ///< work limit of each proof, relative to the usual one. Nearly all of them end long
+                                    ///< before that. More only helps if a note says that the search budget did not suffice
   int starts = 4;                   ///< starting points of the alignment, ten times as many for pairs that may be listed
   int kicks = 100;                  ///< further rounds for these pairs
   std::size_t max_devices = 2000;   ///< no score for a pair with more than this times this, such as 40 x 100,000 devices:

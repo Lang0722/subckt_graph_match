@@ -14,15 +14,20 @@
 
 namespace sgm {
 
-/// A circuit with everything that is needed to compare it.
-struct Prepared {
+/// A circuit with everything that proofs need.
+struct Provable {
   Cleaned circuit;
   Parts units;
-  Chains chains;
   Trees trees;
   ProofGraph plain, folded;  ///< device by device, and with stacks as trees
-  View views[2];             ///< [0] with whole stacks, [1] with split ones
-  std::uint64_t keys[2];     ///< two circuits that can be proven to be the same have one of these in common
+};
+Provable make_provable(Cleaned circuit);
+
+/// A circuit with everything that is needed to compare it.
+struct Prepared : Provable {
+  Chains chains;
+  View views[2];          ///< [0] with whole stacks, [1] with split ones
+  std::uint64_t keys[2];  ///< two circuits that can be proven to be the same have one of these in common
 };
 Prepared prepare(Cleaned circuit);
 
@@ -39,12 +44,14 @@ struct Finding {
 
   Verdict verdict = Verdict::different;
   Numbering numbering = Numbering::units;
+  Keep version_e = Keep::what_works, version_c = Keep::what_works;  ///< which nets and parts of the two circuits these are
   double score = 0, coverage = 0, purity = 0;
   double shared = 0;    ///< connections in common that do not lie inside an ordinary gate
-  double shared_c = 0;  ///< the same if only the gates of the candidate matter
+  double shared_c = 0;  ///< the same if only the gates of the candidate matter. Not filled in if it is a part of the example
   std::size_t loops = 0;  ///< closed loops in common, see count_loops(). Not filled in if the example is there as a whole
   bool loose = false;   ///< one is inside the other, but with pins tied together or with other devices on inner nets
   std::vector<NetId> tapped;  ///< these inner nets, of the one that is inside
+  std::vector<NetId> unused;  ///< its pins that are not connected with anything else there
   std::vector<std::pair<NetId, NetId>> nets;
   std::vector<std::pair<std::uint32_t, std::uint32_t>> parts;
   std::vector<std::uint32_t> missing, extra;
@@ -52,10 +59,21 @@ struct Finding {
   std::vector<const char*> notes;
 };
 
-/// Is it the same circuit? Fills in `out` on `yes`.
-Answer prove_same(const Prepared& example, const Prepared& candidate, Finding& out);
+/// Is it the same circuit? Fills in `out` on `yes`. `effort`: the work limit, see Options::effort.
+Answer prove_same(const Prepared& example, const Prepared& candidate, Finding& out, double effort = 1);
 /// Does one contain the other? Fills in `out` on `yes`. Neither may be empty.
-Answer prove_inside(const Prepared& example, const Prepared& candidate, Finding& out);
+Answer prove_inside(const Prepared& example, const Prepared& candidate, Finding& out, double effort = 1);
+
+/// A circuit in one of its versions. What it counts for is always taken from the usual one.
+struct Version {
+  const Prepared& usual;
+  const Provable& used;
+  Keep keep;  ///< which one is used
+};
+/// The same for one direction, with any version of both. Where the pins of the smaller one are tied to a supply or to each
+/// other in the bigger one, or left open, some of its devices are usually dropped there or merged with others.
+Answer prove_contains(const Version& example, const Version& candidate, Finding& out, double effort = 1);
+Answer prove_part_of(const Version& example, const Version& candidate, Finding& out, double effort = 1);
 
 /// No alignment of two circuits can do better than this.
 struct Limit {

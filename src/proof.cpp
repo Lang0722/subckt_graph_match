@@ -24,7 +24,7 @@ std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cl
   std::vector<double> size(c.nets.size(), 0);
   for (const CleanNet& n : c.nets) builder.node(combine(net_label(n.role), n.port));
   for (const Unit& u : c.units) {
-    const Node v = builder.node(u.label);
+    const Node v = builder.node(combine(u.label, 2 * std::uint64_t{u.pieces} + u.idle));
     size.push_back(u.size);
     if (u.is_branch()) {
       builder.edge(v, u.a, kEnd);
@@ -90,11 +90,16 @@ class ProofBuilder {
     }
     out_.nets = static_cast<std::uint32_t>(out_.means.size());
     out_.in_gate.assign(out_.nets, 0);
+    out_.idle.assign(out_.nets, 0);
+    out_.pieces.assign(out_.nets, 1);
   }
 
   Node device(std::uint64_t label, std::uint32_t part) {
+    const std::uint32_t unit = part != kNone ? parts_.list[part].unit : kNone;
     out_.means.push_back(part);
-    out_.in_gate.push_back(part != kNone && gate_of_[parts_.list[part].unit] != kNone);
+    out_.in_gate.push_back(unit != kNone && gate_of_[unit] != kNone);
+    out_.idle.push_back(unit == kNone || circuit_.units[unit].idle);
+    out_.pieces.push_back(unit != kNone && parts_.merged.is_alone(unit) ? circuit_.units[unit].pieces : 1);
     return builder_.node(label);
   }
   void pin(Node device, NetId net, std::uint32_t label) {
@@ -108,6 +113,7 @@ class ProofBuilder {
     ends_.push_back({group, kMember, of, true});
     ends_.push_back({of, kGroup, group, true});
     out_.in_gate[group] = out_.in_gate[of];
+    out_.idle[group] = out_.idle[group] && out_.idle[of];
   }
 
   /// Everything about a unit except the gate and ends of a transistor in a stack.
@@ -139,7 +145,10 @@ class ProofBuilder {
     std::sort(ends_.begin(), ends_.end(), [](const End& x, const End& y) {
       return std::tie(x.at, x.key, x.to) < std::tie(y.at, y.key, y.to);
     });
-    for (const End& e : ends_) out_.links.push_back({e.key, e.to});
+    for (const End& e : ends_) {
+      out_.links.push_back({e.key, e.to});
+      if (e.at < out_.nets) out_.pieces[e.at] = std::max(out_.pieces[e.at], out_.pieces[e.to]);
+    }
     return std::move(out_);
   }
 

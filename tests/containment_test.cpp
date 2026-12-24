@@ -32,17 +32,21 @@ bool is_place(const ProofGraph& p, const ProofGraph& t, const Freedom& may, cons
     const Node u = map[v];
     const bool net = v < p.nets;
     if (u >= t.graph.size() || net != (u < t.nets)) return false;
-    for (Node w = 0; w < v; ++w) {
-      if (map[w] == u && !(net && may.ties && p.open[v] && p.open[w])) return false;
+    for (Node w = 0; w < v && net; ++w) {
+      if (map[w] == u && !(may.ties && p.open[v] && p.open[w])) return false;
     }
     if (net) {
       const bool is_signal = p.role[v] == Role::signal, becomes_signal = t.role[u] == Role::signal;
       const bool to_supply = is_signal && !becomes_signal && p.open[v] && may.ties;
       const bool gated = !is_signal && becomes_signal && may.any_supply;
       if (p.role[v] != t.role[u] && !to_supply && !gated) return false;
-      if (!p.open[v] && !may.taps && p.link_count(v) != t.link_count(u)) return false;
+      for (const Link* i = t.links_begin(u); i != t.links_end(u) && !p.open[v] && !may.taps; ++i) {
+        const auto is_partner = [&](const Link& x) { return map[x.to] == i->to; };
+        if (std::none_of(p.links_begin(v), p.links_end(v), is_partner)) return false;
+      }
       continue;
     }
+    if (std::count(map.begin(), map.end(), u) > (may.ties ? t.pieces[u] : 1)) return false;
     if (p.graph.label[v] != t.graph.label[u] || (t.in_gate[u] && !p.in_gate[v] && !may.gates)) return false;
     std::multiset<std::pair<std::uint64_t, Node>> want, have;
     for (const Link* i = p.links_begin(v); i != p.links_end(v); ++i) want.emplace(i->key, map[i->to]);
@@ -68,7 +72,7 @@ bool has_place(const ProofGraph& p, const ProofGraph& t, const Freedom& may) {
     if (v == p.graph.size()) return put_net(0);
     for (Node u = t.nets; u < t.graph.size(); ++u) {
       if (map[v] != kNone && map[v] != u) continue;
-      if (std::find(map.begin() + p.nets, map.begin() + v, u) != map.begin() + v) continue;
+      if (std::count(map.begin() + p.nets, map.begin() + v, u) >= (may.ties ? t.pieces[u] : 1)) continue;
       if (p.graph.label[v] != t.graph.label[u] || p.link_count(v) != t.link_count(u)) continue;
       std::vector<std::size_t> order(p.link_count(v));
       for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
@@ -97,9 +101,9 @@ class Graphs {
  public:
   explicit Graphs(const Options& options = keep_everything()) : options_(options) {}
 
-  ProofGraph make(const Circuit& circuit, bool folded = false) {
+  ProofGraph make(const Circuit& circuit, bool folded = false, Keep keep = Keep::what_works) {
     circuits_.push_back(circuit);
-    cleaned_.push_back(clean_up(circuits_.back(), options_));
+    cleaned_.push_back(clean_up(circuits_.back(), options_, keep));
     const Cleaned& c = cleaned_.back();
     return folded ? proof_graph(c, find_trees(c)) : proof_graph(c, single_parts(c));
   }
@@ -131,8 +135,8 @@ TEST("inside: as trying everything says, with every freedom") {
   const auto freedom = [](std::size_t k) { return Freedom{(k & 1) != 0, (k & 2) != 0, (k & 4) != 0, (k & 8) != 0}; };
   int tests = 0;
   std::array<int, 4> needed{};  // how often a freedom made the difference
-  int found = 0;
-  for (int test = 0; test < 4000; ++test) {
+  int found = 0, only_shared = 0;
+  for (int test = 0; test < 5000; ++test) {
     // Circuits of nothing but resistors are full of symmetries.
     const bool plain = random.chance(0.4);
     const std::vector<std::string> names = plain ? std::vector<std::string>{"a", "b", "n0", "n1", "n2"}
@@ -158,13 +162,14 @@ TEST("inside: as trying everything says, with every freedom") {
     };
     CircuitBuilder builder("p");
     builder.port("vdd", Role::power).port("vss", Role::ground);
-    for (const char* n : {"a", "b"}) {
-      if (random.chance(0.7)) builder.port(n);
+    for (const char* n : {"a", "b", "n0", "n1"}) {
+      if (random.chance(0.6)) builder.port(n);
     }
     for (std::size_t k = random.between(1, plain ? 5 : 3); k > 0; --k) add_random(builder, std::to_string(k));
     Circuit small = builder.build();
 
-    // The other one is a copy with nets tied together, more devices, a supply that is none, or a pin somewhere else.
+    // The other one is a copy with nets tied together, more devices, some of them in parallel to others, a supply that is
+    // none, or a pin somewhere else.
     CircuitBuilder more("t");
     for (const Net& n : small.nets) {
       if (n.port) more.port(n.name, n.role);
@@ -178,10 +183,20 @@ TEST("inside: as trying everything says, with every freedom") {
     }
     for (std::size_t k = random.below(3); k > 0; --k) add_random(more, "t" + std::to_string(k));
     Circuit big = more.build();
-    if (random.chance(0.3)) {
-      const auto from = static_cast<std::uint32_t>(random.below(big.nets.size()));
-      const auto to = static_cast<std::uint32_t>(random.below(big.nets.size()));
+    for (std::size_t k = random.below(3); k > 0; --k) {
+      big.devices.push_back(random.pick(big.devices));
+      big.devices.back().name = "again" + std::to_string(k);
+    }
+    const auto tie = [&](std::uint32_t from, std::uint32_t to) {
       for (Device& d : big.devices) std::replace(d.pins.begin(), d.pins.end(), from, to);
+    };
+    if (random.chance(0.3)) tie(static_cast<std::uint32_t>(random.below(big.nets.size())), static_cast<std::uint32_t>(random.below(big.nets.size())));
+    if (random.chance(0.3)) {
+      const auto called = [&](const char* name) {
+        const auto it = std::find_if(big.nets.begin(), big.nets.end(), [&](const Net& n) { return n.name == name; });
+        return static_cast<std::uint32_t>(it == big.nets.end() ? 0 : it - big.nets.begin());
+      };
+      tie(called("a"), called("b"));
     }
     if (random.chance(0.2)) {
       Net& n = random.pick(std::vector<std::reference_wrapper<Net>>{big.nets[0], big.nets[1]}).get();
@@ -191,8 +206,9 @@ TEST("inside: as trying everything says, with every freedom") {
     }
 
     const bool folded = random.chance(0.5);
+    const Keep keep = random.pick(std::vector<Keep>{Keep::what_works, Keep::all_devices, Keep::as_written});
     const ProofGraph p = graphs.make(check::shuffled(small, random), folded);
-    const ProofGraph t = graphs.make(check::shuffled(big, random), folded);
+    ProofGraph t = graphs.make(check::shuffled(big, random), folded, keep);
     if (p.graph.size() == p.nets || p.graph.size() - p.nets > 5 || t.graph.size() - t.nets > 8) continue;
     ++tests;
     std::array<bool, kFreedoms> want{};
@@ -211,11 +227,35 @@ TEST("inside: as trying everything says, with every freedom") {
         if ((k >> f & 1) != 0) needed[f] += want[k] && !want[k ^ (std::size_t{1} << f)];
       }
     }
+    std::fill(t.pieces.begin(), t.pieces.end(), 1);
+    for (std::size_t k = 0; k < kFreedoms; ++k) only_shared += want[k] && !has_place(p, t, freedom(k));
   }
   CHECK(tests > 3000, std::to_string(tests));
   CHECK(found > 4 * tests && found < 12 * tests, std::to_string(found) + " of " + std::to_string(kFreedoms * tests));
+  CHECK(only_shared > 200, "devices had to share a place only " + std::to_string(only_shared) + " times");
   for (std::size_t f = 0; f < needed.size(); ++f) {
     CHECK(needed[f] > 200, "only " + std::to_string(needed[f]) + " with and not without" + to_text(freedom(std::size_t{1} << f)));
+  }
+}
+
+TEST("inside: one transistor of a stack can take the place of another") {
+  // The one with its gate at a pin could also be the one at the supply. Then there is no place for the other one, and the
+  // search has to know whose fault that is.
+  CircuitBuilder small("small"), big("big");
+  for (CircuitBuilder* c : {&small, &big}) {
+    c->port("vdd", Role::power).port("vss", Role::ground).port("a").port("n1");
+    c->device("nmos", "mn", {"n1", "a", "vss"}).device("pmos", "mp", {"n1", "a", "vdd"});
+    c->device("pmos", "ma", {"a", "vdd", "s"}).device("pmos", "mb", {"s", "n1", "n2"});
+  }
+  big.device("nmos", "mx", {"vdd", "n2", "vss"}).device("pmos", "my", {"vdd", "n2", "vdd"});
+  const Circuit p = small.build(), t = big.build();
+  Random random(8);
+  Graphs graphs;
+  for (int order = 0; order < 200; ++order) {  // the search starts somewhere else each time
+    std::vector<Node> map;
+    const Answer answer = find_inside(graphs.make(check::shuffled(p, random), true),
+                                      graphs.make(check::shuffled(t, random), true), {true, true, false, true}, map);
+    CHECK(answer == Answer::yes, "order " + std::to_string(order));
   }
 }
 

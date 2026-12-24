@@ -1,11 +1,12 @@
-add_library(sgm_check STATIC check.cpp circuits.cpp referee.cpp spellings.cpp)
+add_library(sgm_check STATIC check.cpp circuits.cpp matching.cpp referee.cpp spellings.cpp)
 sgm_settings(sgm_check)
 target_include_directories(sgm_check PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sgm_check PRIVATE SGM_CIRCUITS="${CMAKE_CURRENT_SOURCE_DIR}/circuits/")
 target_link_libraries(sgm_check PUBLIC sgm_spice)
 
 # Each file is a program of its own. They may look into the internals of the libraries.
-foreach(name algorithms_test alignment_test clean_test containment_test function_test json_test match_test spice_test view_test)
+foreach(name algorithms_test alignment_test clean_test containment_test function_test inside_test json_test match_test
+             spice_test view_test)
   add_executable(${name} ${name}.cpp)
   sgm_settings(${name})
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/spice)

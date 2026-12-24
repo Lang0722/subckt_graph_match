@@ -236,34 +236,19 @@ void put_in_series(View& v, std::size_t number, const std::vector<std::uint32_t>
 }
 
 Kept count_kept(const View& e, const View& c, const Alignment& map) {
-  struct Weights {
-    double all = 0, outside = 0, outside_e = 0, outside_c = 0;
-    void add(double pins, double x, double y) {
-      all += pins * std::min(x, y);
-      outside += pins * (2 * std::min(x, y) - 1);  // inside an ordinary gate, half of the weight is always there
-      outside_e += pins * (2 * x - 1);
-      outside_c += pins * (2 * y - 1);
-    }
-  };
-  std::vector<Weights> on(e.net_count());
-  Weights stacks;
+  std::vector<Kept> on(e.net_count());
+  Kept out;
   for (std::size_t i = 0; i < map.item.size(); ++i) {
     if (map.item[i] == kNone) continue;
     const View::Item &a = e.items[i], &b = c.items[map.item[i]];
     const std::uint32_t depth_a = a.parts_end - a.parts - 1, depth_b = b.parts_end - b.parts - 1;
-    if (depth_a > 0 && depth_b > 0) stacks.add(std::min(depth_a, depth_b), a.inside / depth_a, b.inside / depth_b);
+    if (depth_a > 0 && depth_b > 0) out.add_pins(std::min(depth_a, depth_b), a.inside / depth_a, b.inside / depth_b);
     for_each_kept(e, c, map, i, [&](const View::Contact& p, const View::Contact& q) {
-      on[p.net].add(std::min(p.count, q.count), p.weight, q.weight);
+      on[p.net].add_pins(std::min(p.count, q.count), p.weight, q.weight);
     });
   }
-  Kept out{stacks.all, stacks.outside, stacks.outside_e, stacks.outside_c};
   for (std::size_t p = 0; p < on.size(); ++p) {
-    if (map.net[p] == kNone) continue;
-    const Role x = e.role[p], y = c.role[map.net[p]];
-    out.all += connections(x, y, on[p].all);
-    out.outside += connections(x, y, on[p].outside);
-    out.outside_e += connections(x, y, on[p].outside_e);
-    out.outside_c += connections(x, y, on[p].outside_c);
+    if (map.net[p] != kNone) out.add_connections(e.role[p], c.role[map.net[p]], on[p]);
   }
   return out;
 }

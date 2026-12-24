@@ -41,14 +41,22 @@ std::string described(const sgm::Circuit& circuit);
 
 /// The circuits of tests/circuits/<name>.sp.
 std::vector<sgm::Circuit> library(const std::string& name);
+/// All of them.
+std::vector<sgm::Circuit> whole_library();
 
 /// The same circuit with nets and devices in another order.
 sgm::Circuit shuffled(const sgm::Circuit& circuit, Random& random);
 
 /// The same circuit as somebody else would have drawn it: other names and sizes, drain and source exchanged, fingers,
 /// long channels made of units, another order in series stacks, stacks laid out side by side, dummies, decaps, antenna
-/// diodes, nets split by a metal resistor. Without telling supplies, those have names that say nothing, too.
-sgm::Circuit disguised(const sgm::Circuit& circuit, Random& random, bool telling_supplies = true);
+/// diodes, nets split by a metal resistor. The supplies get other telling names, or keep theirs.
+sgm::Circuit disguised(const sgm::Circuit& circuit, Random& random, bool same_supplies = false);
+
+/// NMOS and PMOS, supply and ground exchanged.
+sgm::Circuit upside_down(const sgm::Circuit& circuit);
+
+/// The same circuit with everything that is connected to net b moved to net a.
+sgm::Circuit with_nets_tied(const sgm::Circuit& circuit, std::uint32_t a, std::uint32_t b);
 
 /// Another circuit: `steps` times, a random device is added, removed or connected to something else.
 sgm::Circuit changed(const sgm::Circuit& circuit, Random& random, int steps);

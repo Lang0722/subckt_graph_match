@@ -31,8 +31,8 @@ struct Raw : Unit {
 
 class Cleaner {
  public:
-  Cleaner(const Circuit& circuit, const Options& options)
-      : circuit_(circuit), options_(options), parent_(circuit.nets.size()) {
+  Cleaner(const Circuit& circuit, const Options& options, Keep keep)
+      : circuit_(circuit), options_(options), keep_(keep), parent_(circuit.nets.size()) {
     out_.source = &circuit;
     out_.merged = Groups(circuit.devices.size());
     for (NetId n = 0; n < parent_.size(); ++n) {
@@ -49,8 +49,13 @@ class Cleaner {
     if (std::none_of(nets.begin(), nets.end(), [](const Net& n) { return n.port; })) guess_ports();
     find_roles();
     settle_polarity();
-    if (!options_.keep_dummies) drop_dummies();
-    join_stack_copies();
+    if (!options_.keep_dummies) {
+      std::vector<Raw> all;
+      if (keep_ != Keep::what_works) all = units_;
+      drop_dummies();
+      if (keep_ != Keep::what_works) take_back(std::move(all));
+    }
+    if (keep_ != Keep::as_written) join_stack_copies();
     merge_units();
     number_nets();
     return std::move(out_);
@@ -299,6 +304,7 @@ class Cleaner {
   // -- step 3: drop what carries no signal -------------------------------------------------------------------------
 
   void removed(const char* what) {
+    out_.is_literal = false;
     for (auto& [name, times] : out_.removed) {
       if (name == what) {
         ++times;
@@ -306,6 +312,15 @@ class Cleaner {
       }
     }
     out_.removed.emplace_back(what, 1);
+  }
+
+  /// Puts back what was dropped, but remembers it.
+  void take_back(std::vector<Raw>&& all) {
+    std::vector<char> works(circuit_.devices.size(), 0);
+    for (const Raw& u : units_) works[u.device] = 1;
+    units_ = std::move(all);
+    for (Raw& u : units_) u.idle = works[u.device] == 0;
+    if (keep_ != Keep::as_written) find_capacitors();
   }
 
   void drop_dummies() {
@@ -354,19 +369,25 @@ class Cleaner {
     return nullptr;
   }
 
+  /// Transistors that are used as capacitors: gate against source and drain.
+  void find_capacitors() {
+    const DeviceType* const capacitor = options_.types.find("cap");
+    for (Raw& u : units_) {
+      if (u.behaviour != Behaviour::transistor || u.a != u.b || u.gate == u.a || capacitor == nullptr) continue;
+      u.type = capacitor;
+      u.label = hash_text(capacitor->name);
+      u.behaviour = Behaviour::capacitor;
+      u.b = u.gate;
+      u.gate = u.bulk = kNone;
+      u.size = 0;
+      out_.is_literal = false;
+    }
+  }
+
   /// Devices that no current can flow through: both ends are the same net, or behind one of them it only goes back.
   void drop_dead_devices() {
-    const DeviceType* const capacitor = options_.types.find("cap");
+    find_capacitors();
     for (bool changed = true; changed;) {
-      for (Raw& u : units_) {
-        if (u.behaviour != Behaviour::transistor || u.a != u.b || u.gate == u.a || capacitor == nullptr) continue;
-        u.type = capacitor;  // a transistor used as a capacitor
-        u.label = hash_text(capacitor->name);
-        u.behaviour = Behaviour::capacitor;
-        u.b = u.gate;
-        u.gate = u.bulk = kNone;
-        u.size = 0;
-      }
       const std::vector<char> back = one_way();
       const auto open = [&](NetId n) { return back[n] && !port_[n] && role_[n] == Role::signal; };
       std::size_t kept = 0;
@@ -450,9 +471,13 @@ class Cleaner {
     for (std::size_t i = 0; i < units_.size(); ++i) {
       Raw& u = units_[i];
       if (u.behaviour == Behaviour::transistor && u.a != u.b) {
+        if (rename[u.a] != u.a || rename[u.b] != u.b) out_.is_literal = false;
         u.a = rename[u.a];
         u.b = rename[u.b];
-        if (u.a == u.b) continue;  // from one copy to the other
+        if (u.a == u.b) {  // from one copy to the other
+          removed("dummy transistor");
+          continue;
+        }
       }
       if (kept != i) units_[kept] = std::move(u);
       ++kept;
@@ -463,18 +488,27 @@ class Cleaner {
   /// Fingers in parallel, long channels made of units in series, and all series and parallel R and C.
   void merge_units() {
     struct Rules {
-      Groups& merged;
+      Cleaned& out;
+      bool in_series;
       void turn(Raw&) {}
-      bool can_join(const Raw& p, const Raw& q) const { return p.gate == q.gate; }
+      bool can_join(const Raw& p, const Raw& q) const { return in_series && p.gate == q.gate; }
       bool parallel(Raw& p, Raw&& q) {
         if (p.gate != q.gate) return false;
         p.size = joined_size(p.behaviour, false, p.size, q.size);
-        merged.join(p.device, q.device);
+        p.pieces += q.pieces;
+        p.idle = p.idle && q.idle;
+        join(p, q);
         return true;
       }
       void series(Raw& p, Raw&& q, NetId) {
         p.size = joined_size(p.behaviour, true, p.size, q.size);
-        merged.join(p.device, q.device);
+        p.pieces = std::min(p.pieces, q.pieces);
+        p.idle = p.idle || q.idle;
+        join(p, q);
+      }
+      void join(const Raw& p, const Raw& q) {
+        out.merged.join(p.device, q.device);
+        out.is_literal = false;
       }
     };
     std::vector<char> fixed(port_.size(), 0);
@@ -499,15 +533,20 @@ class Cleaner {
       } else {
         Unit& same = out_.units[it->second];
         same.size = same.size > 0 && u.size > 0 ? same.size + u.size : 0;
+        same.pieces += u.pieces;
+        same.idle = same.idle && u.idle;
         out_.merged.join(same.device, u.device);
+        out_.is_literal = false;
       }
     }
-    reduce(branches, fixed, Rules{out_.merged});
+    reduce(branches, fixed, Rules{out_, keep_ != Keep::as_written});
     for (Branch<Raw>& e : branches) {
       e.body.a = e.a;
       e.body.b = e.b;
       out_.units.push_back(std::move(e.body));
     }
+    if (keep_ != Keep::what_works) return;
+    for (Unit& u : out_.units) u.pieces = 1;
   }
 
   /// Gives the nets that are still in use new numbers without gaps.
@@ -531,6 +570,7 @@ class Cleaner {
 
   const Circuit& circuit_;
   const Options& options_;
+  const Keep keep_;
   Cleaned out_;
   // One entry per net of the circuit. Nets joined by wires use the entry of the one that survives, see find().
   std::vector<NetId> parent_;
@@ -543,7 +583,9 @@ class Cleaner {
 
 }  // namespace
 
-Cleaned clean_up(const Circuit& circuit, const Options& options) { return Cleaner(circuit, options).run(); }
+Cleaned clean_up(const Circuit& circuit, const Options& options, Keep keep) {
+  return Cleaner(circuit, options, keep).run();
+}
 
 DeviceCount count_devices(const Cleaned& circuit) {
   DeviceCount out;

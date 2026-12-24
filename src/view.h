@@ -128,13 +128,30 @@ struct Alignment {
   std::vector<std::uint32_t> item;  ///< item of the example -> item of the candidate, or kNone
 };
 
-/// The connections that exist on both sides, counted one by one. Several nets of e may have the same partner here.
+/// Connections that exist on both sides.
 struct Kept {
   double all = 0;
   double outside = 0;    ///< those that do not lie inside an ordinary gate, on either side
   double outside_e = 0;  ///< those that do not lie inside an ordinary gate of e
   double outside_c = 0;  ///< and of c
+
+  /// Pins that sit together on a net on both sides, with their weights in e and in c. Inside an ordinary gate, half of the
+  /// weight is always there.
+  void add_pins(double pins, double in_e, double in_c) {
+    all += pins * std::min(in_e, in_c);
+    outside += pins * (2 * std::min(in_e, in_c) - 1);
+    outside_e += pins * (2 * in_e - 1);
+    outside_c += pins * (2 * in_c - 1);
+  }
+  /// The connections that these pins make on a net with these roles.
+  void add_connections(Role in_e, Role in_c, const Kept& pins) {
+    all += connections(in_e, in_c, pins.all);
+    outside += connections(in_e, in_c, pins.outside);
+    outside_e += connections(in_e, in_c, pins.outside_e);
+    outside_c += connections(in_e, in_c, pins.outside_c);
+  }
 };
+/// Counted one by one. Several nets of e may have the same partner here.
 Kept count_kept(const View& e, const View& c, const Alignment& map);
 
 /// The closed loops that exist on both sides: how many connections between signal nets and devices could be cut without

@@ -3,6 +3,9 @@
 // A place of the pattern in the target gives every device of the pattern a device of its own, and every inner net a net
 // of its own, so that all pins agree. That is what an instance of the pattern looks like after its hierarchy is gone.
 //
+// Where pins are tied together, devices of the pattern can become parallel, and then they are one node of the target. So
+// as many of them may be in one place as there are devices in parallel, see ProofGraph::pieces.
+//
 // The problem has no known algorithm that is fast for every pair of graphs, so this is a search. It is complete: `no`
 // means that there is no place. There are two stages.
 //
@@ -36,8 +39,8 @@ struct Freedom {
 /// Limits for the two stages: roughly the number of pins that each of them looks at.
 struct InsideEffort {
   std::size_t quick, thorough;
-  /// Enough for nearly every question, and a few seconds at most.
-  static InsideEffort usual(const ProofGraph& target);
+  /// Enough for nearly every question, and a few seconds at most. `factor` is for those who want more or less.
+  static InsideEffort usual(const ProofGraph& target, double factor = 1);
 };
 
 /// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin.

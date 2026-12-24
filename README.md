@@ -45,7 +45,7 @@ the result. `subckt_match --help` lists all options.
 | SAME | Proven to be the same circuit, once fingers are merged and dummies are dropped | accept |
 | SAME FUNCTION | Wired differently, but it does the same. For logic circuits | accept, if the function is what you look for |
 | LIKELY | A variant: score 85 or more, and at least 5 ahead of the next example | accept, glance at the differences |
-| REVIEW | Related: score 65 to 85, a close race, a very small circuit, or an example inside a bigger block | look at the differences |
+| REVIEW | Related: score 65 to 85, a close race, little in common that is special, or a bigger block with an example in it, unchanged or changed | look at the differences |
 | NO MATCH | Nothing is close | skip |
 
 Each match also says how the two are related:
@@ -53,13 +53,19 @@ Each match also says how the two are related:
 - **IDENTICAL**: the same graph.
 - **EQUIVALENT**: the same circuit, but the order inside a series stack differs, or a supply was recognised on one side
   only. A note says which.
-- **CONTAINS** / **PART OF**: one circuit sits completely inside the other.
+- **CONTAINS** / **PART OF**: one circuit sits completely inside the other. If pins are tied together there, or other
+  devices are connected to inner nets, a note says which.
+- **CONTAINS VARIANT**: 85% or more of the example is found somewhere in a bigger candidate.
 - **SIMILAR**: not the same. The score is the average of two shares: how much of the example's wiring is found in the
   candidate, and how much of the candidate's wiring the example explains.
 - **(N/P swapped)**: matches with NMOS and PMOS exchanged, such as a PMOS-input version of an amplifier.
 
-The first three are proofs. SIMILAR is the best pin-by-pin alignment that was found, with a list of what is extra,
-missing or connected differently.
+The first three are proofs. They hold for every example, so a block lists all examples that it contains. The others are
+the best pin-by-pin alignment that was found, with a list of what is extra, missing or connected differently.
+
+All logic circuits consist of the same gates, and small things resemble each other. So a likeness is only listed if both
+circuits share enough connections outside of ordinary gates, and closed loops among them. Examples that are inside a
+candidate but as common as an inverter are only named in a note.
 
 ## Feed it from your own tools
 
@@ -188,16 +194,34 @@ that should match nothing. With `--truth answers.csv`, the tool prints the hit r
 
 ## How it works
 
-1. **Clean up.** Merges fingers and units in series, ignores the order of drain and source, drops dummies, decaps and
-   antenna diodes.
-2. **Look up.** Each circuit gets a hash that only depends on its topology. A candidate with a known topology is
-   answered at once, whether it is the same as an example or was seen before among the candidates.
-3. **Exact tests.** Graph isomorphism by partition refinement (is it the same circuit?), and subgraph isomorphism by
-   constraint propagation (is one inside the other?), both also with series stacks in any order.
-4. **Alignment.** For the rest, a search finds the net map and the device map that keep the most connections. Examples
-   that cannot reach the minimum score or the best three are skipped, because an upper bound proves it.
-5. **Function.** Logic circuits are simulated with transistors as switches, through every state they can reach. The
-   result is reduced to the smallest state machine and compared with those of the examples, whatever the order of the
+First comes a clean-up: it merges fingers and units in series, ignores the order of drain and source, and drops dummies,
+decaps and antenna diodes. Then every circuit is a graph with nets and devices as its nodes, and four questions are asked:
+
+| Question | Method | How sure is the answer? |
+|---|---|---|
+| Is it the same circuit? | Graph isomorphism, by a canonical form | proven, for every graph |
+| Is one inside the other? | Subgraph isomorphism | proven. If the search takes too long, a note says that it is not known |
+| How much do they have in common? | Largest common subgraph, with an upper bound | the best that was found. That there is no match is often proven by the bound |
+| Do they do the same? | Equivalence of state machines | proven for ideal switches, for logic circuits of limited size |
+
+1. **The same circuit.** Nodes that cannot be told apart by their surroundings form a class. Where that is not enough,
+   one node after the other is singled out, and symmetries keep the number of attempts small. This is the method of nauty
+   and similar tools. It gives equal circuits the same hash, so a candidate with a known topology is answered at once. No
+   kind of graph is left out: symmetric ones and arrays with a million devices work as well. Series stacks are also
+   compared without regard to their order.
+2. **One inside the other.** The search starts at the rarest device of the example and follows the wiring. When it gets
+   stuck, it finds out which decision is to blame and goes back to that one (conflict-directed backjumping). If that does
+   not lead to an answer soon, a second method takes over: it keeps the set of possible places for every node and removes
+   what cannot be, until one place is left or none (constraint propagation, all-different constraints, symmetry breaking).
+   An instance is found as it is in a real netlist, with pins tied together or to a supply, and with other devices on
+   inner nets.
+3. **What they have in common.** The net map and the device map grow outwards from pairs of similar devices. Assignment
+   problems with exact solutions improve them, and parts of them are taken back and grown again. Transistors in series
+   take the order that fits best. Two bounds save most of the work: if they show that an example cannot reach the minimum
+   score, it is skipped. To find a changed example in a large block, the search looks at every place where a device can be
+   that cannot be missing: if 85% of the example are there, some of its devices must be.
+4. **The same function.** Logic circuits are simulated with transistors as switches, through every state they can reach.
+   The result is reduced to the smallest state machine and compared with those of the examples, whatever the order of the
    pins. So a transmission-gate XOR matches a static CMOS XOR, and one flip-flop another.
 
 ## Accuracy

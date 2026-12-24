@@ -7,14 +7,19 @@
 
 namespace sgm {
 
-Prepared prepare(Cleaned circuit) {
-  Prepared p;
+Provable make_provable(Cleaned circuit) {
+  Provable p;
   p.circuit = std::move(circuit);
   p.units = single_parts(p.circuit);
-  p.chains = find_chains(p.circuit);
   p.trees = find_trees(p.circuit);
   p.plain = proof_graph(p.circuit, p.units);
   p.folded = proof_graph(p.circuit, p.trees);
+  return p;
+}
+
+Prepared prepare(Cleaned circuit) {
+  Prepared p{make_provable(std::move(circuit)), {}, {}, {}};
+  p.chains = find_chains(p.circuit);
   p.views[0] = make_view(p.circuit, p.chains, Stacks::whole);
   p.views[1] = make_view(p.circuit, p.chains, Stacks::split);
   p.keys[0] = combine(1, Partition(p.plain.graph, p.plain.labels_without_supplies()).fingerprint());
@@ -49,32 +54,188 @@ std::vector<std::uint32_t> items_of_units(const Prepared& p, const View& view) {
   return out;
 }
 
-/// The same for one circuit inside the other. The map is proven.
-void rate_proof(Finding& out, const Prepared& e, const Prepared& c) {
-  const bool flip = out.verdict == Verdict::part_of;
-  const Prepared &small = flip ? c : e, &big = flip ? e : c;
-  const auto &parts_e = out.numbering == Numbering::trees ? e.trees.parts.list : e.units.list,
-             &parts_c = out.numbering == Numbering::trees ? c.trees.parts.list : c.units.list;
-  double share = -1;  // of the big one
-  for (const int v : {0, 1}) {
-    const View &a = small.views[v], &b = big.views[v];
-    Alignment map{0, std::vector<std::uint32_t>(a.net_count(), kNone), std::vector<std::uint32_t>(a.items.size(), kNone)};
-    std::vector<std::uint32_t> number(big.circuit.nets.size(), kNone), partner(small.circuit.nets.size(), kNone);
-    for (std::uint32_t q = 0; q < b.net_count(); ++q) number[b.nets[q]] = q;
-    for (const auto& [x, y] : out.nets) partner[flip ? y : x] = number[flip ? x : y];
-    for (std::uint32_t p = 0; p < a.net_count(); ++p) map.net[p] = partner[a.nets[p]];
-    const std::vector<std::uint32_t> item_e = items_of_units(e, e.views[v]), item_c = items_of_units(c, c.views[v]);
-    for (const auto& [x, y] : out.parts) {
-      const std::uint32_t i = item_e[parts_e[x].unit], j = item_c[parts_c[y].unit];
-      map.item[flip ? j : i] = flip ? i : j;
+const Parts& parts_of(const Provable& p, Numbering numbering) {
+  return numbering == Numbering::trees ? p.trees.parts : p.units;
+}
+
+/// A circuit inside a bigger one, as it was found: from nets and parts of the one to those of the other. Both can be in any
+/// version. What they count for is measured in the usual ones.
+class Inside {
+ public:
+  Inside(const Version& small, const Version& big, const Finding& found) : small_(small), big_(big) {
+    const bool flip = found.verdict == Verdict::part_of;
+    const auto in_order = [&](const auto& pair) { return flip ? std::pair(pair.second, pair.first) : pair; };
+    const Cleaned &a = small.used.circuit, &b = big.used.circuit;
+    const Parts &parts_a = parts_of(small.used, found.numbering), &parts_b = parts_of(big.used, found.numbering);
+    std::vector<std::uint32_t> number(b.source->nets.size(), kNone);
+    for (std::uint32_t n = 0; n < big.usual.circuit.nets.size(); ++n) number[big.usual.circuit.nets[n].source] = n;
+    nets_at_.resize(big.usual.circuit.nets.size());
+    for (const auto& pair : found.nets) {
+      const auto [x, y] = in_order(pair);
+      if (const std::uint32_t q = number[b.nets[y].source]; q != kNone) nets_at_[q].push_back(x);
     }
-    const Kept kept = count_kept(a, b, map);
-    const double now = b.total > 0 ? kept.all / b.total : 0;
-    if (now <= share) continue;
-    share = now;
-    out.shared = kept.outside;
-    out.shared_c = flip ? kept.outside_e : kept.outside_c;
-    if (flip) out.loops = count_loops(a, b, map);
+    for (std::uint32_t q = 0; q < nets_at_.size(); ++q) {
+      const auto fits = [&](NetId n) { return a.nets[n].role == big.usual.circuit.nets[q].role; };
+      std::stable_partition(nets_at_[q].begin(), nets_at_[q].end(), fits);
+    }
+    number.assign(a.source->nets.size(), kNone);
+    for (std::uint32_t n = 0; n < small.usual.circuit.nets.size(); ++n) number[small.usual.circuit.nets[n].source] = n;
+    for (const CleanNet& n : a.nets) usual_net_.push_back(number[n.source]);
+
+    const std::vector<std::uint32_t> unit_a = units_by_device(small.usual.circuit), unit_b = units_by_device(big.usual.circuit);
+    for (const Unit& u : a.units) {
+      usual_unit_.push_back(kNone);
+      a.merged.for_each(u.device, [&](std::uint32_t d) {
+        if (unit_a[d] != kNone) usual_unit_.back() = unit_a[d];
+      });
+    }
+    std::vector<char> is_used(b.source->devices.size(), 0);
+    units_at_.resize(big.usual.circuit.units.size());
+    for (const auto& pair : found.parts) {
+      const auto [x, y] = in_order(pair);
+      const std::uint32_t here = parts_a.list[x].unit;
+      parts_b.merged.for_each(parts_b.list[y].unit, [&](std::uint32_t u) {
+        b.merged.for_each(b.units[u].device, [&](std::uint32_t d) {
+          is_used[d] = 1;
+          if (unit_b[d] == kNone) return;
+          std::vector<std::uint32_t>& there = units_at_[unit_b[d]];
+          if (there.empty() || there.back() != here) there.push_back(here);
+        });
+      });
+    }
+    for (const Unit& u : big.usual.circuit.units) {
+      is_covered_.push_back(1);
+      big.usual.circuit.merged.for_each(u.device, [&](std::uint32_t d) { is_covered_.back() &= is_used[d]; });
+    }
+  }
+
+  /// What the smaller circuit explains of the bigger one, counted there, transistor by transistor. That two of its nets are
+  /// tied together in the bigger one is not explained.
+  struct Explained {
+    double share = 0;  ///< of all connections of the bigger one
+    Kept kept;         ///< e is the smaller circuit, c the bigger one
+  };
+  Explained explained() const {
+    const View &a = small_.usual.views[1], &b = big_.usual.views[1];
+    const std::vector<std::uint32_t> item_a = items_of_units(small_.usual, a), item_b = items_of_units(big_.usual, b);
+    std::vector<char> is_whole(b.items.size(), 1);  // all of its devices have a partner
+    std::vector<std::vector<std::uint32_t>> units(b.items.size());
+    for (std::uint32_t u = 0; u < item_b.size(); ++u) {
+      is_whole[item_b[u]] &= is_covered_[u];
+      units[item_b[u]].insert(units[item_b[u]].end(), units_at_[u].begin(), units_at_[u].end());
+    }
+
+    struct Pins {
+      double all = 0;  // as they count in the bigger one
+      Kept kept;
+      void add(double count, double in_small, double in_big) {
+        all += count * in_big;
+        kept.add_pins(count, in_small, in_big);
+      }
+    };
+    const std::vector<CleanNet>& nets = small_.used.circuit.nets;
+    std::vector<Pins> on(nets.size());        // nets of the smaller circuit
+    std::vector<Pins> inner(b.net_count());  // nets of the bigger one inside a stack that has another order here
+    for (std::uint32_t i = 0; i < b.items.size(); ++i) {
+      if (!is_whole[i]) continue;
+      for (std::uint32_t k = b.items[i].contacts; k < b.items[i].contacts_end; ++k) {
+        const View::Contact& contact = b.contacts[k];
+        const std::vector<NetId>& here = nets_at_[b.nets[contact.net]];
+        std::vector<std::pair<NetId, double>> pins;  // of the smaller one, and their weights there
+        for (const std::uint32_t unit : units[i]) {
+          for_each_pin(small_.used.circuit.units[unit], [&](NetId n, std::uint32_t label) {
+            if (label != b.slots[contact.slot].label || std::find(here.begin(), here.end(), n) == here.end()) return;
+            pins.emplace_back(n, weight_of(a, item_a, unit, n, label));
+          });
+        }
+        if (pins.empty() && !here.empty()) pins.emplace_back(here[0], contact.weight);
+        for (const auto& [n, weight] : pins) {
+          on[n].add(static_cast<double>(contact.count) / static_cast<double>(pins.size()), weight, contact.weight);
+        }
+        if (pins.empty()) inner[contact.net].add(contact.count, contact.weight, contact.weight);
+      }
+    }
+    Explained out;
+    for (std::uint32_t q = 0; q < b.net_count(); ++q) {
+      const auto add = [&](Role role, const Pins& pins) {
+        out.share += connections(role, b.role[q], pins.all);
+        out.kept.add_connections(role, b.role[q], pins.kept);
+      };
+      add(b.role[q], inner[q]);
+      for (const NetId n : nets_at_[b.nets[q]]) add(nets[n].role, on[n]);
+    }
+    out.share = b.total > 0 ? out.share / b.total : 0;
+    return out;
+  }
+
+  /// Which item is where. If several are in one place, only one of them counts.
+  Alignment alignment(int view) const {
+    const View &a = small_.usual.views[view], &b = big_.usual.views[view];
+    std::vector<std::uint32_t> net(small_.usual.circuit.nets.size(), kNone);
+    for (std::uint32_t q = 0; q < b.net_count(); ++q) {
+      for (const NetId n : nets_at_[b.nets[q]]) {
+        if (usual_net_[n] != kNone) net[usual_net_[n]] = q;
+      }
+    }
+    Alignment map{0, {}, std::vector<std::uint32_t>(a.items.size(), kNone)};
+    for (const NetId n : a.nets) map.net.push_back(net[n]);
+    const std::vector<std::uint32_t> item_a = items_of_units(small_.usual, a), item_b = items_of_units(big_.usual, b);
+    for (std::uint32_t u = 0; u < item_b.size(); ++u) {
+      const auto it = std::find_if(units_at_[u].begin(), units_at_[u].end(),
+                                   [&](std::uint32_t unit) { return usual_unit_[unit] != kNone; });
+      if (it != units_at_[u].end()) map.item[item_a[usual_unit_[*it]]] = item_b[u];
+    }
+    return map;
+  }
+
+ private:
+  static std::vector<std::uint32_t> units_by_device(const Cleaned& c) {
+    std::vector<std::uint32_t> out(c.source->devices.size(), kNone);
+    for (std::uint32_t u = 0; u < c.units.size(); ++u) {
+      c.merged.for_each(c.units[u].device, [&](std::uint32_t d) { out[d] = u; });
+    }
+    return out;
+  }
+  template <class F>
+  static void for_each_pin(const Unit& u, F&& f) {
+    if (u.is_branch()) {
+      f(u.a, kEnd);
+      f(u.b, kEnd);
+      if (u.gate != kNone) f(u.gate, kGate);
+    }
+    for (const Pin& p : u.pins) f(p.net, p.label);
+  }
+  /// The weight of a pin of the smaller circuit in its usual version. 1 if it is not there.
+  double weight_of(const View& a, const std::vector<std::uint32_t>& items, std::uint32_t unit, NetId net,
+                   std::uint32_t label) const {
+    if (usual_unit_[unit] == kNone) return 1;
+    const View::Item& item = a.items[items[usual_unit_[unit]]];
+    for (std::uint32_t k = item.contacts; k < item.contacts_end; ++k) {
+      const View::Contact& c = a.contacts[k];
+      if (a.nets[c.net] == usual_net_[net] && a.slots[c.slot].label == label) return c.weight;
+    }
+    return 1;
+  }
+
+  const Version &small_, &big_;
+  // Nets and units of the smaller circuit, in the version used, by those of the bigger one in its usual version.
+  // Nets with the same role come first.
+  std::vector<std::vector<std::uint32_t>> nets_at_, units_at_;
+  std::vector<char> is_covered_;                         // units of the bigger one: every device in it has a partner
+  std::vector<std::uint32_t> usual_net_, usual_unit_;  // where the nets and units of the smaller one are in its usual version
+};
+
+/// The same for one circuit inside the other.
+void rate_proof(Finding& out, const Version& small, const Version& big) {
+  const bool flip = out.verdict == Verdict::part_of;
+  const Inside inside(small, big, out);
+  const auto [share, there] = inside.explained();
+  // Devices that are merged in one of the circuits need not be merged in the other. So both are asked.
+  const Kept here = count_kept(small.usual.views[1], big.usual.views[1], inside.alignment(1));
+  out.shared = std::max(here.outside, there.outside);
+  if (!flip) out.shared_c = std::max(here.outside_c, there.outside_c);
+  for (int v = 0; flip && v < 2; ++v) {  // see Scoring::finding()
+    out.loops = std::max(out.loops, count_loops(small.usual.views[v], big.usual.views[v], inside.alignment(v)));
   }
   out.coverage = flip ? share : 1;
   out.purity = flip ? 1 : share;
@@ -104,7 +265,8 @@ void set_maps(Finding& out, const ProofGraph& from, const ProofGraph& to, const 
 
 }  // namespace
 
-Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
+Answer prove_same(const Prepared& e, const Prepared& c, Finding& out, double effort) {
+  const auto max_work = static_cast<std::size_t>(effort * kUsualWork);
   const auto without_supplies = [](const ProofGraph& p) {
     Graph g = p.graph;
     g.label = p.labels_without_supplies();
@@ -115,8 +277,8 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
   for (const bool supplies : {true, false}) {
     for (const bool folded : {false, true}) {
       const ProofGraph &a = folded ? e.folded : e.plain, &b = folded ? c.folded : c.plain;
-      const Answer answer = supplies ? find_isomorphism(a.graph, b.graph, map)
-                                     : find_isomorphism(without_supplies(a), without_supplies(b), map);
+      const Answer answer = supplies ? find_isomorphism(a.graph, b.graph, map, max_work)
+                                     : find_isomorphism(without_supplies(a), without_supplies(b), map, max_work);
       gave_up = gave_up || answer == Answer::unknown;
       if (answer != Answer::yes) continue;
       out = Finding{};
@@ -136,7 +298,21 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
   return gave_up ? Answer::unknown : Answer::no;
 }
 
-Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
+namespace {
+
+struct Place {
+  Freedom freedom;     ///< that it takes
+  bool folded;         ///< whether the map is one of the folded graphs
+  bool other_order;    ///< it only exists there
+  std::vector<Node> map;
+};
+
+/// Looks for the small circuit in the big one, and for the cleanest copy of it if there are several.
+Answer find_place(const Provable& small, const Provable& big, double effort, Place& out) {
+  const auto find = [&](bool folded, const Freedom& freedom) {
+    const ProofGraph& target = folded ? big.folded : big.plain;
+    return find_inside(folded ? small.folded : small.plain, target, freedom, out.map, InsideEffort::usual(target, effort));
+  };
   // From a clean copy to one that is tied together, tapped and hidden in ordinary gates.
   std::vector<Freedom> steps;
   for (const bool gates : {false, true}) {
@@ -145,41 +321,82 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
       for (const bool any_supply : {false, true}) steps.push_back({true, taps, any_supply, gates});
     }
   }
-  std::vector<Node> map;
-  bool gave_up = false;
-  for (const bool flip : {false, true}) {  // example inside candidate, candidate inside example
-    const Prepared &small = flip ? c : e, &big = flip ? e : c;
-    bool possible[2];
+  bool possible[2], gave_up = false;
+  for (const bool folded : {false, true}) {
+    const Answer answer = find(folded, steps.back());
+    possible[folded] = answer != Answer::no;
+    gave_up = gave_up || answer == Answer::unknown;
+  }
+  for (const Freedom& freedom : steps) {
+    Answer in_order = possible[0] ? Answer::unknown : Answer::no;
     for (const bool folded : {false, true}) {
-      const Answer answer =
-          find_inside(folded ? small.folded : small.plain, folded ? big.folded : big.plain, steps.back(), map);
-      possible[folded] = answer != Answer::no;
-      gave_up = gave_up || answer == Answer::unknown;
-    }
-    for (const Freedom& freedom : steps) {
-      Answer in_order = possible[0] ? Answer::unknown : Answer::no;
-      for (const bool folded : {false, true}) {
-        if (!possible[folded]) continue;
-        const ProofGraph &a = folded ? small.folded : small.plain, &b = folded ? big.folded : big.plain;
-        const Answer answer = find_inside(a, b, freedom, map);
-        if (!folded) in_order = answer;
-        if (answer != Answer::yes) continue;
-        out = Finding{};
-        out.verdict = flip ? Verdict::part_of : Verdict::contains;
-        out.numbering = folded ? Numbering::trees : Numbering::units;
-        set_maps(out, a, b, map, flip);
-        rate_proof(out, e, c);
-        out.loose = freedom.ties;
-        for (Node v = 0; v < a.nets; ++v) {
-          if (!a.open[v] && a.link_count(v) != b.link_count(map[v])) out.tapped.push_back(a.means[v]);
-        }
-        if (in_order == Answer::no) out.notes.push_back(kOtherOrder);
-        if (freedom.any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
-        return Answer::yes;
-      }
+      if (!possible[folded]) continue;
+      const Answer answer = find(folded, freedom);
+      if (!folded) in_order = answer;
+      if (answer != Answer::yes) continue;
+      out.freedom = freedom;
+      out.folded = folded;
+      out.other_order = in_order == Answer::no;
+      return Answer::yes;
     }
   }
   return gave_up ? Answer::unknown : Answer::no;
+}
+
+/// Describes a place that was found. `flip`: the smaller one is the candidate.
+Finding describe_place(const Place& place, const Version& small, const Version& big, bool flip) {
+  const ProofGraph& a = place.folded ? small.used.folded : small.used.plain;
+  const ProofGraph& b = place.folded ? big.used.folded : big.used.plain;
+  Finding out;
+  out.verdict = flip ? Verdict::part_of : Verdict::contains;
+  out.numbering = place.folded ? Numbering::trees : Numbering::units;
+  out.version_e = flip ? big.keep : small.keep;
+  out.version_c = flip ? small.keep : big.keep;
+  set_maps(out, a, b, place.map, flip);
+  const std::vector<Part>& parts = parts_of(big.used, out.numbering).list;
+  const auto is_idle = [&](std::uint32_t part) { return big.used.circuit.units[parts[part].unit].idle; };
+  std::vector<std::uint32_t>& rest = flip ? out.missing : out.extra;
+  rest.erase(std::remove_if(rest.begin(), rest.end(), is_idle), rest.end());
+  rate_proof(out, small, big);
+  out.loose = place.freedom.ties;
+
+  std::vector<std::uint32_t> users(b.graph.size(), 0);
+  for (const Node u : place.map) ++users[u];
+  for (Node v = 0; v < a.nets; ++v) {
+    const Node u = place.map[v];
+    const bool has_others = std::any_of(b.links_begin(u), b.links_end(u), [&](const ProofGraph::Link& i) {
+      return users[i.to] == 0 && !b.idle[i.to];
+    });
+    if (!a.open[v] && has_others) out.tapped.push_back(a.means[v]);
+    if (a.open[v] && !has_others && !b.open[u] && users[u] == 1) out.unused.push_back(a.means[v]);
+  }
+  if (place.other_order) out.notes.push_back(kOtherOrder);
+  if (place.freedom.any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
+  return out;
+}
+
+}  // namespace
+
+Answer prove_contains(const Version& e, const Version& c, Finding& out, double effort) {
+  Place place;
+  const Answer answer = find_place(e.used, c.used, effort, place);
+  if (answer == Answer::yes) out = describe_place(place, e, c, false);
+  return answer;
+}
+
+Answer prove_part_of(const Version& e, const Version& c, Finding& out, double effort) {
+  Place place;
+  const Answer answer = find_place(c.used, e.used, effort, place);
+  if (answer == Answer::yes) out = describe_place(place, c, e, true);
+  return answer;
+}
+
+Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out, double effort) {
+  const Version example{e, e, Keep::what_works}, candidate{c, c, Keep::what_works};
+  const Answer contains = prove_contains(example, candidate, out, effort);
+  if (contains == Answer::yes) return contains;
+  const Answer part_of = prove_part_of(example, candidate, out, effort);
+  return part_of == Answer::no ? contains : part_of;
 }
 
 // -- scoring ----------------------------------------------------------------------------------------------------------

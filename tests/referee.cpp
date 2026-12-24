@@ -33,7 +33,8 @@ bool is_mos(const Device& d) { return d.type == "nmos" || d.type == "pmos"; }
 
 /// One of the two circuits, with the nets of its wires joined.
 struct Side {
-  explicit Side(const Circuit& circuit) : c(circuit), wires(circuit.nets.size()), group(circuit.devices.size(), -1) {
+  explicit Side(const Circuit& circuit)
+      : c(circuit), wires(circuit.nets.size()), group(circuit.devices.size(), -1), is_transistor(circuit.devices.size(), 0) {
     for (NetId n = 0; n < c.nets.size(); ++n) {
       if (!net.emplace(c.nets[n].name, n).second) throw std::runtime_error("two nets are called " + c.nets[n].name);
     }
@@ -45,26 +46,62 @@ struct Side {
     }
   }
   NetId pin(std::size_t i, std::size_t k) { return wires.find(c.devices[i].pins[k]); }
-  bool is_gate_cap(std::size_t i) { return is_mos(c.devices[i]) && pin(i, 0) == pin(i, 2) && pin(i, 0) != pin(i, 1); }
+  bool is_gate_cap(std::size_t i) {
+    return is_mos(c.devices[i]) && !is_transistor[i] && pin(i, 0) == pin(i, 2) && pin(i, 0) != pin(i, 1);
+  }
   std::pair<NetId, NetId> ends(std::size_t i) { return {pin(i, 0), pin(i, is_mos(c.devices[i]) && !is_gate_cap(i) ? 2 : 1)}; }
   bool is_branch(std::size_t i) const {
     const std::string& t = c.devices[i].type;
     return is_mos(c.devices[i]) || t == "res" || t == "ind" || t == "cap";
   }
-  /// The supply that net n is wired to, by its name. The circuits of the tests all have telling ones.
-  bool is_rail(NetId n, bool ground) {
-    for (NetId x = 0; x < c.nets.size(); ++x) {
-      const std::string& name = c.nets[x].name;
-      if (!c.nets[x].port || wires.find(x) != n) continue;
-      const bool low = name.find("vss") != std::string::npos || name == "gnd" || name == "vbb";
-      const bool high = name.find("vdd") != std::string::npos || name == "vcc" || name == "vpp" || name == "vperi";
-      if (ground ? low : high) return true;
+  /// The supplies are pins with telling names. If only wells are connected to those of one kind, or if there are none, it
+  /// is a pin with wells of the right type only: the one with most of them, and any that is not the gate of something.
+  void find_rails() {
+    for (const bool ground : {false, true}) {
+      std::set<NetId>& out = rails[ground];
+      out.clear();
+      for (NetId n = 0; n < c.nets.size(); ++n) {
+        const std::string& name = c.nets[n].name;
+        const bool low = name.find("vss") != std::string::npos || name == "gnd" || name == "vbb";
+        const bool high = name.find("vdd") != std::string::npos || name == "vcc" || name == "vpp" || name == "vperi";
+        if (c.nets[n].port && (ground ? low : high)) out.insert(wires.find(n));
+      }
+      bool is_used = false;
+      std::size_t total = 0;
+      std::map<NetId, std::size_t> wells, wrong_wells, gates, channels;
+      for (std::size_t i = 0; i < c.devices.size(); ++i) {
+        const Device& d = c.devices[i];
+        if (d.type == "wire") continue;
+        for (std::size_t k = 0; k < std::min<std::size_t>(d.pins.size(), 3); ++k) is_used = is_used || out.count(pin(i, k)) != 0;
+        if (!is_mos(d)) continue;
+        ++channels[pin(i, 0)];
+        ++channels[pin(i, 2)];
+        if (pin(i, 0) != pin(i, 1) && pin(i, 1) != pin(i, 2) && pin(i, 0) != pin(i, 2)) ++gates[pin(i, 1)];
+        if (d.pins.size() < 4) continue;
+        const bool is_right = (d.type == "nmos") == ground;
+        ++(is_right ? wells : wrong_wells)[pin(i, 3)];
+        total += is_right;
+      }
+      if (is_used) continue;
+      for (NetId n = 0; n < c.nets.size(); ++n) {
+        const NetId x = wires.find(n);
+        if (!c.nets[n].port || wells[x] == 0 || wrong_wells[x] != 0) continue;
+        if (2 * wells[x] > total || (channels[x] > 0 && gates[x] == 0)) out.insert(x);
+      }
+    }
+  }
+  bool is_rail(NetId n, bool ground) const { return rails[ground].count(n) != 0; }
+  /// A pin that is the well of a transistor is a supply, whatever its name is.
+  bool is_well(NetId n) {
+    for (const Device& d : c.devices) {
+      if (is_mos(d) && d.pins.size() > 3 && wires.find(d.pins[3]) == n) return true;
     }
     return false;
   }
   /// Finds the devices that no current ever flows through, and those that only sit between supplies. Without them, others
   /// can become useless, too.
   void find_idle() {
+    find_rails();
     idle.assign(c.devices.size(), 0);
     for (bool changed = true; changed;) {
       changed = false;
@@ -104,12 +141,47 @@ struct Side {
     return (d.type == "cap" || is_mos(d)) && rail(a) && rail(b);
   }
 
+  /// A transistor between two inner nets of a stack that is laid out as several stacks side by side does nothing, either:
+  /// whatever the gates do, both nets are connected with the same pins and gates without it.
+  bool joins_copies(std::size_t i, Random& random) {
+    if (!is_mos(c.devices[i]) || is_gate_cap(i)) return false;
+    const auto [a, b] = ends(i);
+    std::vector<char> matters(c.nets.size(), 0);
+    for (NetId n = 0; n < c.nets.size(); ++n) matters[wires.find(n)] |= c.nets[n].port;
+    for (std::size_t k = 0; k < c.devices.size(); ++k) {
+      if (idle[k]) continue;
+      for (std::size_t p = 0; p < std::min<std::size_t>(c.devices[k].pins.size(), 3); ++p) {
+        if (!is_mos(c.devices[k]) || p == 1) matters[pin(k, p)] = 1;
+      }
+    }
+    if (matters[a] || matters[b]) return false;
+    for (int round = 0; round < 60; ++round) {
+      const double on = round % 2 == 0 ? 0.5 : 0.8;
+      std::map<std::pair<bool, NetId>, bool> gates;
+      Connected connected(c.nets.size());
+      for (std::size_t k = 0; k < c.devices.size(); ++k) {
+        if (k == i || idle[k] || !is_mos(c.devices[k])) continue;
+        const auto [it, added] = gates.emplace(std::pair(c.devices[k].type == "nmos", pin(k, 1)), false);
+        if (added) it->second = random.chance(on);
+        if (it->second) connected.join(pin(k, 0), pin(k, 2));
+      }
+      if (connected.find(a) == connected.find(b)) continue;
+      for (NetId n = 0; n < c.nets.size(); ++n) {
+        const NetId x = connected.find(n);
+        if (matters[n] && (x == connected.find(a) || x == connected.find(b))) return false;
+      }
+    }
+    return true;
+  }
+
   const Circuit& c;
   Connected wires;
   std::unordered_map<std::string, NetId> net;
   std::unordered_map<std::string, std::size_t> device;
-  std::vector<int> group;  // of each device, -1 = in none
+  std::vector<int> group;           // of each device, -1 = in none
+  std::vector<char> is_transistor;  // the match says so, although source and drain are tied together
   std::vector<char> idle;
+  std::set<NetId> rails[2];  // power and ground
   static constexpr NetId kOutside = 0xffff'0000;
   std::vector<std::set<NetId>> ways;  // where a current can go from each net, two or more if the net is used otherwise
 };
@@ -177,9 +249,13 @@ std::string objection(const Circuit& example, const Circuit& candidate, const sg
       it->second = small.wires.find(inner);
     }
     if (tied != !ties.empty()) return "the note about pins that are tied together is wrong";
+    e.find_rails();
+    c.find_rails();
     for (const auto& [outer, inner] : first) {
-      const auto is_rail = [](Side& side, NetId n) { return side.is_rail(n, true) || side.is_rail(n, false); };
-      if (is_rail(big, outer) && !is_rail(small, inner) && at_supply.empty()) return "a pin is on a supply, and no note says so";
+      const auto is_rail = [](const Side& side, NetId n) { return side.is_rail(n, true) || side.is_rail(n, false); };
+      if (is_rail(big, outer) && !is_rail(small, inner) && !small.is_well(inner) && at_supply.empty()) {
+        return "a pin is on a supply, and no note says so";
+      }
     }
   } else if (!ties.empty() || !at_supply.empty()) {
     return "a note about the place of one circuit in the other, although nothing is inside the other";
@@ -197,21 +273,30 @@ std::string objection(const Circuit& example, const Circuit& candidate, const sg
     nets.emplace_back(a, b);
   }
 
-  // The devices: every one in one place, and with the right type and gate.
+  // The devices: every one in one place, and with the right type and gate. Where pins are tied together, devices of the
+  // inner circuit can be parallel. Then they share those of the outer one, but there has to be one for each of them.
+  std::map<std::vector<std::string>, std::pair<std::size_t, std::size_t>> shared;  // devices -> their group, how many use it
   for (std::size_t g = 0; g < m.devices.size(); ++g) {
     const auto& [x, y] = m.devices[g];
     if (x.names.empty() || y.names.empty()) return "an empty group of devices";
     if (x.type != y.type) return x.label() + " and " + y.label() + " are of different types";
+    const std::vector<std::string>& outer = part_of ? x.names : y.names;
+    const auto [place, is_first] = shared.try_emplace(outer, g, 0);
+    if (++place->second.second > outer.size()) return "too many devices share " + (part_of ? x : y).label();
+    if (!is_first && ties.empty() && at_supply.empty()) return "devices share " + (part_of ? x : y).label() + " without a reason";
     std::set<std::string> gates;
     for (Side* side : {&e, &c}) {
+      const bool is_outer = side == (part_of ? &e : &c);
       for (const std::string& name : (side == &e ? x : y).names) {
         if (side->device.count(name) == 0) return "there is no device " + name;
         const std::size_t i = side->device[name];
-        if (side->group[i] != -1) return "device " + name + " is used twice";
-        side->group[i] = static_cast<int>(g);
+        if (side->group[i] != -1 && !(is_outer && !is_first)) return "device " + name + " is used twice";
+        side->group[i] = static_cast<int>(place->second.first);
         const std::string& type = side->c.devices[i].type;
+        const bool is_type = x.type == (side == &e && m.swapped ? mirror(type) : type);
+        if (is_type && (contains || part_of)) side->is_transistor[i] = 1;
         const bool gate_cap = side->is_gate_cap(i);
-        if (x.type != (gate_cap ? "cap" : side == &e && m.swapped ? mirror(type) : type)) return name + " is no " + x.type;
+        if (gate_cap ? x.type != "cap" : !is_type) return name + " is no " + x.type;
         if (!is_mos(side->c.devices[i]) || gate_cap) continue;
         const NetId gate = side->pin(i, 1);
         if (side == &e && partner.count(gate) == 0) return "the gate of " + name + " has no partner";
@@ -232,7 +317,9 @@ std::string objection(const Circuit& example, const Circuit& candidate, const sg
   // Everything else must be idle.
   for (Side* side : {&e, &c}) {
     for (std::size_t i = 0; i < side->c.devices.size(); ++i) {
-      if (side->group[i] == -1 && !side->idle[i]) return side->c.devices[i].name + " is not mentioned";
+      if (side->group[i] != -1 || side->idle[i]) continue;
+      if (!side->joins_copies(i, random)) return side->c.devices[i].name + " is not mentioned";
+      side->idle[i] = 1;
     }
   }
   const bool all = m.verdict == Verdict::identical || m.verdict == Verdict::equivalent;
@@ -293,13 +380,15 @@ std::string objection(const Circuit& example, const Circuit& candidate, const sg
     }
   }
 
-  // One inside the other: nothing else may touch the inner nets, except where a note says so.
+  // One inside the other: nothing else may touch the inner nets, except where a note says so. Idle devices only count if
+  // the match has them on its list.
+  const auto is_something_else = [](const Side& side, std::size_t i) { return side.group[i] == -2 || (side.group[i] < 0 && !side.idle[i]); };
   const std::vector<std::string> tapped = items_of_note(m, "other devices are connected to inner nets " + of_small + ": ");
   std::set<std::string> touched;
   if (contains || part_of) {
     Side &small = contains ? e : c, &big = contains ? c : e;
     for (std::size_t i = 0; i < big.c.devices.size(); ++i) {
-      if (big.group[i] >= 0 || big.idle[i]) continue;
+      if (!is_something_else(big, i)) continue;
       for (std::size_t k = 0; k < std::min<std::size_t>(big.c.devices[i].pins.size(), 3); ++k) {
         for (const auto& [inner, outer] : contains ? partner : back) {
           if (outer != big.pin(i, k)) continue;
@@ -317,6 +406,25 @@ std::string objection(const Circuit& example, const Circuit& candidate, const sg
   }
   for (const std::string& name : tapped) {
     if (touched.count(name) == 0 && name.find(" more") == std::string::npos) return "nothing else is connected to " + name;
+  }
+
+  // Pins of the inner circuit that lead nowhere: a note has to say so, and to be right.
+  const std::vector<std::string> unused = items_of_note(m, "pins " + of_small + " are not connected with anything " + in_big + ": ");
+  if (!contains && !part_of) return unused.empty() ? "" : "a note about pins that are not connected, but nothing is inside the other";
+  Side &small = contains ? e : c, &big = contains ? c : e;
+  for (const auto& [x, y] : m.nets) {
+    const std::string& name = contains ? x : y;
+    const NetId inner = small.wires.find(small.net[name]), outer = big.wires.find(big.net[contains ? y : x]);
+    std::size_t pins = 0;  // of the inner circuit on this net
+    for (NetId n = 0; n < small.c.nets.size(); ++n) pins += small.c.nets[n].port && small.wires.find(n) == inner;
+    bool is_used = pins != 1 || !small.c.nets[small.net[name]].port;
+    for (NetId n = 0; n < big.c.nets.size(); ++n) is_used = is_used || (big.c.nets[n].port && big.wires.find(n) == outer);
+    for (std::size_t i = 0; i < big.c.devices.size() && !is_used; ++i) {
+      if (!is_something_else(big, i)) continue;
+      for (std::size_t k = 0; k < std::min<std::size_t>(big.c.devices[i].pins.size(), 3); ++k) is_used = is_used || big.pin(i, k) == outer;
+    }
+    if (is_used && std::count(unused.begin(), unused.end(), name) > 0) return "pin " + name + " is connected with something";
+    if (!is_used && !lists(unused, name)) return "pin " + name + " is not connected, and no note says so";
   }
   return "";
 }

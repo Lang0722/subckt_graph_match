@@ -1,66 +1,26 @@
 // The matcher as a whole, through its public interface.
 #include <algorithm>
+#include <cmath>
 #include <map>
-#include <set>
 #include <stdexcept>
 
 #include "check.h"
 #include "circuits.h"
+#include "matching.h"
 #include "referee.h"
 #include "sgm/json.h"
 #include "sgm/matcher.h"
 
+using check::gist;
+using check::matcher_for;
 using check::Random;
+using check::upside_down;
+using check::whole_library;
 using namespace sgm;
 
 namespace {
 
-std::vector<Circuit> whole_library() {
-  std::vector<Circuit> out;
-  for (const char* file : {"examples", "variants", "others"}) {
-    for (Circuit& c : check::library(file)) out.push_back(std::move(c));
-  }
-  return out;
-}
-
-Matcher matcher_for(const std::vector<Circuit>& examples, const Options& options = {}) {
-  Matcher out(options);
-  for (const Circuit& c : examples) out.add_example(c);
-  return out;
-}
-
 bool is_proof(Verdict v) { return v == Verdict::identical || v == Verdict::equivalent; }
-
-/// The same circuit with everything that is connected to net b moved to net a.
-Circuit with_nets_tied(const Circuit& circuit, std::uint32_t a, std::uint32_t b) {
-  Circuit out = circuit;
-  out.nets[a].port = out.nets[a].port || out.nets[b].port;
-  for (Device& d : out.devices) std::replace(d.pins.begin(), d.pins.end(), b, a);
-  return out;
-}
-
-/// Some of the devices of a circuit. Nets that lead to the others become pins.
-Circuit piece_of(const Circuit& circuit, const std::vector<char>& taken) {
-  Circuit out;
-  out.name = "piece";
-  std::vector<char> inside(circuit.nets.size(), 0), outside(circuit.nets.size(), 0);
-  for (std::size_t i = 0; i < circuit.devices.size(); ++i) {
-    for (const std::uint32_t n : circuit.devices[i].pins) (taken[i] ? inside : outside)[n] = 1;
-  }
-  std::vector<std::uint32_t> number(circuit.nets.size(), 0);
-  for (std::uint32_t n = 0; n < circuit.nets.size(); ++n) {
-    if (!inside[n]) continue;
-    number[n] = static_cast<std::uint32_t>(out.nets.size());
-    out.nets.push_back(circuit.nets[n]);
-    out.nets.back().port = circuit.nets[n].port || outside[n];
-  }
-  for (std::size_t i = 0; i < circuit.devices.size(); ++i) {
-    if (!taken[i]) continue;
-    out.devices.push_back(circuit.devices[i]);
-    for (std::uint32_t& n : out.devices.back().pins) n = number[n];
-  }
-  return out;
-}
 
 /// The same circuit from a netlist without a .subckt line: nothing says what its pins are, only the supplies are known.
 Circuit without_pins(const Circuit& circuit) {
@@ -102,38 +62,6 @@ bool in_natural_order(const Match& m, const Circuit& example) {
     devices.push_back(static_cast<std::size_t>(device - example.devices.begin()));
   }
   return std::is_sorted(nets.begin(), nets.end()) && std::is_sorted(devices.begin(), devices.end());
-}
-
-/// NMOS and PMOS, supply and ground exchanged.
-Circuit upside_down(const Circuit& circuit) {
-  Circuit out = circuit;
-  const std::map<std::string, std::string> supplies{{"vdd", "vss"}, {"vss", "vdd"}, {"vddl", "vssl"}, {"vddh", "vssh"},
-                                                    {"vpp", "vbb"}, {"vbb", "vpp"}};
-  for (Net& n : out.nets) {
-    if (const auto it = supplies.find(n.name); it != supplies.end() && n.port) n.name = it->second;
-  }
-  for (Device& d : out.devices) {
-    if (d.type == "nmos" || d.type == "pmos") d.type = d.type == "nmos" ? "pmos" : "nmos";
-    if (d.type == "npn" || d.type == "pnp") d.type = d.type == "npn" ? "pnp" : "npn";
-    if (d.type == "diode") std::swap(d.pins[0], d.pins[1]);
-  }
-  return out;
-}
-
-/// What a result says, apart from names. It must not depend on the order of nets and devices. (Names may: in a symmetric
-/// circuit, there are several right answers.)
-std::string gist(const Result& r) {
-  std::string out = std::string(to_text(r.status)) + " " + std::to_string(r.devices.total());
-  for (const Match& m : r.matches) {
-    char text[200];
-    std::snprintf(text, sizeof text, " | %s %s%s%s %.9f %.9f %zu/%zu/%zu/%zu/%zu", m.name.c_str(), to_text(m.verdict),
-                  m.swapped ? " swapped" : "", m.same_function ? " function" : "", m.score, m.size_agreement, m.nets.size(),
-                  m.devices.size(), m.missing.size(), m.extra.size(), m.rewired.size());
-    out += text;
-    for (const std::string& n : m.notes) out += " " + n.substr(0, n.find(": "));
-  }
-  for (const std::string& n : r.notes) out += " " + n;
-  return out;
 }
 
 /// Devices of a few types between random nets, with odd names, roles and sizes.
@@ -225,151 +153,6 @@ TEST("match: a circuit is recognised even if nothing says what its pins are") {
     }
   }
   CHECK(unclear <= 6, std::to_string(unclear) + " circuits are not recognised");
-}
-
-TEST("match: a circuit is found inside a bigger one") {
-  Random random(32);
-  const std::vector<Circuit> examples = check::library("examples"), others = check::library("variants");
-  Options options;
-  options.min_score = options.evidence = 0;  // a small part of something big scores little, and one gate proves little
-  int found = 0, tried = 0;
-  for (const Circuit& e : examples) {
-    const Matcher matcher = matcher_for({e}, options);
-    for (int k = 0; k < 12; ++k) {
-      const Circuit big = check::shuffled(check::embedded(e, random.pick(others), random), random);
-      const Result r = matcher.match(big);
-      ++tried;
-      if (r.matches.empty() || r.matches[0].verdict != Verdict::contains) continue;
-      ++found;
-      CHECK(r.matches[0].coverage == 1 && r.matches[0].purity < 1 && r.matches[0].missing.empty(), big.name);
-      const std::string wrong = check::objection(e, big, r.matches[0], random);
-      CHECK(wrong.empty(), big.name + ": " + wrong);
-
-      const Result other_way = matcher_for({big}, options).match(e);  // and the other way round
-      CHECK(!other_way.matches.empty() && other_way.matches[0].verdict == Verdict::part_of, big.name);
-      if (other_way.matches.empty()) continue;
-      const std::string wrong_too = check::objection(big, e, other_way.matches[0], random);
-      CHECK(wrong_too.empty(), big.name + ", part of: " + wrong_too);
-    }
-  }
-  CHECK(found > 0.95 * tried, std::to_string(found) + " of " + std::to_string(tried));
-}
-
-TEST("match: every piece of a circuit is found in it, even a single device") {
-  Random random(40);
-  Options options;
-  options.min_score = options.evidence = 0;
-  int listed = 0, noted = 0;
-  for (Circuit c : whole_library()) {
-    for (Net& n : c.nets) {  // otherwise a net with a well may look like a supply in a piece without the real one
-      if (!check::is_supply(n)) n.role = Role::signal;
-    }
-    for (int k = 0; k < 12; ++k) {
-      const std::size_t all = c.devices.size(), size = random.between(1, k % 2 == 0 ? all : std::min<std::size_t>(all, 3));
-      std::vector<char> taken(all, 0);
-      std::vector<std::size_t> order(all);
-      for (std::size_t i = 0; i < all; ++i) order[i] = i;
-      random.shuffle(order);
-      std::set<std::uint32_t> nets;  // of the piece
-      for (std::size_t n = 0; n < size; ++n) {  // mostly one that is connected
-        const bool anywhere = n == 0 || random.chance(0.1);
-        const auto next = std::find_if(order.begin(), order.end(), [&](std::size_t i) {
-          const std::vector<std::uint32_t>& pins = c.devices[i].pins;
-          return anywhere || std::any_of(pins.begin(), pins.end(), [&](std::uint32_t p) { return nets.count(p) != 0; });
-        });
-        if (next == order.end()) break;
-        taken[*next] = 1;
-        for (const std::uint32_t p : c.devices[*next].pins) {
-          if (!check::is_supply(c.nets[p])) nets.insert(p);
-        }
-        order.erase(next);
-      }
-      const Circuit piece = piece_of(c, taken), whole = check::shuffled(c, random);
-      const std::string about = c.name + ", piece " + std::to_string(k) + ": " + check::described(piece);
-      const Result r = matcher_for({piece}, options).match(whole);
-      CHECK(r.matches.size() == 1 && r.matches[0].verdict <= Verdict::contains && !r.matches[0].swapped, about + " " + gist(r));
-      if (r.matches.empty()) continue;
-      const std::string wrong = check::objection(piece, whole, r.matches[0], random);
-      CHECK(r.matches[0].coverage == 1 && wrong.empty(), about + ": " + wrong);
-
-      const Result other_way = matcher_for({whole}, options).match(piece);
-      CHECK(other_way.matches.size() == 1, about + " " + gist(other_way));
-      if (other_way.matches.empty()) continue;
-      const Verdict verdict = other_way.matches[0].verdict;
-      CHECK(verdict == (r.matches[0].verdict == Verdict::contains ? Verdict::part_of : r.matches[0].verdict), about);
-
-      // Without these options, small finds are not listed, but a note tells of them.
-      const Result usual = matcher_for({piece}).match(whole);
-      if (!usual.matches.empty() && is_proven(usual.matches[0].verdict)) {
-        ++listed;
-        continue;
-      }
-      CHECK(!usual.notes.empty() && usual.notes.back() == "inside it, but too small or too common to be a match: piece",
-            about + " " + gist(usual));
-      ++noted;
-    }
-  }
-  CHECK(listed > 500 && noted > 300, std::to_string(listed) + " " + std::to_string(noted));
-}
-
-TEST("match: a circuit is found inside a bigger one, with pins tied together and inner nets used by others") {
-  Random random(38);
-  Options options;
-  options.min_score = options.evidence = 0;
-  const std::vector<Circuit> examples = check::library("examples"), others = check::library("variants");
-  const auto kinds = [&](const Circuit& c) {
-    const DeviceCount n = matcher_for({}).match(c).devices;
-    return std::tuple(n.transistors, n.passives, n.others);
-  };
-  int tried = 0, with_tie = 0, with_tap = 0;
-  for (const Circuit& e : examples) {
-    const Matcher matcher = matcher_for({e}, options);
-    std::vector<std::uint32_t> pins, inner, number;
-    for (std::uint32_t n = 0; n < e.nets.size(); ++n) (e.nets[n].port ? pins : inner).push_back(n);
-    const auto is_rail = [&](std::uint32_t n) {  // a net with wells is a supply, too
-      return check::is_supply(e.nets[n]) || std::any_of(e.devices.begin(), e.devices.end(),
-                                                 [&](const Device& d) { return d.pins.size() == 4 && d.pins[3] == n; });
-    };
-    for (int k = 0; k < 40; ++k) {
-      Circuit big = check::embedded(e, random.pick(others), random, &number), tied = e;
-      const bool tie = random.chance(0.6), tap = !inner.empty() && (!tie || random.chance(0.5));
-      if (tie) {
-        std::uint32_t a = random.pick(pins), b = random.pick(pins);
-        if (a == b || (is_rail(a) && is_rail(b))) continue;
-        if (check::is_supply(e.nets[b])) std::swap(a, b);
-        tied = with_nets_tied(tied, a, b);
-        big = with_nets_tied(big, number[a], number[b]);
-        // Sometimes that changes the circuit: a transistor is always off or a capacitor now, or two have become one.
-        if (kinds(tied) != kinds(e)) continue;
-      }
-      if (tap) {
-        const auto net = [&] { return static_cast<std::uint32_t>(random.below(big.nets.size())); };
-        big.devices.push_back({"tap", random.chance(0.5) ? "nmos" : "pmos", {number[random.pick(inner)], net(), net()}, 7});
-      }
-      big = check::shuffled(big, random);
-      const Result r = matcher.match(big);
-      const std::string about = big.name + (tie ? ", tied" : "") + (tap ? ", tapped" : "");
-      ++tried;
-      CHECK(!r.matches.empty() && r.matches[0].verdict == Verdict::contains && r.matches[0].coverage == 1, about + " " + gist(r));
-      if (r.matches.empty()) continue;
-      const std::string wrong = check::objection(e, big, r.matches[0], random);
-      CHECK(wrong.empty(), about + ": " + wrong);
-      const auto says = [&](const char* what) {
-        const std::vector<std::string>& notes = r.matches[0].notes;
-        return std::any_of(notes.begin(), notes.end(), [&](const std::string& n) { return n.find(what) != std::string::npos; });
-      };
-      with_tie += says("are tied together");
-      with_tap += says("other devices are connected to inner nets");
-
-      const Result other_way = matcher_for({big}, options).match(e);
-      CHECK(!other_way.matches.empty() && other_way.matches[0].verdict == Verdict::part_of, about);
-      if (other_way.matches.empty()) continue;
-      const std::string wrong_too = check::objection(big, e, other_way.matches[0], random);
-      CHECK(wrong_too.empty(), about + ", part of: " + wrong_too);
-    }
-  }
-  CHECK(tried > 400 && with_tie > 100 && with_tap > 100,
-        std::to_string(tried) + " " + std::to_string(with_tie) + " " + std::to_string(with_tap));
 }
 
 TEST("match: another order in a series stack is no difference, but there is a note") {

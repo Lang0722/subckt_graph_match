@@ -53,6 +53,14 @@ std::vector<Circuit> library(const std::string& name) {
   return out;
 }
 
+std::vector<Circuit> whole_library() {
+  std::vector<Circuit> out;
+  for (const char* file : {"examples", "variants", "others"}) {
+    for (Circuit& c : library(file)) out.push_back(std::move(c));
+  }
+  return out;
+}
+
 Circuit shuffled(const Circuit& circuit, Random& random) {
   Circuit out = circuit;
   std::vector<NetId> order(circuit.nets.size());
@@ -158,7 +166,7 @@ class Editor {
 
 // -- the same circuit -------------------------------------------------------------------------------------------------
 
-Circuit disguised(const Circuit& circuit, Random& rng, bool telling_supplies) {
+Circuit disguised(const Circuit& circuit, Random& rng, bool same_supplies) {
   Editor e(circuit, rng);
   Circuit& c = e.c;
 
@@ -243,14 +251,39 @@ Circuit disguised(const Circuit& circuit, Random& rng, bool telling_supplies) {
   rng.shuffle(numbers);
   const std::string prefix = rng.pick(std::vector<std::string>{"net", "n", "x", "sig", "net0"});
   for (NetId n = 0; n < c.nets.size(); ++n) {
-    const auto supply = kSupplies.find(c.nets[n].name);
-    const bool named = telling_supplies && c.nets[n].port && supply != kSupplies.end();
-    c.nets[n].name = named ? rng.pick(supply->second) : prefix + std::to_string(numbers[n]);
+    std::string& name = c.nets[n].name;
+    if (!check::is_supply(c.nets[n])) {
+      name = prefix + std::to_string(numbers[n]);
+    } else if (!same_supplies) {
+      name = rng.pick(kSupplies.at(name));
+    }
   }
   for (std::size_t i = 0; i < c.devices.size(); ++i) {
     c.devices[i].name = c.devices[i].type.substr(0, 1) + std::to_string(numbers[c.nets.size() + i]);
   }
   return shuffled(c, rng);
+}
+
+Circuit upside_down(const Circuit& circuit) {
+  Circuit out = circuit;
+  const std::map<std::string, std::string> supplies{{"vdd", "vss"}, {"vss", "vdd"}, {"vddl", "vssl"}, {"vddh", "vssh"},
+                                                    {"vpp", "vbb"}, {"vbb", "vpp"}};
+  for (sgm::Net& n : out.nets) {
+    if (const auto it = supplies.find(n.name); it != supplies.end() && n.port) n.name = it->second;
+  }
+  for (Device& d : out.devices) {
+    if (d.type == "nmos" || d.type == "pmos") d.type = d.type == "nmos" ? "pmos" : "nmos";
+    if (d.type == "npn" || d.type == "pnp") d.type = d.type == "npn" ? "pnp" : "npn";
+    if (d.type == "diode") std::swap(d.pins[0], d.pins[1]);
+  }
+  return out;
+}
+
+Circuit with_nets_tied(const Circuit& circuit, std::uint32_t a, std::uint32_t b) {
+  Circuit out = circuit;
+  out.nets[a].port = out.nets[a].port || out.nets[b].port;
+  for (Device& d : out.devices) std::replace(d.pins.begin(), d.pins.end(), b, a);
+  return out;
 }
 
 // -- another circuit --------------------------------------------------------------------------------------------------

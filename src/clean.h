@@ -21,6 +21,7 @@ class Groups {
   }
   /// a and b must be in different groups.
   void join(std::uint32_t a, std::uint32_t b) { std::swap(next_[a], next_[b]); }
+  bool is_alone(std::uint32_t member) const { return next_[member] == member; }
   template <class F>
   void for_each(std::uint32_t member, F&& f) const {
     std::uint32_t i = member;
@@ -58,6 +59,8 @@ struct Unit {
   std::vector<Pin> pins;       ///< diodes and blocks
   double size = 0;
   std::uint32_t device = 0;  ///< one of the devices it stands for, see Cleaned::merged
+  std::uint32_t pieces = 1;  ///< how many devices in parallel it stands for. Not counted with Keep::what_works
+  bool idle = false;         ///< it does nothing, so that Keep::what_works leaves it out
 
   bool is_branch() const {
     return behaviour == Behaviour::transistor || behaviour == Behaviour::resistor || behaviour == Behaviour::capacitor;
@@ -70,6 +73,7 @@ struct Cleaned {
   std::vector<Unit> units;
   Groups merged;                                      ///< devices of the source that became one unit
   std::vector<std::pair<std::string, int>> removed;  ///< what was dropped, and how often
+  bool is_literal = true;                             ///< nothing was dropped or merged
   std::vector<std::string> notes;
 
   std::string net_name(NetId n) const { return source->nets[nets[n].source].name; }
@@ -80,8 +84,16 @@ DeviceCount count_devices(const Cleaned& circuit);
 /// How two sizes add up. Unknown sizes (0) stay unknown.
 double joined_size(Behaviour behaviour, bool in_series, double x, double y);
 
+/// How much of a circuit is left. What a device does depends on where its pins go. If a circuit is part of a bigger one,
+/// some of its devices may do nothing there, or the same as others, because its pins are tied to a supply or to each other.
+enum class Keep : std::uint8_t {
+  what_works,   ///< only what makes the circuit what it is
+  all_devices,  ///< also dummies, tied-off transistors and decaps
+  as_written    ///< and nothing is merged, except equal devices in parallel
+};
+
 /// The circuit and the options must outlive the result.
-Cleaned clean_up(const Circuit& circuit, const Options& options);
+Cleaned clean_up(const Circuit& circuit, const Options& options, Keep keep = Keep::what_works);
 
 /// The same circuit with NMOS and PMOS, and supply and ground, exchanged.
 Cleaned mirrored(const Cleaned& circuit, const DeviceTypes& types);
