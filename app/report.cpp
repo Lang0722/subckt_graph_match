@@ -90,7 +90,7 @@ void Summary::add_example(const sgm::Circuit& circuit, const sgm::DeviceCount& d
   e.name = circuit.name;
   e.devices = devices.total();
   for (const sgm::Net& n : circuit.nets) {
-    if (n.port) e.ports.push_back(n.name);
+    if (n.port || n.global) e.ports.push_back(n.name);
   }
   examples_.push_back(std::move(e));
 }

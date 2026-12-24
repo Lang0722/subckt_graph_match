@@ -40,13 +40,15 @@ Overview look_at(const Circuit& source, const Options& options) {
   Overview out;
   out.devices = count_devices(circuit);
 
-  std::string ports, supplies;
+  std::string ports, guessed, globals, supplies;
   for (const Net& n : source.nets) {
     if (n.port) add_word(ports, n.name);
+    if (n.global) add_word(globals, n.name);
   }
   std::map<std::string, Role> roles;
   for (NetId n = 0; n < circuit.nets.size(); ++n) {
     if (circuit.nets[n].role != Role::signal) roles.emplace(circuit.net_name(n), circuit.nets[n].role);
+    if (circuit.nets[n].port && !source.nets[circuit.nets[n].source].global) add_word(guessed, circuit.net_name(n));
   }
   for (const auto& [name, role] : roles) add_word(supplies, name + (role == Role::power ? " = power" : " = ground"), ", ");
   const Chains chains = find_chains(circuit);
@@ -61,7 +63,8 @@ Overview look_at(const Circuit& source, const Options& options) {
     title.resize(12, ' ');
     out.text += title + text + "\n";
   };
-  line("ports", ports.empty() ? "none" : ports);
+  line("ports", !ports.empty() ? ports : guessed.empty() ? "none" : "not given, so these are taken for ports: " + guessed);
+  if (!globals.empty()) line("global nets", globals);
   line("supplies", supplies.empty() ? "none recognised" : supplies);
   line("devices", std::to_string(source.devices.size()) + " in the netlist, after clean-up " + counted(types));
   if (!removed.empty()) line("dropped", counted(removed));

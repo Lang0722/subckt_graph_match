@@ -37,7 +37,7 @@ class Cleaner {
     out_.merged = Groups(circuit.devices.size());
     for (NetId n = 0; n < parent_.size(); ++n) {
       parent_[n] = n;
-      port_.push_back(circuit.nets[n].port);
+      port_.push_back(is_outside(circuit.nets[n]));
       given_.push_back(circuit.nets[n].role);
     }
   }
@@ -45,7 +45,8 @@ class Cleaner {
   Cleaned run() {
     read_devices();
     join_wires();
-    if (std::none_of(port_.begin(), port_.end(), [](char p) { return p != 0; })) guess_ports();
+    const std::vector<Net>& nets = circuit_.nets;
+    if (std::none_of(nets.begin(), nets.end(), [](const Net& n) { return n.port; })) guess_ports();
     find_roles();
     settle_polarity();
     if (!options_.keep_dummies) drop_dummies();
@@ -120,6 +121,7 @@ class Cleaner {
   }
 
   std::string_view name(NetId n) const { return circuit_.nets[n].name; }
+  static bool is_outside(const Net& n) { return n.port || n.global; }
 
   NetId find(NetId n) {
     while (parent_[n] != n) n = parent_[n] = parent_[parent_[n]];
@@ -133,7 +135,7 @@ class Cleaner {
       const Net& x = circuit_.nets[n];
       const bool supply = x.role == Role::power || x.role == Role::ground ||
                           (x.role == Role::automatic && role_from_name(x.name, options_) != Role::automatic);
-      return std::make_tuple(!supply, !x.port, x.name.size(), std::string_view(x.name));
+      return std::make_tuple(!supply, !is_outside(x), x.name.size(), std::string_view(x.name));
     };
     for (const auto& [x, y] : wires_) {
       NetId keep = find(x), drop = find(y);
@@ -147,13 +149,13 @@ class Cleaner {
       if (x.role == Role::ground) return 4;
       if (x.role == Role::power) return 3;
       if (x.role == Role::signal) return 1;
-      const bool outside = x.port || is_global_supply(x.name, options_);
+      const bool outside = is_outside(x) || is_global_supply(x.name, options_);
       return outside && role_from_name(x.name, options_) != Role::automatic ? 2 : 0;
     };
     std::vector<int> sure(port_.size(), -1);
     for (NetId n = 0; n < port_.size(); ++n) {
       const NetId keep = find(n);
-      if (circuit_.nets[n].port) port_[keep] = 1;
+      if (is_outside(circuit_.nets[n])) port_[keep] = 1;
       if (const int now = how_sure(n); now > sure[keep]) {
         sure[keep] = now;
         given_[keep] = circuit_.nets[n].role;
@@ -212,7 +214,7 @@ class Cleaner {
     return out;
   }
 
-  /// A circuit without declared pins: nets that nothing drives, or that go to one place only, lead outside.
+  /// A circuit whose pins are not known: nets that nothing drives, or that go to one place only, lead outside.
   void guess_ports() {
     std::vector<char> driven(port_.size(), 0);
     for (const Raw& u : units_) {

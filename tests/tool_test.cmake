@@ -54,8 +54,9 @@ m2 z enb a vdd pch w=1u l=30n
 .ends
 ")
 set(latch "x1 d n1 ck ckb vdd vss pass\nx2 n1 q vdd vss inv\nx3 q n1 vdd vss inv")
+set(undefined "x4 d d nowhere")
 file(WRITE ${OUT}/example.sp "* example\n.include 'cells.inc'\n.subckt latch d ck ckb q vdd vss\n${latch}\n.ends\n.end\n")
-file(WRITE ${OUT}/flat.sp "* candidate\n.include 'cells.inc'\n${latch}\nx4 a b nowhere\n.end\n")
+file(WRITE ${OUT}/flat.sp "* candidate\n.include 'cells.inc'\n${latch}\n${undefined}\n.end\n")
 run(0 --examples ${OUT}/example.sp --candidates ${OUT}/flat.sp ${OUT}/example.sp --lib ${OUT}/library.sp)
 expect("Read 1 examples")
 expect("not as examples [^\n]*: inv\n")

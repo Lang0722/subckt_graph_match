@@ -18,7 +18,8 @@ enum class Role : std::uint8_t { automatic, signal, power, ground };
 struct Net {
   std::string name;
   Role role = Role::automatic;
-  bool port = false;  ///< visible from outside: a pin of the circuit, or a global net
+  bool port = false;    ///< a pin of the circuit. If no net is one, those with a loose end are taken for pins
+  bool global = false;  ///< the same net in every circuit, such as the supplies in .global
 };
 
 struct Device {

@@ -1,8 +1,10 @@
 // The clean-up that comes before every comparison: what is merged, what is dropped, which nets are supplies.
 #include <algorithm>
+#include <set>
 
 #include "check.h"
 #include "clean.h"
+#include "text.h"
 
 using namespace sgm;
 
@@ -227,16 +229,21 @@ TEST("clean-up: supplies by name, by well, by declaration") {
 TEST("clean-up: a circuit without declared ports") {
   CircuitBuilder c("flat");
   c.device("nmos", "m1", {"x", "in", "vss!"}).device("nmos", "m2", {"out", "x", "vss!"}).device("res", "r", {"x", "vdd!"}, 1);
-  const Circuit circuit = c.build();
-  const Options options;
-  const Cleaned clean = clean_up(circuit, options);
-  std::vector<std::string> ports;
-  for (NetId n = 0; n < clean.nets.size(); ++n) {
-    if (clean.nets[n].port) ports.push_back(clean.net_name(n));
-  }
-  std::sort(ports.begin(), ports.end());
-  CHECK(ports == (std::vector<std::string>{"in", "out", "vdd!"}));
-  CHECK_EQUAL(clean.units.size(), 3u);
+  Circuit circuit = c.build();
+  const auto ports = [&] {
+    const Cleaned clean = clean_up(circuit, Options{});
+    std::set<std::string> out;
+    for (NetId n = 0; n < clean.nets.size(); ++n) {
+      if (clean.nets[n].port) out.insert(clean.net_name(n));
+    }
+    CHECK_EQUAL(clean.units.size(), 3u);
+    return out;
+  };
+  CHECK(ports() == (std::set<std::string>{"in", "out", "vdd!"}));
+  // That some nets are the same in every circuit does not say what the pins of this one are.
+  for (Net& n : circuit.nets) n.global = n.name.back() == '!';
+  CHECK(ports() == (std::set<std::string>{"in", "out", "vdd!", "vss!"}));
+  CHECK(contains(look_at(circuit).text, "ports       not given, so these are taken for ports: in out\nglobal nets vss! vdd!\n"));
   // An output with two fingers is one, too.
   CircuitBuilder two("two");
   two.device("nmos", "m1", {"out", "in", "vss!"}, 1).device("nmos", "m2", {"vss!", "in", "out"}, 1);

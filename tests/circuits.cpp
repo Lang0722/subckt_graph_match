@@ -23,9 +23,10 @@ std::uint64_t Random::bits() {  // SplitMix64
 }
 
 std::string described(const Circuit& circuit) {
-  std::set<std::string> ports;
+  std::set<std::string> ports, globals;
   for (const sgm::Net& n : circuit.nets) {
     if (n.port) ports.insert(n.name);
+    if (n.global) globals.insert(n.name);
   }
   std::vector<std::string> lines;
   for (const Device& d : circuit.devices) {
@@ -38,6 +39,8 @@ std::string described(const Circuit& circuit) {
   std::sort(lines.begin(), lines.end());
   std::string out = "ports";
   for (const std::string& port : ports) out += " " + port;
+  if (!globals.empty()) out += "\nglobal";
+  for (const std::string& net : globals) out += " " + net;
   for (const std::string& line : lines) out += "\n" + line;
   return out;
 }

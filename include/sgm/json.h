@@ -7,8 +7,9 @@
 //                  {"name": "mp", "type": "pmos", "pins": ["z", "a", "vdd", "vdd"], "size": 20}]}
 //
 // "pins" are net names in the pin order of the type (device_types.h), "size" is W/L, ohms or farads. "power", "ground"
-// and "signal" list nets whose role is known; the others are judged by their names. "source" is a text for reports that
-// says where the circuit comes from. Unknown keys are ignored.
+// and "signal" list nets whose role is known; the others are judged by their names. "global" lists nets that are the same
+// in every circuit, for supplies that are no ports. Without "ports", nets with a loose end are taken for ports. "source"
+// is a text for reports that says where the circuit comes from. Unknown keys are ignored.
 #pragma once
 
 #include <iosfwd>

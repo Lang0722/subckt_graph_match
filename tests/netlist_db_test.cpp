@@ -221,7 +221,8 @@ r1 z vint1 1k
                                options.global_nets = {"VINT*"};
                                return NetlistDbReader(options);
                              }())),
-              "ports a gnd p vbias vdd vdd! vint1 vss z\n"
+              "ports a gnd p vdd z\n"
+              "global vbias vdd! vint1 vss\n"
               "m1 nmos z a gnd gnd 10\n"
               "r1 res p a 1000\n"
               "r2 res vint1 vdd! 1000\n"
@@ -318,7 +319,8 @@ c1 a b 1p
 .ends
 )",
                              reader)),
-              "ports in out vdd vdd! vss\n"
+              "ports in out vdd vss\n"
+              "global vdd!\n"
               "x1.mn nmos m in vss vss 200\n"
               "x1.mp pmos m in vdd vdd 400\n"
               "x1.xk.mk pmos m m vdd! vdd! 50\n"
@@ -433,7 +435,7 @@ m2 out in vdd vdd pch w='2*w' l=100n
   const Circuit top = reader.flatten(circuit);
   CHECK_EQUAL(top.name, "");
   CHECK_EQUAL(described(top),
-              "ports vdd vss\nx1.m1 nmos b a vss vss 10\nx1.m2 pmos b a vdd vdd 20\n"
+              "ports\nglobal vdd vss\nx1.m1 nmos b a vss vss 10\nx1.m2 pmos b a vdd vdd 20\n"
               "x2.m1 nmos c b vss vss 20\nx2.m2 pmos c b vdd vdd 40");
 
   spice::ElabOptions options;
@@ -442,7 +444,7 @@ m2 out in vdd vdd pch w='2*w' l=100n
   const Circuit inv = reader.flatten(circuit);
   CHECK_EQUAL(inv.name, "inv");
   CHECK_EQUAL(inv.source, folder.path("chip.sp") + ":4");
-  CHECK_EQUAL(described(inv), "ports in out vdd vss\nm1 nmos out in vss vss 10\nm2 pmos out in vdd vdd 20");
+  CHECK_EQUAL(described(inv), "ports in out\nglobal vdd vss\nm1 nmos out in vss vss 10\nm2 pmos out in vdd vdd 20");
 }
 
 TEST("netlist-db: many threads") {

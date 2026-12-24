@@ -56,7 +56,7 @@ class Parser {
   Circuit circuit() {
     Circuit out;
     bool complete = false;
-    std::vector<std::string> ports, by_role[3];
+    std::vector<std::string> ports, globals, by_role[3];
     std::vector<Device> devices;
     std::vector<std::string> pins;  // of all devices, one after the other
     std::vector<std::size_t> last_pin;
@@ -67,6 +67,8 @@ class Parser {
         out.source = scalar();
       } else if (key == "ports") {
         ports = names();
+      } else if (key == "global") {
+        globals = names();
       } else if (key == "signal") {
         by_role[0] = names();
       } else if (key == "power") {
@@ -109,6 +111,7 @@ class Parser {
       return it->second;
     };
     for (const std::string& n : ports) out.nets[net(n)].port = true;
+    for (const std::string& n : globals) out.nets[net(n)].global = true;
     out.devices = std::move(devices);
     std::size_t next = 0;
     for (std::size_t i = 0; i < out.devices.size(); ++i) {
@@ -325,6 +328,7 @@ std::string to_json(const Circuit& circuit) {
     if (!names.empty()) out += std::string(", \"") + key + "\": " + array_of(names, json_quoted);
   };
   add_nets("ports", [](const Net& n) { return n.port; });
+  add_nets("global", [](const Net& n) { return n.global; });
   add_nets("power", [](const Net& n) { return n.role == Role::power; });
   add_nets("ground", [](const Net& n) { return n.role == Role::ground; });
   add_nets("signal", [](const Net& n) { return n.role == Role::signal; });

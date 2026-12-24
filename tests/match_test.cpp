@@ -62,6 +62,33 @@ Circuit piece_of(const Circuit& circuit, const std::vector<char>& taken) {
   return out;
 }
 
+/// The same circuit from a netlist without a .subckt line: nothing says what its pins are, only the supplies are known.
+Circuit without_pins(const Circuit& circuit) {
+  Circuit out = circuit;
+  for (Net& n : out.nets) {
+    n.global = check::is_supply(n);
+    n.port = false;
+  }
+  return out;
+}
+
+/// Is there a pin with two devices of the same kind and nothing else? Who does not know that it is a pin takes them for
+/// two devices in series.
+bool has_pin_in_series(const Circuit& circuit) {
+  std::vector<std::vector<std::string>> channels(circuit.nets.size());
+  for (const Device& d : circuit.devices) {
+    for (std::size_t k = 0; k < d.pins.size(); ++k) {
+      if (d.pins.size() == 2 || k == 0 || k == 2) channels[d.pins[k]].push_back(d.type);
+      if (d.pins.size() > 2 && k == 1) channels[d.pins[k]].push_back("gate");
+    }
+  }
+  for (std::size_t n = 0; n < circuit.nets.size(); ++n) {
+    const std::vector<std::string>& at = channels[n];
+    if (circuit.nets[n].port && !check::is_supply(circuit.nets[n]) && at.size() == 2 && at[0] == at[1]) return true;
+  }
+  return false;
+}
+
 /// Are nets and devices listed in the order of the example, its pins first?
 bool in_natural_order(const Match& m, const Circuit& example) {
   std::vector<std::size_t> nets, devices;
@@ -124,6 +151,7 @@ Circuit nonsense(Random& random) {
   for (std::size_t n = 0; n < nets; ++n) {
     const Role role = random.chance(declared) ? static_cast<Role>(random.below(4)) : Role::automatic;
     c.nets.push_back({random.pick(names) + (random.chance(0.7) ? std::to_string(n) : ""), role, random.chance(outside)});
+    c.nets.back().global = random.chance(0.05);
   }
   for (std::size_t k = 0; k < devices; ++k) {
     Device d{"d" + std::to_string(k), random.pick(types), {}, random.pick(sizes)};
@@ -180,6 +208,23 @@ TEST("match: a disguised copy is the same circuit, and every net and device has 
   }
   CHECK(equivalent > 100, std::to_string(equivalent));
   CHECK(noticed > 0.97 * wrong_maps, std::to_string(noticed) + " of " + std::to_string(wrong_maps));
+}
+
+TEST("match: a circuit is recognised even if nothing says what its pins are") {
+  Random random(4);
+  int unclear = 0;
+  for (const Circuit& c : whole_library()) {
+    const Circuit flat = check::shuffled(without_pins(c), random);
+    const Result r = matcher_for({c}).match(flat), back = matcher_for({flat}).match(c);
+    CHECK(r.status == back.status, c.name + ": " + gist(r) + ", " + gist(back));
+    if (r.status == Status::same) {
+      CHECK(is_proof(r.matches.front().verdict) && is_proof(back.matches.front().verdict), gist(r));
+    } else {
+      CHECK(has_pin_in_series(c), c.name + ": " + gist(r));
+      ++unclear;
+    }
+  }
+  CHECK(unclear <= 6, std::to_string(unclear) + " circuits are not recognised");
 }
 
 TEST("match: a circuit is found inside a bigger one") {

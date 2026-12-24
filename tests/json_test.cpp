@@ -114,7 +114,8 @@ std::string text_of(const Circuit& c) {
   for (const Device& d : c.devices) {
     out << " | " << d.name << " " << d.type << " " << d.size;
     for (const std::uint32_t n : d.pins) {
-      out << " " << c.nets[n].name << ":" << static_cast<int>(c.nets[n].role) << (c.nets[n].port ? "p" : "");
+      out << " " << c.nets[n].name << ":" << static_cast<int>(c.nets[n].role) << (c.nets[n].port ? "p" : "")
+          << (c.nets[n].global ? "g" : "");
     }
   }
   return out.str();
@@ -137,7 +138,7 @@ TEST("json: odd names") {
   Circuit c;
   c.name = "quote \" backslash \\ line\nbreak tab\t bell\a \xC3\xA4 \xF0\x9F\x98\x80";
   c.source = "C:\\netlists\\a.sp";
-  c.nets = {{"a[0]", Role::power, true}, {"/x/y", Role::ground, false}, {"\x01", Role::signal, true}};
+  c.nets = {{"a[0]", Role::power, true}, {"/x/y", Role::ground, false, true}, {"\x01", Role::signal, true, true}};
   c.devices = {{"{", "res", {0, 1}, 1e-300}, {"]", "}", {1, 2, 2, 0}, 0}};
   const std::string text = to_json(c);
   CHECK(Validator::accepts(text), text);
@@ -163,11 +164,11 @@ TEST("json: nets without a name of their own stay apart") {
 
 TEST("json: what other tools may write") {
   const Circuit c = circuit_from_json(R"(  {
-    "version": {"major": 1, "list": [1, 2.5, -3e4, true, null, {}, []]}, "name": "x", "ports": [1, "b"],
+    "version": {"major": 1, "list": [1, 2.5, -3e4, true, null, {}, []]}, "name": "x", "ports": [1, "b"], "global": [0],
     "devices": [ {"pins": [1, "b", 0], "size": null, "type": "nmos", "extra": [[]]},
                  {"type": "res", "name": 12, "pins": ["b", 7], "size": "1.5e3"} ], "power": ["b"], "comment": ""
   }  )");
-  CHECK_EQUAL(text_of(c), "x  |  nmos 0 1:0p b:2p 0:0 | 12 res 1500 b:2p 7:0");
+  CHECK_EQUAL(text_of(c), "x  |  nmos 0 1:0p b:2p 0:0g | 12 res 1500 b:2p 7:0");
 }
 
 TEST("json: errors say what and where") {

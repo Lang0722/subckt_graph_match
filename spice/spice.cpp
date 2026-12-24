@@ -501,7 +501,7 @@ class SpiceReader::Library::Flattener {
         n = it->second;
       } else {
         n = new_net(std::string(name));
-        out_.nets[n].port = true;
+        out_.nets[n].global = true;
         shared_.emplace(name, n);
       }
     } else {

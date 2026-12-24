@@ -513,7 +513,10 @@ class Flattener {
   /// A net that is the same in every cell.
   std::uint32_t shared(const std::string& name) {
     const auto [it, is_new] = shared_.emplace(name, 0);
-    if (is_new) it->second = new_net(name, true);
+    if (is_new) {
+      it->second = new_net(name, false);
+      out_.nets.back().global = true;
+    }
     return it->second;
   }
 
@@ -546,6 +549,7 @@ class Flattener {
       const std::string node = kept_name(def.body, name);
       const auto known = shared_.find(std::string(net_key(node)));
       const std::uint32_t net = known != shared_.end() ? known->second : new_net(name, true);
+      out_.nets[net].port = true;
       shared_.emplace(net_key(name), net);
       shared_.emplace(net_key(node), net);
       if (next < start.cell->nodes.size() && lower(start.cell->nodes[next]) == node) {
@@ -584,7 +588,7 @@ class Flattener {
       std::vector<std::uint32_t> nets;
       for (const Net& n : call.circuit->nets) {
         nets.push_back(nets.size() < call.nodes.size() ? net(at, call.nodes[nets.size()])
-                       : n.port                        ? shared(n.name)
+                       : n.global                      ? shared(n.name)
                                                        : new_net(inner + n.name, false));
       }
       add_devices(call.circuit->devices, inner, copies * call.copies, [&](std::uint32_t pin) { return nets[pin]; });
