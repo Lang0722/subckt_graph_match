@@ -74,6 +74,8 @@ struct Version {
 /// other in the bigger one, or left open, some of its devices are usually dropped there or merged with others.
 Answer prove_contains(const Version& example, const Version& candidate, Finding& out, double effort = 1);
 Answer prove_part_of(const Version& example, const Version& candidate, Finding& out, double effort = 1);
+/// Is the example in the candidate, with none of its pins tied to a supply or to each other?
+bool is_inside_untied(const Version& example, const Version& candidate, double effort = 1);
 
 /// No alignment of two circuits can do better than this.
 struct Limit {

@@ -51,7 +51,7 @@ the result. `subckt_match --help` lists all options.
 Each match also says how the two are related:
 
 - **IDENTICAL**: the same graph.
-- **EQUIVALENT**: the same circuit, but the order inside a series stack differs, or a supply was recognised on one side
+- **EQUIVALENT**: the same circuit, but a series stack has another order or is split in another way, or a supply was recognised on one side
   only. A note says which.
 - **CONTAINS** / **PART OF**: one circuit sits completely inside the other. If pins are tied together there, or other
   devices are connected to inner nets, a note says which.

@@ -225,7 +225,7 @@ TEST("match: another order in a series stack is no difference, but there is a no
     const Match& m = r.matches[0];
     const bool right_verdict = kind == 0 ? is_proof(m.verdict) : m.verdict == (kind == 1 ? Verdict::contains : Verdict::similar);
     CHECK(right_verdict, about);
-    CHECK_EQUAL(std::count(m.notes.begin(), m.notes.end(), "the order inside at least one series stack differs"),
+    CHECK_EQUAL(std::count(m.notes.begin(), m.notes.end(), "at least one series stack has another order, or is split in another way"),
                 orders != others ? 1 : 0, about);
     noted[kind] += orders != others;
     const std::size_t missing = kind >= 4 ? 2 : kind > 1;  // a transistor and the box at its gate

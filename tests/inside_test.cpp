@@ -347,14 +347,15 @@ TEST("inside: what is listed, and what is only worth a note") {
                                                                 "res e f", "ind f g", "box3 g b w"}));
   CHECK(r.matches.empty() && has_note(r), gist(r));
 
-  // A small example in something bigger: a clean copy is a find, but nearly anything can be found if pins may be tied.
+  // A small example in something bigger: a clean copy is a find, but nearly anything can be found if pins may be tied. That
+  // is not even worth a note.
   const std::vector<std::string> chain{"box4 a c s", "box5 c d t", "box6 d e x", "box7 e f y", "box8 f g z", "box9 g h p",
                                        "box10 h i q", "box11 i j k", "box12 j l m", "box13 l n o", "box14 n r b"};
   const Circuit ring = drawn("ring", "a b", {"box1 a b u", "box2 b w v", "box3 w a w1"});
   r = matcher_for({ring}).match(drawn("clean", "a b", with({"box1 a b u", "box2 b w v", "box3 w a w1"}, chain)));
   CHECK(std::string(verdict(r)) == "CONTAINS" && r.matches[0].score < 65, gist(r));
   r = matcher_for({ring}).match(drawn("tied", "a b", with({"box1 a a u", "box2 a w v", "box3 w a w1"}, chain)));
-  CHECK(r.matches.empty() && has_note(r), gist(r));
+  CHECK(r.matches.empty() && r.notes.empty(), gist(r));
 
   // Four ways from a to b. Two of them have two closed loops, as many as it takes to be no coincidence. The same number of
   // connections without a loop are a tree, which turns up everywhere.
@@ -389,7 +390,7 @@ TEST("inside: what does nothing in the bigger circuit is not mentioned") {
     const Result r = matcher_for({example}, options).match(big);
     CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains, gist(r));
     if (r.matches.empty()) continue;
-    std::vector<std::string> notes{"the order inside at least one series stack differs",
+    std::vector<std::string> notes{"at least one series stack has another order, or is split in another way",
                                    "pins of the example are connected to a supply in the candidate: k = vss"};
     if (!is_off) notes.push_back("other devices are connected to inner nets of the example: m");
     CHECK(r.matches[0].notes == notes, gist(r));

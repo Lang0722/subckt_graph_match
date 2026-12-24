@@ -31,7 +31,7 @@ Prepared prepare(Cleaned circuit) {
 
 namespace {
 
-const char* const kOtherOrder = "the order inside at least one series stack differs";
+const char* const kOtherStack = "at least one series stack has another order, or is split in another way";
 
 /// Fills in how much the two circuits have in common.
 void rate(Finding& out, const View& e, const View& c, const Alignment& map) {
@@ -93,14 +93,17 @@ class Inside {
     units_at_.resize(big.usual.circuit.units.size());
     for (const auto& pair : found.parts) {
       const auto [x, y] = in_order(pair);
-      const std::uint32_t here = parts_a.list[x].unit;
+      std::vector<std::uint32_t> places;
       parts_b.merged.for_each(parts_b.list[y].unit, [&](std::uint32_t u) {
         b.merged.for_each(b.units[u].device, [&](std::uint32_t d) {
           is_used[d] = 1;
-          if (unit_b[d] == kNone) return;
-          std::vector<std::uint32_t>& there = units_at_[unit_b[d]];
-          if (there.empty() || there.back() != here) there.push_back(here);
+          if (unit_b[d] != kNone) places.push_back(unit_b[d]);
         });
+      });
+      std::sort(places.begin(), places.end());
+      places.erase(std::unique(places.begin(), places.end()), places.end());
+      parts_a.merged.for_each(parts_a.list[x].unit, [&](std::uint32_t unit) {
+        for (const std::uint32_t there : places) units_at_[there].push_back(unit);
       });
     }
     for (const Unit& u : big.usual.circuit.units) {
@@ -221,7 +224,7 @@ class Inside {
   // Nets and units of the smaller circuit, in the version used, by those of the bigger one in its usual version.
   // Nets with the same role come first.
   std::vector<std::vector<std::uint32_t>> nets_at_, units_at_;
-  std::vector<char> is_covered_;                         // units of the bigger one: every device in it has a partner
+  std::vector<char> is_covered_;                       // units of the bigger one: every device in it has a partner
   std::vector<std::uint32_t> usual_net_, usual_unit_;  // where the nets and units of the smaller one are in its usual version
 };
 
@@ -288,7 +291,7 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out, double eff
       out.coverage = out.purity = 1;
       out.score = 100;
       out.shared = out.shared_c = e.views[0].outside;
-      if (folded) out.notes.push_back(kOtherOrder);
+      if (folded) out.notes.push_back(kOtherStack);
       if (!supplies) {
         out.notes.push_back("supplies were not recognised in the same way on both sides: check the net map");
       }
@@ -301,9 +304,9 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out, double eff
 namespace {
 
 struct Place {
-  Freedom freedom;     ///< that it takes
-  bool folded;         ///< whether the map is one of the folded graphs
-  bool other_order;    ///< it only exists there
+  Freedom freedom;    ///< that it takes
+  bool folded;        ///< whether the map is one of the folded graphs
+  bool other_stacks;  ///< it only exists there
   std::vector<Node> map;
 };
 
@@ -328,15 +331,15 @@ Answer find_place(const Provable& small, const Provable& big, double effort, Pla
     gave_up = gave_up || answer == Answer::unknown;
   }
   for (const Freedom& freedom : steps) {
-    Answer in_order = possible[0] ? Answer::unknown : Answer::no;
+    Answer as_drawn = possible[0] ? Answer::unknown : Answer::no;
     for (const bool folded : {false, true}) {
       if (!possible[folded]) continue;
       const Answer answer = find(folded, freedom);
-      if (!folded) in_order = answer;
+      if (!folded) as_drawn = answer;
       if (answer != Answer::yes) continue;
       out.freedom = freedom;
       out.folded = folded;
-      out.other_order = in_order == Answer::no;
+      out.other_stacks = as_drawn == Answer::no;
       return Answer::yes;
     }
   }
@@ -370,7 +373,7 @@ Finding describe_place(const Place& place, const Version& small, const Version& 
     if (!a.open[v] && has_others) out.tapped.push_back(a.means[v]);
     if (a.open[v] && !has_others && !b.open[u] && users[u] == 1) out.unused.push_back(a.means[v]);
   }
-  if (place.other_order) out.notes.push_back(kOtherOrder);
+  if (place.other_stacks) out.notes.push_back(kOtherStack);
   if (place.freedom.any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
   return out;
 }
@@ -382,6 +385,14 @@ Answer prove_contains(const Version& e, const Version& c, Finding& out, double e
   const Answer answer = find_place(e.used, c.used, effort, place);
   if (answer == Answer::yes) out = describe_place(place, e, c, false);
   return answer;
+}
+
+bool is_inside_untied(const Version& e, const Version& c, double effort) {
+  std::vector<Node> map;
+  const auto find = [&](const ProofGraph& pattern, const ProofGraph& target) {
+    return find_inside(pattern, target, {false, true, true, true}, map, InsideEffort::usual(target, effort)) == Answer::yes;
+  };
+  return find(e.used.plain, c.used.plain) || find(e.used.folded, c.used.folded);
 }
 
 Answer prove_part_of(const Version& e, const Version& c, Finding& out, double effort) {
@@ -578,7 +589,7 @@ Finding Scoring::finding() const {
     if (used[j]) continue;
     for (std::uint32_t k = b.items[j].parts; k < b.items[j].parts_end; ++k) out.extra.push_back(k);
   }
-  if (other_order) out.notes.push_back(kOtherOrder);
+  if (other_order) out.notes.push_back(kOtherStack);
   return out;
 }
 

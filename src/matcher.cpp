@@ -295,17 +295,13 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   if (candidate.usual().units.empty()) return out;
   Prepared c = prepare(candidate.usual());
   std::vector<std::optional<Entry>> best(topologies.size());
-  std::vector<char> is_common(topologies.size(), 0);
   const auto offer = [&](std::size_t t, bool swapped, Finding&& f) {  // true if it is worth listing
     if (swapped) {
       f.score *= kSwappedFactor;
       f.notes.push_back("matches with NMOS and PMOS exchanged");
     }
     Entry entry{t, swapped, std::move(f)};
-    if (!is_worth_listing(entry)) {
-      if (entry.finding.verdict == Verdict::contains && !swapped) is_common[t] = 1;
-      return false;
-    }
+    if (!is_worth_listing(entry)) return false;
     // That an example is in the candidate says more than that the candidate is a part of it, if both are true.
     const auto is_piece = [](const Entry& x) { return x.finding.verdict == Verdict::part_of; };
     if (!best[t] || (is_piece(*best[t]) != is_piece(entry) ? is_piece(*best[t])
@@ -336,24 +332,34 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   struct Pair {
     std::size_t topology;
     bool swapped;
-    bool is_inside = false;  // the example has been found in the candidate
+    bool is_inside = false;  // the example has been found in the candidate, and that is worth listing
   };
   std::vector<Pair> open;  // those that are not settled yet
   const auto pattern = [&](const Pair& p) -> const Pattern& {
     return p.swapped ? *topologies[p.topology].mirror : topologies[p.topology].normal;
   };
-  std::vector<char> is_undecided(topologies.size(), 0);
+  std::vector<char> is_undecided(topologies.size(), 0), is_somewhere(topologies.size(), 0), is_common(topologies.size(), 0);
+  const auto add = [&](Pair& p, const Version& e, const Version& there, Answer inside) {
+    const std::size_t t = p.topology;
+    if (inside == Answer::unknown && !p.swapped) is_undecided[t] = 1;
+    if (inside != Answer::yes) return;
+    const bool contains = finding.verdict == Verdict::contains, loose = finding.loose;
+    const bool is_listed = offer(t, p.swapped, std::move(finding));
+    p.is_inside = p.is_inside || (contains && is_listed);
+    if (!contains || is_listed || p.swapped) return;
+    is_somewhere[t] = 1;
+    // With pins tied together, a tiny example is in nearly everything. That is not worth a word.
+    const bool is_tiny = topologies[t].normal.usual.views[0].outside < options.evidence;
+    is_common[t] = is_common[t] || !loose || !is_tiny || is_inside_untied(e, there, options.effort);
+  };
   for (std::size_t t = 0; t < topologies.size(); ++t) {
     if (is_same[false][t] || topologies[t].normal.usual.circuit.units.empty()) continue;
     for (const bool swapped : {false, true}) {
       if (swapped && (!topologies[t].mirror || is_same[true][t])) continue;
       Pair p{t, swapped};
-      const Answer inside = prove_inside(pattern(p).usual, c, finding, options.effort);
-      if (!swapped) is_undecided[t] = inside == Answer::unknown;
-      const bool contains = inside == Answer::yes && finding.verdict == Verdict::contains;
-      const bool is_listed = inside == Answer::yes && offer(t, swapped, std::move(finding));
-      p.is_inside = contains && is_listed;
-      if (!p.is_inside || pattern(p).literal != Keep::what_works) open.push_back(p);
+      const Pattern& e = pattern(p);
+      add(p, e.get(Keep::what_works), {c, c, Keep::what_works}, prove_inside(e.usual, c, finding, options.effort));
+      if (!p.is_inside || e.literal != Keep::what_works) open.push_back(p);
     }
   }
 
@@ -373,22 +379,16 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     const bool is_literal = keep == candidate.literal;
     for (Pair& p : open) {
       const Pattern& e = pattern(p);
-      const auto add = [&](Answer inside) {
-        if (!p.swapped && inside == Answer::unknown) is_undecided[p.topology] = 1;
-        return inside == Answer::yes && offer(p.topology, p.swapped, std::move(finding));
-      };
-      if (keep != Keep::what_works && !p.is_inside) {
-        p.is_inside = add(prove_contains(e.get(Keep::what_works), there, finding, options.effort));
-      }
-      if (is_literal && e.literal != Keep::what_works) {
-        p.is_inside = add(prove_contains(e.get(e.literal), there, finding, options.effort)) || p.is_inside;
-      }
+      const auto contains = [&](Keep k) { add(p, e.get(k), there, prove_contains(e.get(k), there, finding, options.effort)); };
+      const auto part_of = [&](Keep k) { add(p, e.get(k), there, prove_part_of(e.get(k), there, finding, options.effort)); };
+      if (keep != Keep::what_works && !p.is_inside) contains(Keep::what_works);
+      if (is_literal && e.literal != Keep::what_works) contains(e.literal);
       if (keep == Keep::what_works) {
         for (const auto& [k, provable] : e.others) {
-          if (!best[p.topology]) add(prove_part_of(e.get(k), there, finding, options.effort));
+          if (!best[p.topology]) part_of(k);
         }
       } else if (is_literal && !p.is_inside) {
-        add(prove_part_of(e.get(e.literal), there, finding, options.effort));
+        part_of(e.literal);
       }
     }
     const auto is_settled = [&](const Pair& p) {
@@ -452,7 +452,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     offer(x.topology, x.swapped, std::move(f));
   }
   for (std::size_t t = 0; t < topologies.size(); ++t) {
-    if (is_undecided[t] && !is_common[t] && !(best[t] && is_proven(best[t]->finding.verdict))) out.undecided.push_back(t);
+    if (is_undecided[t] && !is_somewhere[t] && !(best[t] && is_proven(best[t]->finding.verdict))) out.undecided.push_back(t);
     if (is_common[t] && !best[t]) out.common.push_back(t);
     if (best[t]) out.entries.push_back(std::move(*best[t]));
   }
