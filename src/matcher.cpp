@@ -198,6 +198,7 @@ struct SameFunction {
     std::vector<PinPair> pins;
   };
   std::vector<Twin> twins;
+  std::vector<std::pair<NetId, NetId>> opposites;  ///< see Function::opposites()
   std::vector<Entry> entries;  ///< for topologies that are too different in wiring to be among Wiring::entries
 };
 
@@ -497,6 +498,7 @@ std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Versi
   SameFunction out;
   const FunctionResult own = find_function(c);
   if (own.function) {
+    out.opposites = own.function->opposites();
     std::vector<std::size_t> twins;
     for (const Function::Form& form : own.function->forms) {
       const auto [first, last] = by_function.equal_range(form.key);
@@ -738,6 +740,21 @@ Result Matcher::State::report(const Circuit& candidate, const Versions& versions
         m.pins.emplace_back(usual.net_name(p.a), cleaned.net_name(p.b));
         if (p.inverted) m.notes.push_back("its output " + m.pins.back().second + " is inverted");
       }
+      const auto add_condition = [&](const char* whose, const Cleaned& circuit, std::vector<std::pair<NetId, NetId>> pairs) {
+        if (pairs.empty()) return;
+        const auto order = [&](NetId n) { return original_order(circuit, n); };
+        for (auto& [x, y] : pairs) {
+          if (order(y) < order(x)) std::swap(x, y);
+        }
+        std::vector<std::string> names;
+        for (const auto& [x, y] : sorted_by(pairs, [&](const auto& pair) { return order(pair.first); })) {
+          names.push_back(circuit.net_name(x) + " and " + circuit.net_name(y));
+        }
+        m.notes.push_back("the same function only if these inputs of the " + std::string(whose) + " are always opposite: " +
+                          list_of(names));
+      };
+      add_condition("example", usual, examples[r.example].function->opposites());
+      add_condition("candidate", cleaned, function->opposites);
     }
     for (const auto& [x, y] : sorted_by(f.nets, [&](const auto& pair) { return net_e(pair.first); })) {
       m.nets.emplace_back(example.net_name(x), place.net_name(y));

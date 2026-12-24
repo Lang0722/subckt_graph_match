@@ -7,6 +7,8 @@
 // A flip-flop, latch or level shifter stays what it is when its output is inverted, so for those the polarity of the
 // outputs does not count. For gates it does: a NAND is no AND. Delays are not looked at: a pulse generator does nothing
 // in this view.
+//
+// Some circuits need two inputs that are always opposite, such as clk and clkb. If the wiring says so, they are taken to be.
 #pragma once
 
 #include <cstdint>
@@ -35,6 +37,9 @@ struct Function {
   std::vector<Form> forms;
   std::size_t inputs = 0;  ///< the first pins of each form are inputs, the others outputs
   bool memory = false;     ///< the outputs depend on what happened before
+
+  /// The pairs of inputs that have to be opposite at all times. Otherwise the circuit does something else.
+  std::vector<std::pair<NetId, NetId>> opposites() const;
 };
 
 struct FunctionResult {

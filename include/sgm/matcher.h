@@ -66,7 +66,8 @@ enum class Verdict : std::uint8_t {
 enum class Status : std::uint8_t {
   same,           ///< proven to be the same circuit as the example
   same_function,  ///< wired differently, but it does the same: a simulation with transistors as switches shows it. The
-                  ///< outputs of flip-flops, latches and level shifters may be inverted, see Match::notes
+                  ///< outputs of flip-flops, latches and level shifters may be inverted, and it can depend on two inputs
+                  ///< being always opposite, such as clk and clkb. Match::notes says so
   likely,         ///< a variant: high score and a clear lead over the other examples
   review,         ///< related, or an example inside a bigger block: look at the differences. Without matches: it was too
                   ///< large to tell, see Result::notes

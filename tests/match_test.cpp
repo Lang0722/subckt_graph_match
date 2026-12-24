@@ -660,6 +660,34 @@ TEST("options: function") {
   CHECK(matcher_for({example}, options).match(other).status == Status::no_match);
 }
 
+TEST("function: a note says so if two inputs have to be opposite") {
+  const auto note = [](const Result& r) {
+    std::string out;
+    if (r.status != Status::same_function) return std::string(to_text(r.status));
+    for (const std::string& n : r.matches[0].notes) {
+      if (n.find("only if") != std::string::npos) out += (out.empty() ? "" : ", ") + n.substr(n.find("inputs of"));
+    }
+    return out;
+  };
+  // A multiplexer with an inverter for its select signal, and one with two pins.
+  const std::vector<std::string> gates{"nmos a s m", "pmos a t m", "nmos b t m", "pmos b s m", "pmos z m vdd", "nmos z m vss"};
+  std::vector<std::string> more = gates;
+  more.insert(more.end(), {"pmos t s vdd", "nmos t s vss"});
+  const Circuit one_pin = drawn("one pin", "a b s z vdd vss", more), two_pins = drawn("two pins", "a b s t z vdd vss", gates);
+  CHECK_EQUAL(note(matcher_for({one_pin}).match(two_pins)), "inputs of the candidate are always opposite: s and t");
+  CHECK_EQUAL(note(matcher_for({two_pins}).match(one_pin)), "inputs of the example are always opposite: s and t");
+  CHECK_EQUAL(note(matcher_for({one_pin}).match(drawn("other names", "a t b s z vdd vss", gates))),
+              "inputs of the candidate are always opposite: t and s");
+
+  // Without one of its transistors, the output of this gate floats if only b is high. If a and c are opposite, that never
+  // happens. Then it is a NOR of b and c.
+  const Circuit nor = drawn("nor", "a b z vdd vss", {"nmos z a vss", "nmos z b vss", "pmos z a m", "pmos m b vdd"});
+  const Circuit broken = drawn("broken", "a b c z vdd vss",
+                               {"pmos m b vdd", "pmos z c m", "nmos z a n", "nmos n b vss", "nmos z c vss"});
+  CHECK_EQUAL(note(matcher_for({nor}).match(broken)), "inputs of the candidate are always opposite: a and c");
+  CHECK_EQUAL(note(matcher_for({from_library("xor2")}).match(from_library("samefunc__xor2__transmission_gate"))), "");
+}
+
 TEST("sizes: do not count for the verdict, but decide between equal circuits") {
   const Matcher matcher = matcher_for({inverter_chain(3, 40), inverter_chain(3, 12), inverter_chain(3, 1)});
   const Result r = matcher.match(inverter_chain(3, 10));

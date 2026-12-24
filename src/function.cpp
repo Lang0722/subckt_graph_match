@@ -658,6 +658,15 @@ Function write_down(const Pins& pins, const std::vector<char>& shifted) {
 
 }  // namespace
 
+std::vector<std::pair<NetId, NetId>> Function::opposites() const {
+  std::vector<std::pair<NetId, NetId>> out;
+  for (std::size_t k = 0; k < inputs; ++k) {
+    const Pin& pin = forms[0].pins[k];
+    if (pin.opposite != kNone) out.emplace_back(pin.net, pin.opposite);
+  }
+  return out;
+}
+
 FunctionResult find_function(const Cleaned& circuit) {
   FunctionResult out;
   if (circuit.units.empty() || circuit.units.size() > 400) return out;
