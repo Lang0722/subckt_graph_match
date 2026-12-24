@@ -410,6 +410,125 @@ TEST("inside: what does nothing in the bigger circuit is not mentioned") {
   }
 }
 
+TEST("inside: pins of one stack tied together, and the stack drawn in another way") {
+  // In every candidate, a and c are the same net k, and the transistors come in another order. (A net with k pins makes k - 1
+  // connections.) That a and c are the same net is not explained.
+  Options options;
+  options.min_score = options.evidence = 0;
+  const std::vector<std::string> boxes{"box1 x c", "box2 y b", "box3 x y t"}, same{"box1 x k", "box2 y b", "box3 x y t"};
+  const Circuit branched = drawn("branched", "x y a b c", with(boxes, {"nmos x c i", "nmos i a y", "nmos i b y"}));
+  const Circuit straight = drawn("straight", "x y a b c", with(boxes, {"nmos x a i", "nmos i b j", "nmos j c y"}));
+  struct Case {
+    const Circuit& example;
+    std::string about;
+    std::vector<std::string> stack;
+    double purity;  // 0: it is not there
+  };
+  for (const Case& k : std::vector<Case>{
+           {branched, "one gate at two places", {"nmos x b i", "nmos x k i", "nmos i k y"}, 9.0 / 10},
+           // Two transistors with the same gate are one here. Its gate belongs to a and c, one half each.
+           {straight, "two units", {"nmos x k i", "nmos i k j", "nmos j b y"}, 6.5 / 7},
+           {straight, "three units", {"nmos x k i", "nmos i k l", "nmos l k j", "nmos j b y"}, 6.5 / 7},
+           {straight, "side by side", {"nmos x k i", "nmos i k j", "nmos j b y", "nmos x b m", "nmos m k n", "nmos n k y"}, 6.5 / 7},
+           {straight, "one is missing", {"nmos x k i", "nmos i b y"}, 0}}) {
+    const Circuit big = drawn("big", "x y k b", with(same, k.stack));
+    for (const auto& [e, c] : {std::pair(k.example, big), std::pair(big, k.example)}) {
+      const Result r = matcher_for({e}, options).match(c);
+      CHECK(r.matches.size() == 1 && is_proven(r.matches[0].verdict) == (k.purity > 0), k.about + ": " + gist(r));
+      if (r.matches.size() != 1 || k.purity == 0) continue;
+      const Match& m = r.matches[0];
+      CHECK(std::abs(m.score - 50 * (1 + k.purity)) < 1e-9 && m.missing.size() + m.extra.size() == 0, k.about + ": " + gist(r));
+      CHECK(m.notes.size() == 2 && m.notes[0].find("another order") != std::string::npos &&
+                m.notes[1].find("tied together") != std::string::npos,
+            k.about + ": " + gist(r));
+    }
+  }
+}
+
+TEST("inside: pins are only tied together where it has to be so") {
+  // A column with four rows. Its pull-up is always off, or two of the rows are, and one of those is always on. Several
+  // fingers are no reason to put several rows there.
+  Options options;
+  options.min_score = options.evidence = 0;
+  const std::vector<std::string> rows{"nmos bl r0 vss", "nmos bl r1 vss", "nmos bl r2 vss", "nmos bl r3 vss"};
+  const Matcher column = matcher_for({drawn("column", "r0 r1 r2 r3 bl pre vdd vss", with(rows, {"pmos bl pre vdd"}))}, options);
+  for (const std::vector<std::string>& fingers : {std::vector<std::string>{}, {rows[0]}, rows}) {
+    const Circuit off = drawn("off", "r0 r1 r2 r3 bl vdd vss", with(with(rows, {"pmos bl vdd vdd"}), fingers));
+    const Result r = column.match(off);
+    CHECK(r.matches.size() == 1 && r.matches[0].score == 99 && r.matches[0].notes.size() == 1 &&
+              r.matches[0].notes[0] == "pins of the example are tied together in the candidate: pre = vdd",
+          gist(r));
+  }
+  const std::string a = "nmos bl a vss", b = "nmos bl b vss", on = "nmos bl vdd vss", off = "nmos bl vss vss";
+  const Result r = column.match(drawn("two rows", "a b bl pre vdd vss", {a, b, on, a, on, a, "pmos bl pre vdd", off, on}));
+  CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains, gist(r));
+  if (r.matches.size() != 1) return;
+  // Three gates and the pull-up meet at bl. With the pins at the supplies, there are 5.5 connections. The gate at vdd is not
+  // explained.
+  CHECK(std::abs(r.matches[0].score - 50 * (1 + 5 / 5.5)) < 1e-9, gist(r));
+  std::set<std::string> at;
+  for (const auto& [mine, there] : r.matches[0].nets) {
+    if (mine[0] == 'r') at.insert(there);
+  }
+  CHECK((at == std::set<std::string>{"a", "b", "vdd", "vss"}), gist(r));
+}
+
+TEST("inside: a circuit in use is also found if somebody else has drawn it") {
+  Random random(57);
+  Options options;
+  options.min_score = options.evidence = 0;
+  const std::vector<Circuit> examples = check::library("examples"), others = check::library("variants");
+  int tried = 0, found = 0, same = 0;
+  for (int k = 0; k < 600; ++k) {
+    const Circuit& e = random.pick(examples);
+    std::vector<char> is_input(e.nets.size(), 1);  // it only leads to gates
+    std::vector<std::uint32_t> inputs, supplies;
+    for (const Device& d : e.devices) {
+      for (std::size_t i = 0; i < d.pins.size(); ++i) {
+        if (i != 1 || (d.type != "nmos" && d.type != "pmos")) is_input[d.pins[i]] = 0;
+      }
+    }
+    for (std::uint32_t n = 0; n < e.nets.size(); ++n) {
+      if (check::is_supply(e.nets[n])) supplies.push_back(n);
+      if (is_input[n] && e.nets[n].port) inputs.push_back(n);
+    }
+    if (inputs.empty() || supplies.empty()) continue;
+    random.shuffle(inputs);
+    const std::size_t ties = std::min(inputs.size(), random.between(1, 3));
+    const bool to_each_other = ties == 2 && random.chance(0.5);
+    Circuit used = with_nets_tied(e, to_each_other ? inputs[1] : random.pick(supplies), inputs[0]);
+    for (std::size_t i = 1; i < ties && !to_each_other; ++i) used = with_nets_tied(used, random.pick(supplies), inputs[i]);
+    const Circuit big = check::hidden(used, others, 2 * e.devices.size(), random), redrawn = check::disguised(big, random, true);
+    const Matcher matcher = matcher_for({e}, options);
+    const Result first = matcher.match(big), second = matcher.match(redrawn);
+    CHECK(first.matches.size() == 1 && first.matches[0].verdict == Verdict::contains, e.name + ": " + gist(first));
+    ++tried;
+    if (first.matches.empty() || second.matches.empty() || second.matches[0].verdict != Verdict::contains) continue;
+    ++found;
+    const Match &x = first.matches[0], &y = second.matches[0];
+    same += std::abs(x.score - y.score) < 1e-6 && std::abs(x.shared - y.shared) < 1e-6;
+    const std::string wrong = check::objection(e, redrawn, y, random);
+    CHECK(wrong.empty(), e.name + ": " + wrong);
+  }
+  // A few are missed: those with dummies at the inner nets of a stack that is switched off, or next to one that is needed.
+  CHECK(tried > 400 && found >= 0.98 * tried && same >= 0.95 * found,
+        std::to_string(tried) + " " + std::to_string(found) + " " + std::to_string(same));
+
+  // An output on the supply of the transistor that drives it. That makes a capacitor of it, but not in the example.
+  for (const auto& [name, pin] : {std::pair("bias_beta", "iout"), std::pair("ldo", "vout"), std::pair("bandgap", "vbg")}) {
+    const Circuit e = from_library(name);
+    const Matcher matcher = matcher_for({e}, options);
+    for (int k = 0; k < 20; ++k) {
+      const Circuit redrawn = check::disguised(tied(e, "vdd", pin), random, true);
+      const Result r = matcher.match(redrawn);
+      CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains, e.name + ": " + gist(r));
+      if (r.matches.empty()) continue;
+      const std::string wrong = check::objection(e, redrawn, r.matches[0], random);
+      CHECK(wrong.empty(), e.name + ": " + wrong);
+    }
+  }
+}
+
 TEST("inside: a changed copy counts if nearly all of it is there") {
   // Ten boxes on ten nets with three pins each, so there are 20 connections.
   const auto ring = [](const std::string& net, std::size_t moved, const std::string& type = "") {

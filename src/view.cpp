@@ -162,7 +162,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
       pins += v.contacts[shared[i].contact].count;
     }
     const bool signal = v.role[shared[begin].net] == Role::signal;
-    const double weight = signal ? 0.5 + 0.5 / pins : 0.5;
+    const double weight = signal ? weight_in_gate(pins) : 0.5;
     for (std::size_t k = begin; k < i; ++k) v.contacts[shared[k].contact].weight = weight;
   }
   std::vector<std::uint32_t> fill(v.user_first.begin(), v.user_first.end() - 1);

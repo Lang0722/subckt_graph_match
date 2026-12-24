@@ -42,6 +42,10 @@ struct Scale {
 };
 inline constexpr Scale kAsInE{1, 0};
 
+/// What each of the pins weighs that an ordinary gate has on a signal net. So k pins make (k - 1) / 2 connections, but with
+/// another pin, they make one more.
+inline double weight_in_gate(double pins) { return 0.5 + 0.5 / pins; }
+
 /// How series stacks appear in a view.
 enum class Stacks : std::uint8_t {
   whole,  ///< a stack is one item, so the order inside does not matter
