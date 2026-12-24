@@ -2,262 +2,32 @@
 #include "sgm/spice.h"
 
 #include <cmath>
-#include <cstdlib>
-#include <filesystem>
-#include <fstream>
+#include <sstream>
+#include <stdexcept>
 
 #include "check.h"
+#include "circuits.h"
 #include "expression.h"
-#include "sgm/matcher.h"
+#include "spellings.h"
+#include "text.h"
 
 using namespace sgm;
 
 namespace {
 
-const std::string kReference = R"(
-.subckt ref a b en z vdd vss
-m1 z  a  n1 vss nch w=1u l=30n
-m2 n1 b  n2 vss nch w=1u l=30n
-m3 n2 en vss vss nch w=1u l=30n
-m4 z  a  vdd vdd pch w=2u l=30n
-m5 z  b  vdd vdd pch w=2u l=30n
-r1 z  f  10k
-c1 f  vss 20f
-.ends
-)";
-
-struct Case {
-  const char* name;
-  const char* text;
-};
-
-const Case kSame[] = {
-    {"continuation lines, comments, upper case, tabs", R"(
-* a title comment
-.SUBCKT T A B EN
-*  comment between continuation lines
-+ Z VDD
-+)" "\t" R"(VSS      $ inline comment w=3
-M1 Z A N1 VSS NCH W = 1U   L= 30N
-M2 N1 B
-+ N2 VSS
-+ NCH W=1U L=30N   $another comment
-
-M3 N2 EN VSS VSS NCH W=1U L=30N
-M4 Z A VDD VDD PCH W=2U L=30N
-M5 Z B VDD VDD PCH W=2U L=30N
-R1 Z F 10K
-C1 F VSS 20F
-.ENDS T
-)"},
-    {"parameters and expressions", R"(
-.param lmin=30n scale=2
-.subckt t a b en z vdd vss wn=1u wp='wn * scale'
-m1 z a n1 vss nch w=wn l=lmin
-m2 n1 b n2 vss nch w='wn*1' l='lmin'
-m3 n2 en vss vss nch w="wn" l=lmin
-m4 z a vdd vdd pch w='wp' l=lmin
-m5 z b vdd vdd pch w={ wp } l=lmin
-r1 z f r='5k*2'
-c1 f vss c='10f*scale'
-.ends
-)"},
-    {"PDK macros, fingers, swapped drain and source, unit resistors", R"(
-.subckt t a b en z vdd vss
-xm1 n1 a z vss nch_svt_mac l=30n nfin=4 nf=2 m=1
-xm1b z a n1 vss nch_svt_mac l=30n nfin=4 nf=2
-xm2 n1 b n2 vss nch_svt_mac l=30n nfin=8
-xm3 vss en n2 vss nch_svt_mac l=30n nfin=8
-xm4 vdd a z vdd pch_svt_mac l=30n w=2u
-xm5 z b vdd vdd pch_svt_mac l=30n w=2u
-xr1 z k rppolywo l=5u w=1u
-xr2 k f rppolywo l=5u w=1u
-xc1 f vss crtmom nv=10 w=50n
-.ends
-)"},
-    {"sky130-style names", R"(
-.subckt t A B EN Z VGND VNB VPB VPWR
-X0 VPWR A Z VPB sky130_fd_pr__pfet_01v8_hvt w=1e+06u l=150000u
-X1 Z B VPWR VPB sky130_fd_pr__pfet_01v8_hvt w=1e+06u l=150000u
-X2 Z A n1 VNB sky130_fd_pr__nfet_01v8 w=650000u l=150000u
-X3 n1 B n2 VNB sky130_fd_pr__nfet_01v8 w=650000u l=150000u
-X4 n2 EN VGND VNB sky130_fd_pr__nfet_01v8 w=650000u l=150000u
-X5 Z f VNB sky130_fd_pr__res_high_po_0p35 l=3
-X6 f VGND sky130_fd_pr__cap_mim_m3_1 l=2 w=2
-.ends
-)"},
-    {"transistor macros with unknown names: type taken from the body tie", R"(
-.subckt t a b en z vdd vss
-xm1 z a n1 vss ehvt_a_mac l=30n w=1u
-xm2 n1 b n2 vss ehvt_a_mac l=30n w=1u
-xm3 n2 en vss vss ehvt_a_mac l=30n w=1u
-xm4 z a vdd vdd ehvt_b_mac l=30n w=2u
-xm5 z b vdd vdd ehvt_b_mac l=30n w=2u
-r1 z f 10k
-c1 f vss 20f
-.ends
-)"},
-    {"three-terminal MOS with positional L W, .model cards", R"(
-.model mydev1 nmos level=54
-.model mydev2 pmos (level=54)
-.subckt t a b en z vdd vss
-m1 z a n1 mydev1 30n 1u
-m2 n1 b n2 mydev1 30n 1u
-m3 n2 en vss mydev1 30n 1u
-m4 z a vdd mydev2 30n 2u
-m5 z b vdd mydev2 30n 2u
-r1 z f rmod 10k
-c1 f vss cmod 20f
-.ends
-)"},
-    {"CDL style: slash before the cell name, $[model], *.PININFO", R"(
-.SUBCKT NMOS_PAIR T G1 G2 S B
-*.PININFO T:B G1:I G2:I S:B B:B
-MM0 T G1 net1 B nch W=1u L=30n
-MM1 net1 G2 S B nch W=1u L=30n
-.ENDS
-.SUBCKT t A B EN Z VDD VSS
-*.PININFO A:I B:I EN:I Z:O VDD:B VSS:B
-XI0 Z A B net5 VSS / NMOS_PAIR
-MM2 net5 EN VSS VSS nch W=1u L=30n m=1
-MM3 Z A VDD VDD pch W=2u L=30n
-MM4 Z B VDD VDD pch W=2u L=30n
-RR0 Z F 10000 $[rppolywo] $W=1u $L=10u
-CC0 F VSS 20f $[mimcap]
-.ENDS
-)"},
-    {"hierarchy, global supplies, nested definition, .macro", R"(
-.global vdd! gnd!
-.macro inner x y z
-.subckt pull g d
-mp d g vdd! vdd! pch w=2u l=30n
-.ends pull
-xp1 x z pull
-xp2 y z pull
-.eom
-.subckt t a b en z
-xpull a b z inner
-mna z a n1 gnd! nch w=1u l=30n
-mnb n1 b n2 gnd! nch w=1u l=30n
-mnc n2 en 0 0 nch w=1u l=30n
-r1 z f 10k
-c1 f gnd! 20f
-.ends
-)"},
-    {"bus names, zero-ohm links, 0 V source, .connect", R"(
-.subckt t a<0> a<1> en[3] z/q vdd vss
-m1 z/q a<0> n#1 vss nch w=1u l=30n
-m2 n#1x a<1> n@2 vss nch w=1u l=30n
-rlink n#1 n#1x 0
-m3 n@2 en[3] vs vss nch w=1u l=30n
-vsense vs vss dc 0
-m4 z/q a<0> vdd vdd pch w=2u l=30n
-m5 zz a<1> vdd vdd pch w=2u l=30n
-.connect zz z/q
-r1 z/q f 10k
-c1 f vss 20f
-.ends
-)"},
-    {"dummies, decaps, antenna diodes, MOS capacitor", R"(
-.subckt t a b en z vdd vss
-m1 z a n1 vss nch w=1u l=30n
-m2 n1 b n2 vss nch w=1u l=30n
-m3 n2 en vss vss nch w=1u l=30n
-m4 z a vdd vdd pch w=2u l=30n
-m5 z b vdd vdd pch w=2u l=30n
-r1 z f 10k
-mc1 vss f vss vss nch w=5u l=1u
-md1 z vss vss vss nch w=1u l=30n
-md2 open1 a vss vss nch w=1u l=30n
-md3 vdd vdd open2 vdd pch w=1u l=30n
-mdec vss vdd vss vss nch w=10u l=1u
-cdec vdd vss 1p
-dant vss a ndio area=0.1p
-rdmy z dangling 1k
-.ends
-)"},
-    {"stack drawn in another order and split into two finger stacks", R"(
-.subckt t a b en z vdd vss
-m1 z b p1 vss nch w=0.5u l=30n
-m2 p1 en p2 vss nch w=0.5u l=30n
-m3 p2 a vss vss nch w=0.5u l=30n
-m1x z b q1 vss nch w=0.5u l=30n
-m2x q1 en q2 vss nch w=0.5u l=30n
-m3x q2 a vss vss nch w=0.5u l=30n
-m4 z a vdd vdd pch w=2u l=30n
-m5 z b vdd vdd pch w=2u l=30n
-r1 z f 10k
-c1 f vss 20f
-.ends
-)"},
-    {"supplies without telling names", R"(
-.subckt t p1 p2 p3 p4 p5 p6
-m1 p4 p1 n1 p6 nch w=1u l=30n
-m2 n1 p2 n2 p6 nch w=1u l=30n
-m3 n2 p3 p6 p6 nch w=1u l=30n
-m4 p4 p1 p5 p5 pch w=2u l=30n
-m5 p4 p2 p5 p5 pch w=2u l=30n
-r1 p4 f 10k
-c1 f p6 20f
-.ends
-)"},
-};
-
-struct Change {
-  const char* name;
-  const char* from;
-  const char* to;
-};
-
-const Change kDifferent[] = {
-    {"one gate moved", "m3 n2 en vss", "m3 n2 b vss"},
-    {"one PMOS turned into an NMOS", "vdd vdd pch w=2u l=30n\nr1", "vdd vss nch w=2u l=30n\nr1"},
-    {"one PMOS tied to another net", "m5 z  b  vdd", "m5 n1 b  vdd"},
-    {"capacitor on the other side of the resistor", "c1 f  vss", "c1 z  vss"},
-    {"one transistor missing", "m5 z  b  vdd vdd pch w=2u l=30n\n", ""},
-};
-
-std::string replaced(std::string text, const std::string& from, const std::string& to) {
-  const std::size_t at = text.find(from);
-  CHECK(at != std::string::npos, from);
-  return at == std::string::npos ? text : text.replace(at, from.size(), to);
-}
-
 Circuit cell(const SpiceReader& reader, const std::string& name) {
   const std::vector<SpiceReader::Cell> cells = reader.cells();
   for (std::size_t i = 0; i < cells.size(); ++i) {
-    if (cells[i].name == name) return reader.flatten(i);
+    if (lower(cells[i].name) == name) return reader.flatten(i);
   }
   CHECK(false, "no cell " + name);
   return {};
 }
 
-Circuit read(const std::string& text, const std::string& name) {
+Circuit read(const std::string& text) {
   SpiceReader reader;
   reader.read_text(text, "test.sp");
-  return cell(reader, name);
-}
-
-/// Compares with the reference.
-Match match(const Circuit& candidate) {
-  Options options;
-  options.min_score = 0;
-  Matcher matcher(options);
-  matcher.add_example(read(kReference, "ref"));
-  const Result r = matcher.match(candidate);
-  return r.matches.empty() ? Match{} : r.matches[0];
-}
-bool is_same(const Match& m) { return !m.swapped && (m.verdict == Verdict::identical || m.verdict == Verdict::equivalent); }
-
-std::filesystem::path scratch_folder() {
-  const auto folder = std::filesystem::temp_directory_path() / ("sgm_spice_test_" + std::to_string(std::rand()));
-  std::filesystem::create_directories(folder);
-  return folder;
-}
-
-std::string save(const std::filesystem::path& path, const std::string& text) {
-  std::ofstream(path, std::ios::binary) << text;
-  return path.string();
+  return cell(reader, "t");
 }
 
 std::vector<std::string> lines_of(const std::string& text) {
@@ -276,17 +46,11 @@ std::string joined(const std::vector<std::string>& lines, std::size_t first, std
 }  // namespace
 
 TEST("spice: unusual spellings of one circuit") {
-  for (const Case& c : kSame) {
-    std::string text = c.text;
-    const Match m = match(read(text, text.find(".SUBCKT T ") != std::string::npos ? "T" : "t"));
-    CHECK(is_same(m), std::string(c.name) + ": " + to_text(m.verdict));
-  }
+  for (const auto& [about, text] : check::spellings()) CHECK(check::is_reference(read(text)), about);
 }
 
 TEST("spice: small differences are seen") {
-  for (const Change& c : kDifferent) {
-    CHECK(!is_same(match(read(replaced(kReference, c.from, c.to), "ref"))), c.name);
-  }
+  for (const auto& [about, text] : check::changed_spellings()) CHECK(!check::is_reference(read(text)), about);
 }
 
 TEST("spice: numbers and expressions") {
@@ -312,22 +76,22 @@ TEST("spice: numbers and expressions") {
 }
 
 TEST("spice: include files, line ends, flat netlists, cells of the same name") {
-  const auto folder = scratch_folder();
-  const std::vector<std::string> body = lines_of(kReference);
+  const check::ScratchFolder folder;
+  const std::vector<std::string> body = lines_of(check::kReference);
   const std::string pull_down = "* raw device lines, no .subckt around them\r\n" + joined(body, 2, 5, "\r\n");
-  save(folder / "pulldown.inc", pull_down);
-  save(folder / "main.sp", "\xEF\xBB\xBF.subckt t a b en z vdd vss\r\n.include 'pulldown.inc'\r\n" +
-                               joined(body, 5, body.size(), "\r\n"));
+  folder.save("pulldown.inc", pull_down);
+  folder.save("main.sp", "\xEF\xBB\xBF.subckt t a b en z vdd vss\r\n.include 'pulldown.inc'\r\n" +
+                             joined(body, 5, body.size(), "\r\n"));
   {
     SpiceReader reader;
-    reader.read_file((folder / "main.sp").string());
-    CHECK(is_same(match(cell(reader, "t"))), ".include inside a .subckt, Windows line ends");
+    reader.read_file(folder.path("main.sp"));
+    CHECK(check::is_reference(cell(reader, "t")), ".include inside a .subckt, Windows line ends");
     CHECK(reader.notes().empty());
   }
   {
     SpiceReader reader;
-    reader.read_file(save(folder / "flat.sp", "my test circuit title line\n" + joined(body, 2, 9, "\n") + ".end\n"));
-    CHECK(is_same(match(cell(reader, "flat"))), "flat netlist without .subckt");
+    reader.read_file(folder.save("flat.sp", "my test circuit title line\n" + joined(body, 2, 9, "\n") + ".end\n"));
+    CHECK(check::is_reference(cell(reader, "flat")), "flat netlist without .subckt");
   }
   {
     const std::string inv = ".subckt cell a z vdd vss\nm1 z a vss vss nch\nm2 z a vdd vdd pch\n.ends\n";
@@ -335,8 +99,8 @@ TEST("spice: include files, line ends, flat netlists, cells of the same name") {
       return ".subckt " + name + " a z vdd vss\nx1 a z vdd vss cell\n.ends\n";
     };
     SpiceReader reader;
-    reader.read_file(save(folder / "one.sp", inv + top("top1")));
-    reader.read_file(save(folder / "two.sp", replaced(inv, "m1 z a", "m0 z vdd q vss nch\nm1 q a") + top("top2")));
+    reader.read_file(folder.save("one.sp", inv + top("top1")));
+    reader.read_file(folder.save("two.sp", check::replaced(inv, "m1 z a", "m0 z vdd q vss nch\nm1 q a") + top("top2")));
     CHECK_EQUAL(cell(reader, "top1").devices.size(), 2u);
     CHECK_EQUAL(cell(reader, "top2").devices.size(), 3u, "each file uses its own cell");
     CHECK_EQUAL(reader.notes().size(), 1u, "defined twice");
@@ -346,19 +110,18 @@ TEST("spice: include files, line ends, flat netlists, cells of the same name") {
   }
   {
     SpiceReader reader;
-    reader.read_file(save(folder / "loop.sp", ".include loop.sp\n.include missing.sp\n.subckt a x\nx1 x b\n.ends\n"
+    reader.read_file(folder.save("loop.sp", ".include loop.sp\n.include missing.sp\n.subckt a x\nx1 x b\n.ends\n"
                                               ".subckt b x\nx1 x a\nm1 x x x x nch\n"));
     CHECK_EQUAL(cell(reader, "a").devices.size(), 1u, "a cell that calls itself");
     CHECK_EQUAL(reader.notes().size(), 3u, "include file not found, no .ends, calls itself");
   }
   bool thrown = false;
   try {
-    SpiceReader().read_file((folder / "missing.sp").string());
+    SpiceReader().read_file(folder.path("missing.sp"));
   } catch (const std::runtime_error&) {
     thrown = true;
   }
   CHECK(thrown);
-  std::filesystem::remove_all(folder);
 }
 
 TEST("spice: sizes, multipliers and closed boxes") {
@@ -384,7 +147,7 @@ q1 a b c vss npn_10
 qp a b c mypnp
 d1 a b dmod area=3
 .ends
-)", "t");
+)");
   const auto device = [&](const std::string& name) {
     for (const Device& d : c.devices) {
       if (d.name == name) return d;
@@ -417,6 +180,58 @@ d1 a b dmod area=3
   int ports = 0;
   for (const Net& n : c.nets) ports += n.port;
   CHECK_EQUAL(ports, 5);
+}
+
+TEST("spice: grounds, sources, multipliers and values given by place") {
+  const Circuit c = read(R"(
+.subckt t a b gnd
+m1 a b 0 gnd! nch w=1u l=100n m=2 mult=3
+v1 a n1 dc 0 ac 1
+v2 a n2 pulse(0 1 1n)
+v3 a n3 dc 0
+v4 a n4 0
+v5 a n5 1.2
+e1 a n1 vcvs b n2 2
+g1 a n1 b n2 2
+x1 a b n1 n2 vcvs
+q1 a b n1 mynpn 4
+d1 a b dmod 3
+.ends
+.subckt vcvs p1 p2 p3 p4
+r1 p1 p2 1k
+c1 p3 p4 1p
+.ends
+)");
+  // The port gnd means every ground inside of the cell. A cell can have the name of a keyword.
+  CHECK_EQUAL(check::described(c), R"(ports a b gnd
+d1 diode a b 3
+e1 vcvs a n1 b n2 1
+g1 vccs a n1 b n2 1
+m1 nmos a b gnd gnd 60
+q1 npn a b n1 4
+v1 vsource a n1 1
+v2 vsource a n2 1
+v3 wire a n3 0
+v4 wire a n4 0
+v5 vsource a n5 1
+x1.c1 cap n1 n2 1e-12
+x1.r1 res a b 1000)");
+}
+
+TEST("spice: which circuits are in a file") {
+  const check::ScratchFolder folder;
+  folder.save("cells.inc", check::kIncluded);
+  for (const auto& [about, text, want] : check::files_with_cells()) {
+    SpiceReader reader;
+    reader.read_file(folder.save("main.sp", text));
+    std::string got;
+    for (const SpiceReader::Cell& c : reader.cells()) got += check::described(c) + "\n";
+    CHECK_EQUAL(got, want, about);
+  }
+  SpiceReader reader;
+  reader.read_file(folder.save("main.sp", "* title\n.include cells.inc\n.subckt t a\nr1 a 0 1\n.ends\n"));
+  reader.read_file(folder.path("cells.inc"));
+  for (const SpiceReader::Cell& c : reader.cells()) CHECK(!c.included, "the include file is wanted itself: " + c.name);
 }
 
 TEST("spice: models and boxes chosen by the user") {

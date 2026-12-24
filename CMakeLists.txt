@@ -61,7 +61,7 @@ set(installed sgm)
 set(headers include/sgm/circuit.h include/sgm/device_types.h include/sgm/json.h include/sgm/matcher.h)
 
 if(SGM_SPICE)
-  add_library(sgm_spice spice/expression.cpp spice/lines.cpp spice/spice.cpp)
+  add_library(sgm_spice spice/devices.cpp spice/expression.cpp spice/lines.cpp spice/spice.cpp)
   add_library(sgm::spice ALIAS sgm_spice)
   set_target_properties(sgm_spice PROPERTIES EXPORT_NAME spice)
   sgm_settings(sgm_spice)

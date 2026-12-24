@@ -68,7 +68,7 @@ std::function<sgm::Circuit()> Netlists::next() {
     const std::size_t number = next_cell_++;
     const sgm::SpiceReader::Cell& cell = cells_[number];
     if (cell.wrapper) continue;
-    if (top_only_ && cell.called) {
+    if (top_only_ && (cell.called || cell.included)) {
       only_called_.push_back(cell.name);
       continue;
     }

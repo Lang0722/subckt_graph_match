@@ -1,4 +1,4 @@
-add_library(sgm_check STATIC check.cpp circuits.cpp referee.cpp)
+add_library(sgm_check STATIC check.cpp circuits.cpp referee.cpp spellings.cpp)
 sgm_settings(sgm_check)
 target_include_directories(sgm_check PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(sgm_check PRIVATE SGM_CIRCUITS="${CMAKE_CURRENT_SOURCE_DIR}/circuits/")

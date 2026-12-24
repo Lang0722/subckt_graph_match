@@ -36,6 +36,9 @@ class Random {
   std::uint64_t state_;
 };
 
+/// One line per device, such as "m1 nmos z a vss vss 33.3333", in alphabetical order. The first line has the ports.
+std::string described(const sgm::Circuit& circuit);
+
 /// The circuits of tests/circuits/<name>.sp.
 std::vector<sgm::Circuit> library(const std::string& name);
 

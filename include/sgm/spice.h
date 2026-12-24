@@ -34,7 +34,7 @@ std::string box_type(std::string_view cell);
 
 class SpiceReader {
  public:
-  explicit SpiceReader(SpiceOptions options = {});
+  explicit SpiceReader(const SpiceOptions& options = {});
   ~SpiceReader();
   SpiceReader(SpiceReader&&) noexcept;
   SpiceReader& operator=(SpiceReader&&) noexcept;
@@ -46,11 +46,13 @@ class SpiceReader {
 
   struct Cell {
     std::string name;
-    std::string source;    ///< file and line
-    bool called = false;   ///< another cell contains it
-    bool wrapper = false;  ///< the model of one transistor in a PDK, no circuit of its own
+    std::string source;     ///< file and line
+    bool called = false;    ///< another cell contains it
+    bool wrapper = false;   ///< the model of one transistor in a PDK, no circuit of its own
+    bool included = false;  ///< from an include file, while the file that includes it has circuits of its own
   };
-  /// All cells so far, in the order in which they were read. A file without any .subckt counts as one cell.
+  /// All cells so far, in the order in which they were read. The lines outside of any .subckt are a cell with the name of
+  /// the file, unless they only call one of the others.
   std::vector<Cell> cells() const;
 
   /// The devices of a cell, with every call replaced by what it calls. A cell is looked for in the same file first, and

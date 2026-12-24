@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <map>
 #include <numeric>
+#include <set>
+#include <sstream>
 
 #include "sgm/spice.h"
 
@@ -18,6 +20,26 @@ std::uint64_t Random::bits() {  // SplitMix64
   x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9;
   x = (x ^ (x >> 27)) * 0x94D049BB133111EB;
   return x ^ (x >> 31);
+}
+
+std::string described(const Circuit& circuit) {
+  std::set<std::string> ports;
+  for (const sgm::Net& n : circuit.nets) {
+    if (n.port) ports.insert(n.name);
+  }
+  std::vector<std::string> lines;
+  for (const Device& d : circuit.devices) {
+    std::ostringstream line;
+    line << d.name << ' ' << d.type;
+    for (const NetId pin : d.pins) line << ' ' << circuit.nets.at(pin).name;
+    line << ' ' << d.size;
+    lines.push_back(line.str());
+  }
+  std::sort(lines.begin(), lines.end());
+  std::string out = "ports";
+  for (const std::string& port : ports) out += " " + port;
+  for (const std::string& line : lines) out += "\n" + line;
+  return out;
 }
 
 std::vector<Circuit> library(const std::string& name) {
