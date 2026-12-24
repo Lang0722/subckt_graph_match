@@ -50,6 +50,7 @@ struct View {
     std::uint32_t contacts, contacts_end;  ///< range of contacts, sorted by slot
     std::uint32_t parts, parts_end;     ///< range of Chains::parts.list
     std::uint32_t pins;                 ///< number of pins that are compared
+    std::uint32_t gate;                 ///< number of the ordinary gate it belongs to, or kNone
     double inside;                      ///< connections inside a stack
   };
   struct Slot {
@@ -119,6 +120,16 @@ struct Kept {
   double outside_c = 0;  ///< and of c
 };
 Kept count_kept(const View& e, const View& c, const Alignment& map);
+
+/// The closed loops that exist on both sides: how many connections between signal nets and devices could be cut without
+/// taking what is in common apart. An ordinary gate, as far as it is in common, counts as one device. Inverters can also
+/// count as wires, so that a loop stays the same loop with a longer or shorter chain of them in it.
+///
+/// This is what tells a find from a coincidence. A common part without loops, a tree, turns up somewhere in every large
+/// circuit. In a random one with n devices, each loop makes it about n times rarer.
+std::size_t count_loops(const View& e, const View& c, const Alignment& map);
+/// Those of a circuit on its own.
+std::size_t count_loops(const View& v);
 
 /// [p * nets of c + q] = no alignment can keep more connections than this on net p of e and net q of c.
 std::vector<double> bound_per_net(const View& e, const View& c);

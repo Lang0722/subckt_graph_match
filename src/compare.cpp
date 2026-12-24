@@ -73,6 +73,7 @@ void rate_proof(Finding& out, const Prepared& e, const Prepared& c) {
     share = kept.all / b.total;
     out.shared = kept.outside;
     out.shared_c = flip ? kept.outside_e : kept.outside_c;
+    if (flip) out.loops = count_loops(a, b, map);
   }
   out.coverage = flip ? share : 1;
   out.purity = flip ? 1 : share;
@@ -226,7 +227,7 @@ void Scoring::search(int starts, int kicks) {
 
 bool Scoring::search_places(double share, int kicks) {
   constexpr std::size_t kMostStarts = 1000;
-  constexpr double kNear = 0.1;  // what is closer to the goal than this is worth a harder search
+  constexpr double kNear = 0.2;  // what is closer to the goal than this is worth a harder search
   bool found = false;
   for (const int v : {0, 1}) {
     const double all = e_.views[v].total, least = share * all;
@@ -249,6 +250,10 @@ Finding Scoring::finding() const {
   const View &a = e_.views[best_], &b = c_.views[best_];
   rate(out, a, b, best);
   out.score = std::min(out.score, 99.0);
+  for (const int v : {0, 1}) {  // often both are about equally good, but only one of them keeps the gates together
+    if (aligner_[v] == nullptr || aligner_[v]->best().kept <= 0) continue;
+    out.loops = std::max(out.loops, count_loops(e_.views[v], c_.views[v], aligner_[v]->best()));
+  }
 
   std::vector<NetId> partner(e_.circuit.nets.size(), kNone);  // net of the example -> net of the candidate
   for (std::size_t p = 0; p < best.net.size(); ++p) {

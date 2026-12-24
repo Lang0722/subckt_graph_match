@@ -52,6 +52,7 @@ std::string DeviceGroup::label() const {
 namespace {
 
 constexpr double kSwappedFactor = 0.9;  // a match that needs N and P exchanged is worth less
+constexpr double kLeastShare = 0.4;     // of Options::evidence. What has less in common is not worth a word
 
 using Hash = std::pair<std::uint64_t, std::uint64_t>;
 
@@ -79,6 +80,7 @@ struct Topology {
   Prepared normal;
   std::optional<Prepared> mirror;  // with N and P exchanged
   std::vector<std::size_t> members;
+  std::size_t loops;  // closed loops of its wiring
 };
 
 struct Example {
@@ -194,25 +196,30 @@ struct Contest {
 /// The connections in common that say something. If the example itself is hardly more than a gate, the gates of the
 /// candidate are what it must be told apart from.
 double Matcher::State::evidence(const Entry& entry) const {
-  const bool is_gate = topologies[entry.topology].normal.views[0].outside < options.evidence / 2;
+  const bool is_gate = topologies[entry.topology].normal.views[0].outside < kLeastShare * options.evidence;
   return is_gate ? entry.finding.shared_c : entry.finding.shared;
 }
 
-/// Small things resemble each other, and all logic circuits consist of the same gates. That is no news.
+/// Small things resemble each other, and all logic circuits consist of the same gates. That is no news. Neither is a
+/// resemblance without closed loops: chains and trees of gates can be laid over nearly every circuit.
 bool Matcher::State::is_worth_listing(const Entry& entry) const {
   constexpr double kRound = 1e-6;
+  constexpr std::size_t kLoops = 2;
   const Verdict verdict = entry.finding.verdict;
   const double all = topologies[entry.topology].normal.views[0].outside;
-  const double shared = evidence(entry) + kRound, least = options.evidence / 2;
+  const double shared = evidence(entry) + kRound, least = kLeastShare * options.evidence;
   const bool good = entry.finding.score >= options.min_score;
   if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good;  // with N and P exchanged
-  if (verdict == Verdict::contains_variant) return shared >= options.evidence;
   if (verdict == Verdict::contains) {
     if (all < least) return good && !entry.swapped;  // hardly more than a gate, but it really is there
     const double enough = entry.finding.loose ? options.evidence : std::min(all, options.evidence);
     return shared >= least && (good || shared >= enough);
   }
-  return good && shared >= least;
+  const std::size_t needed = options.evidence > 0 ? std::min(topologies[entry.topology].loops, kLoops) : 0;
+  const bool closed = entry.finding.loops >= needed;
+  if (verdict == Verdict::contains_variant) return closed && shared >= options.evidence;
+  if (verdict == Verdict::part_of && all < least) return false;  // a piece of a gate
+  return good && shared >= least && (closed || entry.finding.score >= options.accept);
 }
 
 Wiring Matcher::State::compare_wiring(const Prepared& c) const {
@@ -558,7 +565,8 @@ std::size_t Matcher::add_example(const Circuit& circuit) {
   }
   example.topology = s.topologies.size();
   const std::size_t t = s.topologies.size();
-  s.topologies.push_back({prepare(example.normal), std::nullopt, {number}});
+  s.topologies.push_back({prepare(example.normal), std::nullopt, {number}, 0});
+  s.topologies[t].loops = count_loops(s.topologies[t].normal.views[0]);
   for (const std::uint64_t key : s.topologies[t].normal.keys) s.by_key[0].emplace(key, t);
   if (s.options.try_swapped) {
     s.topologies[t].mirror = prepare(example.mirror);

@@ -42,6 +42,7 @@ struct Finding {
   double score = 0, coverage = 0, purity = 0;
   double shared = 0;    ///< connections in common that do not lie inside an ordinary gate
   double shared_c = 0;  ///< the same if only the gates of the candidate matter
+  std::size_t loops = 0;  ///< closed loops in common, see count_loops(). Not filled in if the example is there as a whole
   bool loose = false;   ///< one is inside the other, but with pins tied together or with other devices on inner nets
   std::vector<NetId> tapped;  ///< these inner nets, of the one that is inside
   std::vector<std::pair<NetId, NetId>> nets;

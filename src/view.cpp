@@ -5,6 +5,50 @@
 
 namespace sgm {
 
+namespace {
+
+/// Every circuit is aligned with itself.
+Alignment identity(const View& v) {
+  Alignment self{v.total, std::vector<std::uint32_t>(v.nets.size()), std::vector<std::uint32_t>(v.items.size())};
+  std::iota(self.net.begin(), self.net.end(), 0u);
+  std::iota(self.item.begin(), self.item.end(), 0u);
+  return self;
+}
+
+/// Calls f(contact of e, contact of c) for the pins that are on the same net on both sides, if item i is item j.
+template <class F>
+void for_each_kept(const View& e, const View& c, const Alignment& map, std::size_t i, F&& f) {
+  const View::Item &a = e.items[i], &b = c.items[map.item[i]];
+  for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
+    for (std::uint32_t y = b.contacts; y < b.contacts_end; ++y) {
+      const View::Contact &p = e.contacts[x], &q = c.contacts[y];
+      if (map.net[p.net] == q.net && e.slots[p.slot].label == c.slots[q.slot].label) f(p, q);
+    }
+  }
+}
+
+/// Joins numbers to groups.
+class Joined {
+ public:
+  explicit Joined(std::size_t n) : up_(n) { std::iota(up_.begin(), up_.end(), 0u); }
+  std::uint32_t find(std::uint32_t x) {
+    while (up_[x] != x) x = up_[x] = up_[up_[x]];
+    return x;
+  }
+  /// False if they were in one group already.
+  bool join(std::uint32_t x, std::uint32_t y) {
+    x = find(x);
+    y = find(y);
+    up_[x] = y;
+    return x != y;
+  }
+
+ private:
+  std::vector<std::uint32_t> up_;
+};
+
+}  // namespace
+
 View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   View v;
   struct Draft {
@@ -76,7 +120,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     const auto kind = static_cast<std::uint32_t>(v.kind_first.size() - 1);
     const std::uint32_t gate = gates[parts[d.parts].unit];
     View::Item item{kind, static_cast<std::uint32_t>(v.contacts.size()), 0, d.parts, d.parts_end,
-                    static_cast<std::uint32_t>(d.pins.size()),
+                    static_cast<std::uint32_t>(d.pins.size()), gate,
                     (d.parts_end - d.parts - 1) * (gate == kNone ? 1.0 : 0.5)};
     auto slot = static_cast<std::uint32_t>(
         std::lower_bound(slots.begin(), slots.end(), std::make_pair(kind, std::uint32_t{0})) - slots.begin());
@@ -130,10 +174,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   std::sort(v.wiring.begin(), v.wiring.end(), std::greater<>());
   std::sort(v.inside.begin(), v.inside.end(), std::greater<>());
 
-  Alignment self{0, std::vector<std::uint32_t>(v.nets.size()), std::vector<std::uint32_t>(v.items.size())};
-  std::iota(self.net.begin(), self.net.end(), 0u);
-  std::iota(self.item.begin(), self.item.end(), 0u);
-  v.outside = count_kept(v, v, self).outside;
+  v.outside = count_kept(v, v, identity(v)).outside;
   return v;
 }
 
@@ -154,13 +195,9 @@ Kept count_kept(const View& e, const View& c, const Alignment& map) {
     const View::Item &a = e.items[i], &b = c.items[map.item[i]];
     const std::uint32_t depth_a = a.parts_end - a.parts - 1, depth_b = b.parts_end - b.parts - 1;
     if (depth_a > 0 && depth_b > 0) stacks.add(std::min(depth_a, depth_b), a.inside / depth_a, b.inside / depth_b);
-    for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
-      for (std::uint32_t y = b.contacts; y < b.contacts_end; ++y) {
-        const View::Contact &p = e.contacts[x], &q = c.contacts[y];
-        if (map.net[p.net] != q.net || e.slots[p.slot].label != c.slots[q.slot].label) continue;
-        on[p.net].add(std::min(p.count, q.count), p.weight, q.weight);
-      }
-    }
+    for_each_kept(e, c, map, i, [&](const View::Contact& p, const View::Contact& q) {
+      on[p.net].add(std::min(p.count, q.count), p.weight, q.weight);
+    });
   }
   Kept out{stacks.all, stacks.outside, stacks.outside_e, stacks.outside_c};
   for (std::size_t p = 0; p < on.size(); ++p) {
@@ -173,6 +210,171 @@ Kept count_kept(const View& e, const View& c, const Alignment& map) {
   }
   return out;
 }
+
+namespace {
+
+/// Signal nets in groups. Loops are counted between groups of nets and devices.
+struct Wires {
+  std::vector<std::uint32_t> group;  ///< of each net, named after one of its nets
+  std::vector<char> is_wire;         ///< items that only connect the nets of a group with each other
+  std::vector<std::size_t> loops;    ///< [group] within the group
+};
+
+/// Each net on its own, or with inverters as wires: they change the sign and the delay of a signal, but not what is
+/// connected with what.
+Wires find_wires(const View& v, bool inverters) {
+  Wires out{std::vector<std::uint32_t>(v.net_count()), std::vector<char>(v.items.size(), 0),
+            std::vector<std::size_t>(v.net_count(), 0)};
+  Joined nets(v.net_count());
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> in_gate;  // gate, item
+  for (std::uint32_t i = 0; inverters && i < v.items.size(); ++i) {
+    if (v.items[i].gate != kNone) in_gate.emplace_back(v.items[i].gate, i);
+  }
+  std::sort(in_gate.begin(), in_gate.end());
+  std::vector<std::uint32_t> closing;  // nets of the inverters that close a loop
+  for (std::size_t k = 0; k < in_gate.size();) {
+    const std::size_t begin = k;
+    while (k < in_gate.size() && in_gate[k].first == in_gate[begin].first) ++k;
+    if (k - begin != 2) continue;
+    std::vector<std::uint32_t> inputs, outputs;
+    for (std::size_t n = begin; n < k; ++n) {
+      const View::Item& item = v.items[in_gate[n].second];
+      for (std::uint32_t x = item.contacts; x < item.contacts_end; ++x) {
+        const std::uint32_t net = v.contacts[x].net;
+        if (v.role[net] == Role::signal) (v.slots[v.contacts[x].slot].label == kGate ? inputs : outputs).push_back(net);
+      }
+    }
+    if (inputs.size() != 2 || outputs.size() != 2 || inputs[0] != inputs[1] || outputs[0] != outputs[1]) continue;
+    out.is_wire[in_gate[begin].second] = out.is_wire[in_gate[begin + 1].second] = 1;
+    if (!nets.join(inputs[0], outputs[0])) closing.push_back(inputs[0]);
+  }
+  for (std::uint32_t n = 0; n < v.net_count(); ++n) out.group[n] = nets.find(n);
+  for (const std::uint32_t n : closing) ++out.loops[out.group[n]];
+  return out;
+}
+
+/// Which group of nets corresponds to which, by the number of nets that do. One to one.
+std::vector<std::uint32_t> map_groups(const View& e, const View& c, const Alignment& map, const Wires& in_e,
+                                      const Wires& in_c) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+  for (std::size_t p = 0; p < map.net.size(); ++p) {
+    if (map.net[p] == kNone || e.role[p] != Role::signal || c.role[map.net[p]] != Role::signal) continue;
+    pairs.emplace_back(in_e.group[p], in_c.group[map.net[p]]);
+  }
+  std::sort(pairs.begin(), pairs.end());
+  std::vector<std::tuple<std::size_t, std::uint32_t, std::uint32_t>> votes;
+  for (std::size_t k = 0; k < pairs.size();) {
+    const std::size_t begin = k;
+    while (k < pairs.size() && pairs[k] == pairs[begin]) ++k;
+    votes.emplace_back(k - begin, pairs[begin].first, pairs[begin].second);
+  }
+  std::stable_sort(votes.begin(), votes.end(), [](const auto& x, const auto& y) { return std::get<0>(x) > std::get<0>(y); });
+  std::vector<std::uint32_t> out(e.net_count(), kNone);
+  std::vector<char> taken(c.net_count(), 0);
+  for (const auto& [n, p, q] : votes) {
+    if (out[p] != kNone || taken[q]) continue;
+    out[p] = q;
+    taken[q] = 1;
+  }
+  return out;
+}
+
+std::size_t count_loops(const View& e, const View& c, const Alignment& map, bool inverters) {
+  const Wires in_e = find_wires(e, inverters), in_c = find_wires(c, inverters);
+  const std::vector<std::uint32_t> partner = map_groups(e, c, map, in_e, in_c);
+  struct Touch {  // of a device and a group of nets
+    std::uint32_t item, group, net_e, net_c, pins;
+    bool end;   // with a source, a drain or the like
+    bool gate;  // the item is in an ordinary gate, on at least one side
+  };
+  std::vector<Touch> touches;
+  for (std::uint32_t i = 0; i < map.item.size(); ++i) {
+    if (map.item[i] == kNone || in_e.is_wire[i] || in_c.is_wire[map.item[i]]) continue;
+    const View::Item &a = e.items[i], &b = c.items[map.item[i]];
+    const bool gate = a.gate != kNone || b.gate != kNone;
+    for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
+      for (std::uint32_t y = b.contacts; y < b.contacts_end; ++y) {
+        const View::Contact &p = e.contacts[x], &q = c.contacts[y];
+        if (e.role[p.net] != Role::signal || c.role[q.net] != Role::signal) continue;
+        const std::uint32_t group = in_e.group[p.net], label = e.slots[p.slot].label;
+        if (partner[group] != in_c.group[q.net] || label != c.slots[q.slot].label) continue;
+        touches.push_back({i, group, p.net, q.net, std::min(p.count, q.count), label == kEnd, gate});
+      }
+    }
+  }
+
+  // Which items are one device? Those that lie in parallel, and those of a gate that have a net in common on both sides.
+  Joined devices(e.items.size());
+  struct Reason {
+    std::uint64_t key;
+    std::uint32_t net, item;
+    bool operator<(const Reason& other) const {
+      return std::tie(net, key, item) < std::tie(other.net, other.key, other.item);
+    }
+  };
+  std::vector<Reason> reasons;
+  const auto join = [&] {
+    std::sort(reasons.begin(), reasons.end());
+    for (std::size_t k = 1; k < reasons.size(); ++k) {
+      const Reason &x = reasons[k - 1], &y = reasons[k];
+      if (x.net == y.net && x.key == y.key) devices.join(x.item, y.item);
+    }
+    reasons.clear();
+  };
+  for (const bool ours : {true, false}) {
+    for (const Touch& t : touches) {
+      const std::uint32_t gate = ours ? e.items[t.item].gate : c.items[map.item[t.item]].gate;
+      if (gate != kNone) reasons.push_back({gate, t.group, t.item});
+    }
+    join();
+  }
+  for (std::size_t k = 1; k < touches.size(); ++k) {  // the touches of an item are next to each other
+    const Touch &x = touches[k - 1], &y = touches[k];
+    if (x.item != y.item || !x.end || !y.end || x.group == y.group) continue;
+    reasons.push_back({std::min(x.group, y.group), std::max(x.group, y.group), x.item});
+  }
+  join();
+
+  for (Touch& t : touches) t.item = devices.find(t.item);
+  std::sort(touches.begin(), touches.end(),
+            [](const Touch& x, const Touch& y) { return std::tie(x.item, x.group) < std::tie(y.item, y.group); });
+  Joined all(e.items.size() + e.net_count());
+  std::size_t loops = 0;
+  std::vector<std::uint32_t> nets_e, nets_c;
+  const auto count = [](std::vector<std::uint32_t>& nets) {
+    std::sort(nets.begin(), nets.end());
+    return static_cast<std::size_t>(std::unique(nets.begin(), nets.end()) - nets.begin());
+  };
+  for (std::size_t k = 0; k < touches.size();) {
+    const Touch& first = touches[k];
+    std::size_t connections = 0;
+    nets_e.clear();
+    nets_c.clear();
+    for (; k < touches.size() && touches[k].item == first.item && touches[k].group == first.group; ++k) {
+      if (!touches[k].gate && !touches[k].end) {
+        connections += touches[k].pins;
+        continue;
+      }
+      nets_e.push_back(touches[k].net_e);
+      nets_c.push_back(touches[k].net_c);
+    }
+    connections += std::min(count(nets_e), count(nets_c));
+    loops += connections;
+    if (all.join(first.item, static_cast<std::uint32_t>(e.items.size()) + first.group)) --loops;
+  }
+  for (std::uint32_t g = 0; g < partner.size(); ++g) {
+    if (partner[g] != kNone) loops += std::min(in_e.loops[g], in_c.loops[partner[g]]);
+  }
+  return loops;
+}
+
+}  // namespace
+
+std::size_t count_loops(const View& e, const View& c, const Alignment& map) {
+  return std::max(count_loops(e, c, map, false), count_loops(e, c, map, true));
+}
+
+std::size_t count_loops(const View& v) { return count_loops(v, v, identity(v)); }
 
 Translation translate(const View& from, const View& to) {
   Translation t;

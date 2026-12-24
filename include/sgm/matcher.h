@@ -34,8 +34,9 @@ struct Options {
   double min_score = 65;  ///< below this: no match, unless the candidate contains the example or a variant of it
   double accept = 85;     ///< this makes a variant: `likely` needs this score, `contains_variant` this coverage in percent.
   double margin = 5;      ///< `likely` also needs this lead over the next example ...
-  double evidence = 6;    ///< ... and both need this many shared connections, because small things resemble each other. What
-                          ///< shares less than half of that is not listed at all, unless it is the same. See Match::shared
+  double evidence = 5;    ///< ... and both need this many shared connections, because small things resemble each other. What
+                          ///< shares less than 40 % of that is not listed at all, unless it is the same, and neither is a
+                          ///< likeness without closed loops. 0 = list whatever has the score. See Match::shared
 
   // How hard to search
   int starts = 4;                   ///< alignment restarts per pair

@@ -588,13 +588,14 @@ double Aligner::certain_loss(std::uint32_t i, std::uint32_t j) const {
 bool Aligner::search_places(double least, std::size_t max_starts) {
   constexpr double kRound = 1e-6;
   constexpr double kReach = 0.3;  // polishing adds more than this share only if it moves to another place
+  constexpr std::size_t kBest = 10;
   const double spare = e_.total - least + kRound;
   if (bound_ < least - kRound) return false;
   struct Place {
     double loss;
     std::uint32_t i, j;
   };
-  std::vector<std::vector<Place>> places(e_.items.size());
+  std::vector<std::vector<Place>> places(e_.items.size());  // of each item, most similar surroundings first
   for (std::uint32_t i = 0; i < e_.items.size(); ++i) {
     const std::uint32_t kind = to_c_.kind[e_.items[i].kind];
     if (kind == kNone) continue;
@@ -602,6 +603,9 @@ bool Aligner::search_places(double least, std::size_t max_starts) {
       const double loss = certain_loss(i, j);
       if (loss <= spare) places[i].push_back({loss, i, j});
     }
+    std::stable_sort(places[i].begin(), places[i].end(), [&](const Place& x, const Place& y) {
+      return item_sim_[i * items_c_ + x.j] > item_sim_[i * items_c_ + y.j];
+    });
   }
 
   // Anchors are the items with the fewest places, as many as cannot be missing all at once.
@@ -610,9 +614,10 @@ bool Aligner::search_places(double least, std::size_t max_starts) {
   std::stable_sort(order.begin(), order.end(),
                    [&](std::uint32_t x, std::uint32_t y) { return places[x].size() < places[y].size(); });
   std::vector<double> left = e_.weight_on;  // on each net, without the pins of the anchors
-  std::vector<Place> starts;
-  double lost = 0;
-  for (const std::uint32_t i : order) {
+  std::size_t anchors = 0;
+  bool possible = false;
+  for (double lost = 0; anchors < order.size() && lost <= spare;) {
+    const std::uint32_t i = order[anchors++];
     lost += e_.items[i].inside;
     for (std::uint32_t x = e_.items[i].contacts; x < e_.items[i].contacts_end; ++x) {
       const Contact& contact = e_.contacts[x];
@@ -621,14 +626,21 @@ bool Aligner::search_places(double least, std::size_t max_starts) {
       left[contact.net] -= contact.count * contact.weight;
       lost += before - connections(role, role, left[contact.net]);
     }
-    starts.insert(starts.end(), places[i].begin(), places[i].end());
-    if (lost > spare) break;
+    possible = possible || !places[i].empty();
   }
-  if (starts.empty()) return false;
-  std::stable_sort(starts.begin(), starts.end(), [&](const Place& x, const Place& y) {
-    if (x.loss != y.loss) return x.loss < y.loss;
-    return item_sim_[x.i * items_c_ + x.j] > item_sim_[y.i * items_c_ + y.j];
-  });
+  if (!possible) return false;
+
+  // The best places of every item come first, because from some items the way to the rest is easier than from others.
+  // After them come all other places of the anchors.
+  std::vector<Place> starts;
+  for (std::size_t rank = 0, added = 1; added > 0; ++rank) {
+    added = 0;
+    for (std::size_t k = 0; k < (rank < kBest ? order.size() : anchors); ++k) {
+      if (rank >= places[order[k]].size()) continue;
+      starts.push_back(places[order[k]][rank]);
+      ++added;
+    }
+  }
   std::vector<Offer> heap;
   for (const Place& place : starts) {
     if (max_starts == 0 || best_.kept >= bound_ - 1e-9) break;
