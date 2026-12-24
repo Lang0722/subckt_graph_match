@@ -12,38 +12,49 @@ using namespace sgm;
 
 namespace {
 
+/// How the connections are counted that a map keeps.
+using Count = std::function<double(const Kept&)>;
+Count on(const Scale& scale) {
+  return [scale](const Kept& k) { return scale(k.all_e, k.all_c); };
+}
+double outside(const Kept& k) { return k.outside; }
+
 /// What a map of the items keeps, counted straight from the definition in view.h.
 struct Common {
   double inside = 0;          ///< stacks
   std::vector<double> nets;  ///< [p * nets of c + q] connections, if net p of e is net q of c
 };
-Common in_common(const View& e, const View& c, const std::vector<std::uint32_t>& item) {
+Common in_common(const View& e, const View& c, const std::vector<std::uint32_t>& item, const Count& count) {
   const std::size_t width = c.net_count();
-  Common out{0, std::vector<double>(e.net_count() * width, 0)};
+  Kept inside;
+  std::vector<Kept> pins(e.net_count() * width);
   for (std::size_t i = 0; i < item.size(); ++i) {
     if (item[i] == kNone) continue;
     const View::Item &x = e.items[i], &y = c.items[item[i]];
     CHECK(e.kinds[x.kind] == c.kinds[y.kind]);
-    out.inside += std::min(x.inside, y.inside);
+    inside.add_pins(std::min(x.inner, y.inner), x.inner_weight, y.inner_weight);
     for (std::uint32_t k = x.contacts; k < x.contacts_end; ++k) {
       for (std::uint32_t l = y.contacts; l < y.contacts_end; ++l) {
         const View::Contact &p = e.contacts[k], &q = c.contacts[l];
         if (e.slots[p.slot].label != c.slots[q.slot].label) continue;
-        out.nets[p.net * width + q.net] += std::min(p.count, q.count) * std::min(p.weight, q.weight);
+        pins[p.net * width + q.net].add_pins(std::min(p.count, q.count), p.weight, q.weight);
       }
     }
   }
-  for (std::size_t p = 0; p < e.net_count(); ++p) {
-    for (std::size_t q = 0; q < width; ++q) out.nets[p * width + q] = connections(e.role[p], c.role[q], out.nets[p * width + q]);
+  Common out{count(inside), {}};
+  for (std::size_t at = 0; at < pins.size(); ++at) {
+    Kept made;
+    made.add_connections(e.role[at / width], c.role[at % width], pins[at]);
+    out.nets.push_back(count(made));
   }
   return out;
 }
 
-double kept(const View& e, const View& c, const std::vector<std::uint32_t>& net, const std::vector<std::uint32_t>& item) {
-  const Common common = in_common(e, c, item);
+double kept(const View& e, const View& c, const Alignment& map, const Count& count) {
+  const Common common = in_common(e, c, map.item, count);
   double sum = common.inside;
-  for (std::size_t p = 0; p < net.size(); ++p) {
-    if (net[p] != kNone) sum += common.nets[p * c.net_count() + net[p]];
+  for (std::size_t p = 0; p < map.net.size(); ++p) {
+    if (map.net[p] != kNone) sum += common.nets[p * c.net_count() + map.net[p]];
   }
   return sum;
 }
@@ -69,8 +80,8 @@ void for_each_map(std::size_t n, std::size_t m, const std::function<bool(std::si
 }
 
 /// The most that this map of the items can keep, with any map of the nets. That one follows from the best ones for fewer nets.
-double best_with(const View& e, const View& c, const std::vector<std::uint32_t>& item) {
-  const Common common = in_common(e, c, item);
+double best_with(const View& e, const View& c, const std::vector<std::uint32_t>& item, const Count& count) {
+  const Common common = in_common(e, c, item, count);
   const std::size_t width = c.net_count(), sets = std::size_t{1} << width;
   std::vector<double> with(sets, 0);  // the best so far with this set of nets of c in use
   for (std::size_t p = 0; p < e.net_count(); ++p) {
@@ -85,11 +96,11 @@ double best_with(const View& e, const View& c, const std::vector<std::uint32_t>&
 }
 
 /// Tries every map of the items.
-double best_possible(const View& e, const View& c) {
+double best_possible(const View& e, const View& c, const Count& count) {
   double best = 0;
   for_each_map(e.items.size(), c.items.size(),
                [&](std::size_t i, std::size_t j) { return e.kinds[e.items[i].kind] == c.kinds[c.items[j].kind]; },
-               [&](const std::vector<std::uint32_t>& map) { best = std::max(best, best_with(e, c, map)); });
+               [&](const std::vector<std::uint32_t>& map) { best = std::max(best, best_with(e, c, map, count)); });
   return best;
 }
 
@@ -208,23 +219,31 @@ TEST("alignment: finds the best one, as trying everything says") {
     for (const int v : {0, 1}) {
       const View &x = e.views[v], &y = c.views[v];
       if (x.total <= 0 || y.total <= 0) continue;
-      double best = best_possible(x, y);
-      const double as_drawn = best;
-      for (const Prepared& e2 : all_e) {
-        CHECK(std::abs(e2.views[v].total - x.total) < 1e-9);
-        for (const Prepared& c2 : all_c) {
-          if (all_e.size() * all_c.size() > 1) best = std::max(best, best_possible(e2.views[v], c2.views[v]));
-        }
-      }
-      reordered += best > as_drawn + 1e-9;
       const std::string about = "test " + std::to_string(test) + ", view " + std::to_string(v);
-      CHECK(quick_bound(x, y) > best - 1e-9, about);
-      CHECK(close_bound(x, y) > best - 1e-9, about);
-      Aligner aligner(x, y);
+      const auto best_of_all = [&](const Count& count) {
+        double best = 0;
+        for (const Prepared& e2 : all_e) {
+          CHECK(std::abs(e2.views[v].total - x.total) < 1e-9);
+          for (const Prepared& c2 : all_c) best = std::max(best, best_possible(e2.views[v], c2.views[v], count));
+        }
+        return best;
+      };
+      const Scale fair = fair_scale(x, y);
+      const double best = best_of_all(on(fair)), best_e = best_of_all(on(kAsInE)), most_outside = best_possible(x, y, outside);
+      reordered += best > best_possible(x, y, on(fair)) + 1e-9;
+      CHECK(quick_bound(x, y, fair) > best - 1e-9 && close_bound(x, y, fair) > best - 1e-9, about);
+      CHECK(quick_bound(x, y, kAsInE) > best_e - 1e-9 && close_bound(x, y, kAsInE) > best_e - 1e-9, about);
+      CHECK(quick_outside_bound(x, y) > most_outside - 1e-9 && close_outside_bound(x, y) > most_outside - 1e-9, about);
+      const auto check_result = [&](const Aligner& aligner, const Scale& scale) {
+        const Alignment& map = aligner.best();
+        const View &e2 = aligner.example(), &c2 = aligner.candidate();
+        CHECK(std::abs(kept(e2, c2, map, on(scale)) - map.kept) < 1e-9, about);
+        CHECK(std::abs(kept(e2, c2, map, on(kAsInE)) - map.kept_e) < 1e-9, about);
+      };
+      Aligner aligner(x, y, fair);
       aligner.search(10 * options.starts, options.kicks);
       CHECK(aligner.best().kept < best + 1e-9, about);
-      CHECK(std::abs(kept(aligner.example(), aligner.candidate(), aligner.best().net, aligner.best().item) -
-                     aligner.best().kept) < 1e-9, about);
+      check_result(aligner, fair);
       ++pairs;
       const bool is_best = aligner.best().kept > best - 1e-9;
       const bool is_good = 50 * best / x.total + 50 * best / y.total >= options.min_score;
@@ -233,20 +252,23 @@ TEST("alignment: finds the best one, as trying everything says") {
       optimal_good += is_good && is_best;
       if (aligner.has_other_order()) {
         ++other_orders;
-        CHECK(best_with(x, y, aligner.best().item) < aligner.best().kept - 1e-9, about);
+        CHECK(best_with(x, y, aligner.best().item, on(fair)) < aligner.best().kept - 1e-9, about);
       }
 
-      // The anchored search: "no such place" is a proof.
-      for (const double least : {0.5 * x.total, 0.75 * x.total, 0.9 * x.total, best}) {
+      // The anchored search: "no such place" is a proof, whatever scale is used.
+      for (const double least : {0.5 * x.total, 0.75 * x.total, 0.9 * x.total, best_e}) {
         if (least == 0) continue;
-        Aligner anchored(x, y);
+        Aligner anchored(x, y, kAsInE);
         const bool possible = anchored.search_places(least, 1000);
-        const Alignment& a = anchored.best();
-        CHECK(std::abs(kept(anchored.example(), anchored.candidate(), a.net, a.item) - a.kept) < 1e-9, about);
+        check_result(anchored, kAsInE);
         anchored.search(0, options.kicks);
-        CHECK(anchored.best().kept < best + 1e-9, about);
-        if (best >= least) {
-          CHECK(possible, about + ", at least " + std::to_string(least) + " of " + std::to_string(best));
+        CHECK(anchored.best().kept < best_e + 1e-9, about);
+        check_result(anchored, kAsInE);
+        Aligner on_fair_scale(x, y, fair);
+        CHECK(on_fair_scale.search_places(least, 1) == possible, about);
+        check_result(on_fair_scale, fair);
+        if (best_e >= least) {
+          CHECK(possible, about + ", at least " + std::to_string(least) + " of " + std::to_string(best_e));
           ++there;
           found += anchored.best().kept >= least - 1e-6;
         } else {
@@ -280,7 +302,7 @@ TEST("alignment: transistors in series find their order in one go") {
       }
       if (inner.empty() || c.devices.size() > 80) continue;
       const Prepared drawn = prepare(clean);
-      for (int k = 0; k < 6; ++k) {
+      for (int k = 0; k < 24; ++k) {
         const int kind = k % 3;  // 0: only the order differs, 1: with a tap in the candidate, 2: in the example
         const std::uint32_t at = random.pick(inner);
         const auto with_tap = [&](Circuit out) {
@@ -292,7 +314,8 @@ TEST("alignment: transistors in series find their order in one go") {
         const Circuit same = with_tap(c), other = with_tap(redrawn(c, chains, clean, random));
         const Prepared plain = prepare(clean_up(same, options)), turned = prepare(clean_up(other, options));
         const auto kept_with = [&](const Prepared& p) {
-          Aligner aligner(kind == 2 ? p.views[1] : drawn.views[1], kind == 2 ? drawn.views[1] : p.views[1]);
+          const View &x = kind == 2 ? p.views[1] : drawn.views[1], &y = kind == 2 ? drawn.views[1] : p.views[1];
+          Aligner aligner(x, y, fair_scale(x, y));
           aligner.search(1, 0);
           return aligner.best().kept;
         };
@@ -302,7 +325,7 @@ TEST("alignment: transistors in series find their order in one go") {
     }
   }
   for (const int kind : {0, 1, 2}) {
-    CHECK(tried[kind] > 50 && found[kind] > 0.88 * tried[kind],
+    CHECK(tried[kind] > 500 && found[kind] > 0.88 * tried[kind],
           std::to_string(kind) + ": " + std::to_string(found[kind]) + " of " + std::to_string(tried[kind]));
   }
 }
@@ -320,13 +343,19 @@ TEST("alignment: scores of real circuits are what their maps keep, and within th
       const std::string about = e.circuit.source->name + " and " + c.circuit.source->name;
       for (const int v : {0, 1}) {
         const View &x = e.views[v], &y = c.views[v];
-        CHECK(close_bound(x, y) <= std::min(x.total, y.total) + 1e-9, about);
-        Aligner aligner(x, y);
+        const Scale fair = fair_scale(x, y), in_c{0, 1};
+        CHECK(quick_bound(x, y, kAsInE) <= x.total + 1e-9 && close_bound(x, y, kAsInE) <= x.total + 1e-9, about);
+        CHECK(quick_bound(x, y, in_c) <= y.total + 1e-9 && close_bound(x, y, in_c) <= y.total + 1e-9, about);
+        Aligner aligner(x, y, fair);
         aligner.search(2, 2);
         const Alignment& a = aligner.best();
+        const Kept there = count_kept(aligner.example(), aligner.candidate(), a);
         CHECK(same_maps(x, y, a), about);
-        CHECK(std::abs(kept(aligner.example(), aligner.candidate(), a.net, a.item) - a.kept) < 1e-9, about);
-        CHECK(a.kept <= std::min(quick_bound(x, y), close_bound(x, y)) + 1e-9, about);
+        CHECK(std::abs(kept(aligner.example(), aligner.candidate(), a, on(fair)) - a.kept) < 1e-9, about);
+        CHECK(std::abs(there.all_e - a.kept_e) < 1e-9 && std::abs(fair(there.all_e, there.all_c) - a.kept) < 1e-9, about);
+        CHECK(a.kept <= std::min(quick_bound(x, y, fair), close_bound(x, y, fair)) + 1e-9, about);
+        CHECK(a.kept_e <= std::min(quick_bound(x, y, kAsInE), close_bound(x, y, kAsInE)) + 1e-9, about);
+        CHECK(there.outside <= std::min(quick_outside_bound(x, y), close_outside_bound(x, y)) + 1e-9, about);
       }
     }
   }
@@ -346,16 +375,16 @@ TEST("alignment: finds a changed example in a large circuit") {
       const Prepared alone = prepare(clean_up(other, options)), c = prepare(clean_up(large, options));
       const View &x = e.views[0], &y = c.views[0];
       const double least = 0.75 * x.total;
-      Aligner small(x, alone.views[0]);
+      Aligner small(x, alone.views[0], kAsInE);
       small.search(10, 30);
       // So much is there, at least. What is around it can change the role of a net or open a gate, which is worth less than
       // one connection.
       const double kept = small.best().kept - 0.5;
       if (kept < least) continue;
       ++tried;
-      Aligner aligner(x, y);
+      Aligner aligner(x, y, fair_scale(x, y));
       CHECK(aligner.search_places(least, 100'000), large.name);
-      const bool good = aligner.best().kept > kept - 1e-6;
+      const bool good = aligner.best().kept_e > kept - 1e-6;
       found += good;
       if (!good) missed += " " + example.name;
     }

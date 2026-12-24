@@ -275,6 +275,12 @@ struct Contest {
   double score() const { return factor * scoring->score(); }
 };
 
+/// Is this share of the example there, also of what lies outside its ordinary gates?
+template <class T>  // Finding or Limit
+bool is_nearly_all(const T& found, const Prepared& example, double least) {
+  return found.coverage >= least && found.shared >= least * example.views[0].outside;
+}
+
 }  // namespace
 
 /// The connections in common that say something. If the example itself is hardly more than a gate, the gates of the
@@ -292,18 +298,18 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
   const Verdict verdict = entry.finding.verdict;
   const double all = topologies[entry.topology].normal.usual.views[0].outside;
   const double shared = evidence(entry) + kRound, least = kLeastShare * options.evidence;
+  const bool is_gate = all < least;  // the example is hardly more than one
   const bool good = entry.finding.score >= options.min_score;
   if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good || !entry.swapped;
   if (verdict == Verdict::contains) {
-    if (all < least) return good && !entry.swapped;  // hardly more than a gate, but it really is there
+    if (is_gate) return good && !entry.swapped;  // it really is there
     const double enough = entry.finding.loose ? options.evidence : std::min(all, options.evidence);
     return shared >= least && (good || shared >= enough);
   }
   const std::size_t needed = options.evidence > 0 ? std::min(topologies[entry.topology].loops, kLoops) : 0;
   const bool closed = entry.finding.loops >= needed;
   if (verdict == Verdict::contains_variant) return closed && shared >= options.evidence;
-  if (verdict == Verdict::part_of && all < least) return false;  // a piece of a gate
-  return good && shared >= least && (closed || entry.finding.score >= options.accept);
+  return good && shared >= (is_gate ? options.evidence : least) && (closed || entry.finding.score >= options.accept);
 }
 
 Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
@@ -424,7 +430,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     const double factor = p.swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
     const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
     const auto may_be_similar = [&](const Limit& limit) { return factor * limit.score >= options.min_score; };
-    const auto may_hold_variant = [&](const Limit& limit) { return enough && limit.coverage >= least; };
+    const auto may_hold_variant = [&](const Limit& limit) { return enough && is_nearly_all(limit, e, least); };
     const Limit rough = quick_limit(e, c);
     if (!may_be_similar(rough) && !may_hold_variant(rough)) continue;
     Contest contest{p.topology, p.swapped, factor, false, std::make_unique<Scoring>(e, c)};
@@ -463,8 +469,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   for (const Contest& x : contests) {
     if (x.score() <= 0 || (x.score() < options.min_score && !x.inside)) continue;
     Finding f = x.scoring->finding();
-    const double outside = topologies[x.topology].normal.usual.views[0].outside, least = options.accept / 100 / x.factor;
-    const bool nearly_all = f.coverage >= least && f.shared >= least * outside;
+    const bool nearly_all = is_nearly_all(f, topologies[x.topology].normal.usual, options.accept / 100 / x.factor);
     if (nearly_all && x.score() < options.accept) f.verdict = Verdict::contains_variant;
     offer(x.topology, x.swapped, std::move(f));
   }

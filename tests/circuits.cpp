@@ -5,12 +5,14 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 
 #include "sgm/spice.h"
 
 namespace check {
 
 using sgm::Circuit;
+using sgm::CircuitBuilder;
 using sgm::Device;
 using sgm::Role;
 using NetId = std::uint32_t;
@@ -59,6 +61,13 @@ std::vector<Circuit> whole_library() {
     for (Circuit& c : library(file)) out.push_back(std::move(c));
   }
   return out;
+}
+
+Circuit from_library(const std::string& name) {
+  for (Circuit& c : whole_library()) {
+    if (c.name == name) return std::move(c);
+  }
+  throw std::runtime_error("no circuit " + name);
 }
 
 Circuit shuffled(const Circuit& circuit, Random& random) {
@@ -404,6 +413,28 @@ Circuit hidden(const Circuit& inner, const std::vector<Circuit>& others, std::si
   Circuit out = embedded(inner, around, random);
   out.name = inner.name + " among others";
   return out;
+}
+
+Circuit drawn(const std::string& name, const std::string& pins, const std::vector<std::string>& devices) {
+  const auto words = [](const std::string& text) {
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string word; in >> word;) out.push_back(word);
+    return out;
+  };
+  CircuitBuilder c(name);
+  for (const std::string& pin : words(pins)) c.port(pin);
+  for (const std::string& device : devices) {
+    std::vector<std::string> nets = words(device);
+    const std::string type = nets[0], number = std::to_string(&device - devices.data());
+    double size = 0;
+    if (std::isdigit(static_cast<unsigned char>(nets.back()[0]))) {
+      size = std::stod(nets.back());
+      nets.pop_back();
+    }
+    c.device(type, type + "_" + number, {nets.begin() + 1, nets.end()}, size);
+  }
+  return c.build();
 }
 
 }  // namespace check

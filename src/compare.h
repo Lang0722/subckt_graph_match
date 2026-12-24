@@ -47,7 +47,7 @@ struct Finding {
   Keep version_e = Keep::what_works, version_c = Keep::what_works;  ///< which nets and parts of the two circuits these are
   double score = 0, coverage = 0, purity = 0;
   double shared = 0;    ///< connections in common that do not lie inside an ordinary gate
-  double shared_c = 0;  ///< the same if only the gates of the candidate matter. Not filled in if it is a part of the example
+  double shared_c = 0;  ///< the same if only the gates of the candidate matter
   std::size_t loops = 0;  ///< closed loops in common, see count_loops(). Not filled in if the example is there as a whole
   bool loose = false;   ///< one is inside the other, but with pins tied together or with other devices on inner nets
   std::vector<NetId> tapped;  ///< these inner nets, of the one that is inside
@@ -81,6 +81,7 @@ bool is_inside_untied(const Version& example, const Version& candidate, double e
 struct Limit {
   double score = 0;     ///< 0..100
   double coverage = 0;  ///< 0..1
+  double shared = 0;    ///< see Finding::shared
 };
 /// Fast, but not as close as Scoring::limit().
 Limit quick_limit(const Prepared& example, const Prepared& candidate);
@@ -102,8 +103,8 @@ class Scoring {
 
   const Prepared& e_;
   const Prepared& c_;
-  double weight_[2];  // of a connection, in points of the score
-  double bound_[2];   // on the score
+  double weight_[2];  // of a connection, in points of the score. 0 if there is nothing to see in this view
+  Limit limit_[2];
   std::unique_ptr<Aligner> aligner_[2];
   int best_ = 0;
   double score_ = 0;

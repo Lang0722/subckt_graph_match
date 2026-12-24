@@ -11,7 +11,7 @@ namespace {
 
 /// Every circuit is aligned with itself.
 Alignment identity(const View& v) {
-  Alignment self{v.total, std::vector<std::uint32_t>(v.nets.size()), std::vector<std::uint32_t>(v.items.size())};
+  Alignment self{v.total, v.total, std::vector<std::uint32_t>(v.nets.size()), std::vector<std::uint32_t>(v.items.size())};
   std::iota(self.net.begin(), self.net.end(), 0u);
   std::iota(self.item.begin(), self.item.end(), 0u);
   return self;
@@ -50,6 +50,10 @@ class Joined {
 };
 
 }  // namespace
+
+double View::Sizes::sum() const {
+  return std::accumulate(nets.begin(), nets.end(), 0.0) + std::accumulate(stacks.begin(), stacks.end(), 0.0);
+}
 
 View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   View v;
@@ -117,6 +121,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   v.weight_on.assign(v.nets.size(), 0);
   v.count.assign(v.nets.size() * v.slots.size(), 0);
   v.weight.assign(v.nets.size() * v.slots.size(), 0);
+  v.most_weight.assign(v.nets.size() * v.slots.size(), 0);
   v.user_first.assign(v.nets.size() * v.slots.size() + 1, 0);
   for (const Draft& d : drafts) {
     if (v.items.empty() || v.kinds[v.items.back().kind] != d.label) {
@@ -125,8 +130,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     const auto kind = static_cast<std::uint32_t>(v.kind_first.size() - 1);
     const std::uint32_t gate = gates[parts[d.parts].unit];
     View::Item item{kind, static_cast<std::uint32_t>(v.contacts.size()), 0, d.parts, d.parts_end,
-                    static_cast<std::uint32_t>(d.pins.size()), gate,
-                    (d.parts_end - d.parts - 1) * (gate == kNone ? 1.0 : 0.5)};
+                    static_cast<std::uint32_t>(d.pins.size()), gate, d.parts_end - d.parts - 1, gate == kNone ? 1.0 : 0.5};
     auto slot = static_cast<std::uint32_t>(
         std::lower_bound(slots.begin(), slots.end(), std::make_pair(kind, std::uint32_t{0})) - slots.begin());
     for (std::size_t i = 0; i < d.pins.size(); ++i) {
@@ -144,7 +148,6 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     }
     item.contacts_end = static_cast<std::uint32_t>(v.contacts.size());
     v.items.push_back(item);
-    if (item.inside > 0) v.inside.push_back(item.inside);
   }
   v.kind_first.push_back(static_cast<std::uint32_t>(v.items.size()));
   std::partial_sum(v.user_first.begin(), v.user_first.end(), v.user_first.begin());
@@ -169,6 +172,7 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
       const std::size_t at = contact.net * slots.size() + contact.slot;
       v.users[fill[at]++] = {i, contact.count, contact.weight};
       v.weight[at] += contact.count * contact.weight;
+      v.most_weight[at] = std::max(v.most_weight[at], contact.weight);
       v.weight_on[contact.net] += contact.count * contact.weight;
     }
   }
@@ -186,11 +190,10 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
   std::iota(alike.begin(), alike.end(), 0u);
   const auto compare = [&](std::uint32_t x, std::uint32_t y) {  // < 0, 0 or > 0
     if (v.role[x] != v.role[y]) return v.role[x] < v.role[y] ? -1 : 1;
-    const auto a = v.weight.begin() + static_cast<std::ptrdiff_t>(x * v.slots.size()),
-               b = v.weight.begin() + static_cast<std::ptrdiff_t>(y * v.slots.size());
-    for (std::size_t s = 0; s < v.slots.size(); ++s) {
-      const auto k = static_cast<std::ptrdiff_t>(s);
-      if (a[k] != b[k]) return a[k] < b[k] ? -1 : 1;
+    for (std::size_t a = x * v.slots.size(), b = y * v.slots.size(), s = 0; s < v.slots.size(); ++a, ++b, ++s) {
+      if (v.count[a] != v.count[b]) return v.count[a] < v.count[b] ? -1 : 1;
+      if (v.weight[a] != v.weight[b]) return v.weight[a] < v.weight[b] ? -1 : 1;
+      if (v.most_weight[a] != v.most_weight[b]) return v.most_weight[a] < v.most_weight[b] ? -1 : 1;
     }
     return 0;
   };
@@ -200,13 +203,24 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     ++v.profiles.back().count;
   }
 
-  for (std::size_t n = 0; n < v.nets.size(); ++n) v.wiring.push_back(connections(v.role[n], v.role[n], v.weight_on[n]));
-  v.total = std::accumulate(v.wiring.begin(), v.wiring.end(), 0.0) +
-            std::accumulate(v.inside.begin(), v.inside.end(), 0.0);
-  std::sort(v.wiring.begin(), v.wiring.end(), std::greater<>());
-  std::sort(v.inside.begin(), v.inside.end(), std::greater<>());
-
-  v.outside = count_kept(v, v, identity(v)).outside;
+  for (std::size_t n = 0; n < v.nets.size(); ++n) {
+    const auto made_by = [&](double pins) { return connections(v.role[n], v.role[n], pins); };
+    v.sizes.nets.push_back(made_by(v.weight_on[n]));
+    v.sizes_full.nets.push_back(made_by(v.pins_on[n]));
+    v.sizes_outside.nets.push_back(made_by(2 * v.weight_on[n] - v.pins_on[n]));  // see Kept::add_pins()
+  }
+  for (const View::Item& item : v.items) {
+    if (item.inner == 0) continue;
+    v.sizes.stacks.push_back(item.inner * item.inner_weight);
+    v.sizes_full.stacks.push_back(item.inner);
+    v.sizes_outside.stacks.push_back(item.inner * (2 * item.inner_weight - 1));
+  }
+  v.total = v.sizes.sum();
+  v.outside = v.sizes_outside.sum();
+  for (View::Sizes* sizes : {&v.sizes, &v.sizes_full, &v.sizes_outside}) {
+    std::sort(sizes->nets.begin(), sizes->nets.end(), std::greater<>());
+    std::sort(sizes->stacks.begin(), sizes->stacks.end(), std::greater<>());
+  }
   return v;
 }
 
@@ -241,8 +255,7 @@ Kept count_kept(const View& e, const View& c, const Alignment& map) {
   for (std::size_t i = 0; i < map.item.size(); ++i) {
     if (map.item[i] == kNone) continue;
     const View::Item &a = e.items[i], &b = c.items[map.item[i]];
-    const std::uint32_t depth_a = a.parts_end - a.parts - 1, depth_b = b.parts_end - b.parts - 1;
-    if (depth_a > 0 && depth_b > 0) out.add_pins(std::min(depth_a, depth_b), a.inside / depth_a, b.inside / depth_b);
+    out.add_pins(std::min(a.inner, b.inner), a.inner_weight, b.inner_weight);
     for_each_kept(e, c, map, i, [&](const View::Contact& p, const View::Contact& q) {
       on[p.net].add_pins(std::min(p.count, q.count), p.weight, q.weight);
     });
@@ -440,16 +453,19 @@ Translation translate(const View& from, const View& to) {
 
 namespace {
 
+/// The most that two lists of sizes can have in common.
 double overlap(const std::vector<double>& a, const std::vector<double>& b) {
   double sum = 0;
   for (std::size_t i = 0; i < std::min(a.size(), b.size()); ++i) sum += std::min(a[i], b[i]);
   return sum;
 }
 
-/// Bounds for pairs of nets.
+/// Bounds for pairs of nets. `most(a, b)` is the most that the pins in one slot can add, if they are at place a in the
+/// tables of e, and at place b in those of c.
+template <class Most>
 class NetBound {
  public:
-  NetBound(const View& e, const View& c) : e_(e), c_(c) {
+  NetBound(const View& e, const View& c, Most most) : e_(e), c_(c), most_(std::move(most)) {
     const Translation t = translate(e, c);
     for (std::size_t s = 0; s < t.slot.size(); ++s) {
       if (t.slot[s] != kNone) slots_.emplace_back(s, t.slot[s]);
@@ -457,47 +473,80 @@ class NetBound {
   }
   /// No alignment can keep more connections than this on net p of e and net q of c.
   double operator()(std::size_t p, std::size_t q) const {
-    const double *const a = e_.weight.data() + p * e_.slots.size(), *const b = c_.weight.data() + q * c_.slots.size();
     double common = 0;
-    for (const auto& [s, k] : slots_) common += std::min(a[s], b[k]);
+    for (const auto& [s, k] : slots_) common += most_(p * e_.slots.size() + s, q * c_.slots.size() + k);
     return connections(e_.role[p], c_.role[q], common);
+  }
+  /// On all nets together: each has one partner at most, on either side.
+  double sum() const {
+    std::vector<double> best(c_.profiles.size(), 0);
+    double rows = 0, columns = 0;
+    for (const View::Profile& p : e_.profiles) {
+      double row = 0;
+      for (std::size_t k = 0; k < c_.profiles.size(); ++k) {
+        const double kept = (*this)(p.net, c_.profiles[k].net);
+        row = std::max(row, kept);
+        best[k] = std::max(best[k], kept);
+      }
+      rows += p.count * row;
+    }
+    for (std::size_t k = 0; k < c_.profiles.size(); ++k) columns += c_.profiles[k].count * best[k];
+    return std::min(rows, columns);
   }
 
  private:
   const View &e_, &c_;
+  const Most most_;
   std::vector<std::pair<std::size_t, std::size_t>> slots_;  // that exist on both sides
 };
 
+/// For what is kept on this scale: as many pins as both have, the heaviest ones on either side.
+auto net_bound(const View& e, const View& c, const Scale& scale) {
+  return NetBound(e, c, [&e, &c, scale](std::size_t a, std::size_t b) {
+    const std::uint32_t pins = std::min(e.count[a], c.count[b]);
+    return scale(std::min(e.weight[a], pins * e.most_weight[a]), std::min(c.weight[b], pins * c.most_weight[b]));
+  });
+}
+
 }  // namespace
 
-double quick_bound(const View& e, const View& c) { return overlap(e.wiring, c.wiring) + overlap(e.inside, c.inside); }
+Scale fair_scale(const View& e, const View& c) {
+  const double sum = e.total + c.total;
+  return sum > 0 ? Scale{c.total / sum, e.total / sum} : Scale{0.5, 0.5};
+}
 
-std::vector<double> bound_per_net(const View& e, const View& c) {
-  const NetBound bound(e, c);
+double quick_bound(const View& e, const View& c, const Scale& scale) {
+  const auto common = [](const View::Sizes& a, const View::Sizes& b) {
+    return overlap(a.nets, b.nets) + overlap(a.stacks, b.stacks);
+  };
+  return scale(common(e.sizes, c.sizes_full), common(e.sizes_full, c.sizes));
+}
+
+double close_bound(const View& e, const View& c, const Scale& scale) {
+  const double stacks =
+      scale(overlap(e.sizes.stacks, c.sizes_full.stacks), overlap(e.sizes_full.stacks, c.sizes.stacks));
+  return net_bound(e, c, scale).sum() + stacks;
+}
+
+double quick_outside_bound(const View& e, const View& c) {
+  return overlap(e.sizes_outside.nets, c.sizes_outside.nets) + overlap(e.sizes_outside.stacks, c.sizes_outside.stacks);
+}
+
+double close_outside_bound(const View& e, const View& c) {
+  const auto most = [&](std::size_t a, std::size_t b) {
+    return std::min(2 * e.weight[a] - e.count[a], 2 * c.weight[b] - c.count[b]);
+  };
+  return NetBound(e, c, most).sum() + overlap(e.sizes_outside.stacks, c.sizes_outside.stacks);
+}
+
+std::vector<double> bound_per_net(const View& e, const View& c, const Scale& scale) {
+  const auto bound = net_bound(e, c, scale);
   std::vector<double> out;
   out.reserve(e.net_count() * c.net_count());
   for (std::size_t p = 0; p < e.net_count(); ++p) {
     for (std::size_t q = 0; q < c.net_count(); ++q) out.push_back(bound(p, q));
   }
   return out;
-}
-
-double close_bound(const View& e, const View& c) {
-  // Every net has one partner at most, on either side.
-  const NetBound bound(e, c);
-  std::vector<double> best(c.profiles.size(), 0);
-  double rows = 0, columns = 0;
-  for (const View::Profile& p : e.profiles) {
-    double row = 0;
-    for (std::size_t k = 0; k < c.profiles.size(); ++k) {
-      const double kept = bound(p.net, c.profiles[k].net);
-      row = std::max(row, kept);
-      best[k] = std::max(best[k], kept);
-    }
-    rows += p.count * row;
-  }
-  for (std::size_t k = 0; k < c.profiles.size(); ++k) columns += c.profiles[k].count * best[k];
-  return std::min(rows, columns) + overlap(e.inside, c.inside);
 }
 
 }  // namespace sgm

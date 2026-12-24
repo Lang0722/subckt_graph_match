@@ -10,7 +10,8 @@
 
 namespace sgm {
 
-/// Searches for the net map and the device map that keep the most connections.
+/// Searches for the net map and the device map that keep the most connections, on a given scale. On the fair one, those are
+/// the maps with the best score.
 ///
 ///  1. A similarity of every pair of nets and every pair of items is spread through both graphs.
 ///  2. From a promising pair of items, the maps grow outwards along the wiring.
@@ -30,15 +31,16 @@ namespace sgm {
 /// The same input always gives the same result.
 class Aligner {
  public:
-  Aligner(const View& example, const View& candidate);
+  Aligner(const View& example, const View& candidate, const Scale& scale);
 
   /// Can be called again to search on. Stops early once the upper bound is reached.
   void search(int starts, int kicks);
 
-  /// Looks for the places in the candidate where at least `least` connections of the example are kept. If only the rest may
-  /// be lost, some items cannot all be missing: they are the anchors. Every place where an anchor can be, for all that its
-  /// pins say, is a start, after the most promising places of all other items. So whatever keeps that much has at least one
-  /// pair of items in common with a start. Returns false if there is no such place. That is a proof.
+  /// Looks for the places in the candidate where at least `least` connections of the example are kept, as they count in the
+  /// example. If only the rest may be lost, some items cannot all be missing: they are the anchors. Every place where an
+  /// anchor can be, for all that its pins say, is a start, after the most promising places of all other items. So whatever
+  /// keeps that much has at least one pair of items in common with a start. Returns false if there is no such place. That is
+  /// a proof.
   bool search_places(double least, std::size_t max_starts);
 
   const Alignment& best() const { return best_; }
@@ -53,6 +55,10 @@ class Aligner {
   enum class Pins : std::uint8_t { all, ends, others };
   struct Tie {
     std::uint32_t p, q;  ///< net of the example, net of the candidate
+  };
+  /// What pins in common count for: on the scale, and in the example.
+  struct Worth {
+    double all = 0, in_e = 0;
   };
   struct Offer {
     double value;
@@ -78,14 +84,17 @@ class Aligner {
   double promise(std::uint32_t i, std::uint32_t j, std::vector<Tie>* ties);
   void offer_neighbours(std::uint32_t p, std::uint32_t q, std::vector<Offer>& heap);
 
+  template <class A, class B>
+  Worth shared(const A& a, const B& b) const;
+  Worth inside(const View::Item& a, const View::Item& b) const;
   double gain(std::uint32_t i, std::uint32_t j, Pins pins = Pins::all) const;
   double background(const View::Item& a, const View::Item& b) const;
   void pair_items();
   void pair_series();
   void pair_nets();
   void count_votes();
-  double kept() const;
-  double polish();
+  Worth kept() const;
+  Worth polish();
 
   std::uint64_t random();
   bool chance(double p) { return static_cast<double>(random() >> 11) * 0x1p-53 < p; }
@@ -96,11 +105,13 @@ class Aligner {
 
   View e_, c_;
   Translation to_c_;
+  const Scale scale_;
   std::size_t nets_c_, items_c_;
   double bound_;
   std::vector<float> value_;       // [p * nets_c_ + q] value of a shared pin of weight 1 on these two nets, 0 = impossible
   std::vector<float> best_value_;  // [p] largest value in the row
   std::vector<double> most_;       // [p * nets_c_ + q] no alignment keeps more connections on this pair of nets
+  std::vector<double> most_in_e_;  // [p * nets_c_ + q] the same as they count in the example. Only search_places() needs it
   std::vector<double> wiring_;     // [p] all connections of a net of the example
   std::vector<std::uint32_t> series_e_, series_c_;  // [item] number of its series, or kNone
   std::vector<float> net_sim_;     // [p * nets_c_ + q] similarity 0..1
@@ -112,7 +123,7 @@ class Aligner {
   Order as_drawn_, best_order_;
   // the maps that are being worked on, and their reverse
   std::vector<std::uint32_t> net_, net_back_, item_, item_back_;
-  std::vector<double> votes_;         // [p * nets_c_ + q] weight of the paired items' pins that would sit on these two nets
+  std::vector<Worth> votes_;          // [p * nets_c_ + q] weight of the paired items' pins that would sit on these two nets
   std::vector<std::size_t> voted_;    // the entries of votes_ that are not 0
   // scratch
   std::vector<Tie> ties_, fresh_;

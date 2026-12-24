@@ -36,8 +36,8 @@ const char* const kOtherStack = "at least one series stack has another order, or
 /// Fills in how much the two circuits have in common.
 void rate(Finding& out, const View& e, const View& c, const Alignment& map) {
   const Kept kept = count_kept(e, c, map);
-  out.coverage = kept.all / e.total;
-  out.purity = kept.all / c.total;
+  out.coverage = kept.all_e / e.total;
+  out.purity = kept.all_c / c.total;
   out.score = 50 * (out.coverage + out.purity);
   out.shared = kept.outside;
   out.shared_c = kept.outside_c;
@@ -112,13 +112,9 @@ class Inside {
     }
   }
 
-  /// What the smaller circuit explains of the bigger one, counted there, transistor by transistor. That two of its nets are
-  /// tied together in the bigger one is not explained.
-  struct Explained {
-    double share = 0;  ///< of all connections of the bigger one
-    Kept kept;         ///< e is the smaller circuit, c the bigger one
-  };
-  Explained explained() const {
+  /// What the smaller circuit (e) explains of the bigger one (c), counted transistor by transistor of the bigger one. That
+  /// two of its nets are tied together there is not explained.
+  Kept explained() const {
     const View &a = small_.usual.views[1], &b = big_.usual.views[1];
     const std::vector<std::uint32_t> item_a = items_of_units(small_.usual, a), item_b = items_of_units(big_.usual, b);
     std::vector<char> is_whole(b.items.size(), 1);  // all of its devices have a partner
@@ -128,17 +124,9 @@ class Inside {
       units[item_b[u]].insert(units[item_b[u]].end(), units_at_[u].begin(), units_at_[u].end());
     }
 
-    struct Pins {
-      double all = 0;  // as they count in the bigger one
-      Kept kept;
-      void add(double count, double in_small, double in_big) {
-        all += count * in_big;
-        kept.add_pins(count, in_small, in_big);
-      }
-    };
     const std::vector<CleanNet>& nets = small_.used.circuit.nets;
-    std::vector<Pins> on(nets.size());        // nets of the smaller circuit
-    std::vector<Pins> inner(b.net_count());  // nets of the bigger one inside a stack that has another order here
+    std::vector<Kept> on(nets.size());        // nets of the smaller circuit
+    std::vector<Kept> inner(b.net_count());  // nets of the bigger one inside a stack that has another order here
     for (std::uint32_t i = 0; i < b.items.size(); ++i) {
       if (!is_whole[i]) continue;
       for (std::uint32_t k = b.items[i].contacts; k < b.items[i].contacts_end; ++k) {
@@ -153,21 +141,16 @@ class Inside {
         }
         if (pins.empty() && !here.empty()) pins.emplace_back(here[0], contact.weight);
         for (const auto& [n, weight] : pins) {
-          on[n].add(static_cast<double>(contact.count) / static_cast<double>(pins.size()), weight, contact.weight);
+          on[n].add_pins(static_cast<double>(contact.count) / static_cast<double>(pins.size()), weight, contact.weight);
         }
-        if (pins.empty()) inner[contact.net].add(contact.count, contact.weight, contact.weight);
+        if (pins.empty()) inner[contact.net].add_pins(contact.count, contact.weight, contact.weight);
       }
     }
-    Explained out;
+    Kept out;
     for (std::uint32_t q = 0; q < b.net_count(); ++q) {
-      const auto add = [&](Role role, const Pins& pins) {
-        out.share += connections(role, b.role[q], pins.all);
-        out.kept.add_connections(role, b.role[q], pins.kept);
-      };
-      add(b.role[q], inner[q]);
-      for (const NetId n : nets_at_[b.nets[q]]) add(nets[n].role, on[n]);
+      out.add_connections(b.role[q], b.role[q], inner[q]);
+      for (const NetId n : nets_at_[b.nets[q]]) out.add_connections(nets[n].role, b.role[q], on[n]);
     }
-    out.share = b.total > 0 ? out.share / b.total : 0;
     return out;
   }
 
@@ -180,8 +163,9 @@ class Inside {
         if (usual_net_[n] != kNone) net[usual_net_[n]] = q;
       }
     }
-    Alignment map{0, {}, std::vector<std::uint32_t>(a.items.size(), kNone)};
+    Alignment map;
     for (const NetId n : a.nets) map.net.push_back(net[n]);
+    map.item.assign(a.items.size(), kNone);
     const std::vector<std::uint32_t> item_a = items_of_units(small_.usual, a), item_b = items_of_units(big_.usual, b);
     for (std::uint32_t u = 0; u < item_b.size(); ++u) {
       const auto it = std::find_if(units_at_[u].begin(), units_at_[u].end(),
@@ -232,11 +216,12 @@ class Inside {
 void rate_proof(Finding& out, const Version& small, const Version& big) {
   const bool flip = out.verdict == Verdict::part_of;
   const Inside inside(small, big, out);
-  const auto [share, there] = inside.explained();
+  const Kept there = inside.explained();
+  const double all = big.usual.views[1].total, share = all > 0 ? there.all_c / all : 0;
   // Devices that are merged in one of the circuits need not be merged in the other. So both are asked.
   const Kept here = count_kept(small.usual.views[1], big.usual.views[1], inside.alignment(1));
   out.shared = std::max(here.outside, there.outside);
-  if (!flip) out.shared_c = std::max(here.outside_c, there.outside_c);
+  out.shared_c = flip ? std::max(here.outside_e, there.outside_e) : std::max(here.outside_c, there.outside_c);
   for (int v = 0; flip && v < 2; ++v) {  // see Scoring::finding()
     out.loops = std::max(out.loops, count_loops(small.usual.views[v], big.usual.views[v], inside.alignment(v)));
   }
@@ -412,38 +397,46 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out, double e
 
 // -- scoring ----------------------------------------------------------------------------------------------------------
 
+namespace {
+
+/// What a connection on the fair scale adds to the score.
+double points(const View& e, const View& c) { return 50 / e.total + 50 / c.total; }
+
+std::unique_ptr<Aligner> new_aligner(const View& e, const View& c) {
+  return std::make_unique<Aligner>(e, c, fair_scale(e, c));
+}
+
+Limit best_of(const Limit& x, const Limit& y) {
+  return {std::max(x.score, y.score), std::max(x.coverage, y.coverage), std::max(x.shared, y.shared)};
+}
+
+}  // namespace
+
 Limit quick_limit(const Prepared& e, const Prepared& c) {
   Limit out;
   for (const int v : {0, 1}) {
     const View &a = e.views[v], &b = c.views[v];
     if (a.total <= 0 || b.total <= 0) continue;
-    const double kept = quick_bound(a, b);
-    out.score = std::max(out.score, 50 * kept / a.total + 50 * kept / b.total);
-    out.coverage = std::max(out.coverage, kept / a.total);
+    out = best_of(out, {points(a, b) * quick_bound(a, b, fair_scale(a, b)), quick_bound(a, b, kAsInE) / a.total,
+                        quick_outside_bound(a, b)});
   }
   return out;
 }
 
 Scoring::Scoring(const Prepared& example, const Prepared& candidate) : e_(example), c_(candidate) {
-  const bool stacks = !e_.views[0].inside.empty() || !c_.views[0].inside.empty();
+  const bool stacks = !e_.views[0].sizes.stacks.empty() || !c_.views[0].sizes.stacks.empty();
   for (const int v : {0, 1}) {
     const View &a = e_.views[v], &b = c_.views[v];
-    weight_[v] = bound_[v] = 0;
+    weight_[v] = 0;
     if (a.total <= 0 || b.total <= 0 || (v == 1 && !stacks)) continue;  // without stacks both views are the same
-    weight_[v] = 50 / a.total + 50 / b.total;
-    bound_[v] = weight_[v] * std::min(quick_bound(a, b), close_bound(a, b));
+    weight_[v] = points(a, b);
+    const auto most = [&](const Scale& scale) { return std::min(quick_bound(a, b, scale), close_bound(a, b, scale)); };
+    limit_[v] = {weight_[v] * most(fair_scale(a, b)), most(kAsInE) / a.total,
+                 std::min(quick_outside_bound(a, b), close_outside_bound(a, b))};
   }
 }
 
-Limit Scoring::limit() const {
-  Limit out;
-  for (const int v : {0, 1}) {
-    if (weight_[v] == 0) continue;
-    out.score = std::max(out.score, bound_[v]);
-    out.coverage = std::max(out.coverage, bound_[v] / weight_[v] / e_.views[v].total);
-  }
-  return out;
-}
+Limit Scoring::limit() const { return best_of(limit_[0], limit_[1]); }
 
 void Scoring::take_best(int v) {
   const double score = weight_[v] * aligner_[v]->best().kept;
@@ -454,8 +447,8 @@ void Scoring::take_best(int v) {
 
 void Scoring::search(int starts, int kicks) {
   for (const int v : {0, 1}) {
-    if (bound_[v] <= score_) continue;
-    if (aligner_[v] == nullptr) aligner_[v] = std::make_unique<Aligner>(e_.views[v], c_.views[v]);
+    if (limit_[v].score <= score_) continue;
+    if (aligner_[v] == nullptr) aligner_[v] = new_aligner(e_.views[v], c_.views[v]);
     aligner_[v]->search(starts, kicks);
     take_best(v);
   }
@@ -467,12 +460,12 @@ bool Scoring::search_places(double share, int kicks) {
   bool found = false;
   for (const int v : {0, 1}) {
     const double all = e_.views[v].total, least = share * all;
-    if (weight_[v] == 0 || bound_[v] < weight_[v] * least) continue;
-    if (aligner_[v] == nullptr) aligner_[v] = std::make_unique<Aligner>(e_.views[v], c_.views[v]);
+    if (weight_[v] == 0 || limit_[v].coverage < share) continue;
+    if (aligner_[v] == nullptr) aligner_[v] = new_aligner(e_.views[v], c_.views[v]);
     if (!aligner_[v]->search_places(least, kMostStarts)) continue;
-    const double kept = aligner_[v]->best().kept;
+    const double kept = aligner_[v]->best().kept_e;
     if (kept < least && kept >= least - kNear * all) aligner_[v]->search(0, kicks);
-    found = found || aligner_[v]->best().kept >= least;
+    found = found || aligner_[v]->best().kept_e >= least;
     take_best(v);
   }
   return found;

@@ -1,13 +1,17 @@
 // A circuit as a list of items on nets: the form in which two circuits are aligned and scored.
 //
 // What is counted are connections. A signal net that joins k pins makes k - 1 of them, so a lone pin proves nothing. A
-// pin on a supply counts one half, because every circuit has many of those. An alignment of two circuits is worth as
-// many connections as it keeps.
+// pin on a supply counts one half, because every circuit has many of those. If the net is a supply in one circuit and a
+// signal in the other, say behind a power switch, its pins still sit together. All that is lost is that it is the supply.
 //
 // Connections inside an ordinary CMOS gate count half as well: that the two transistors of an input share a net, and that
 // the output is where N meets P, is true for every inverter, NAND and AOI in the world. What tells logic circuits apart
 // is how their gates are connected with each other, and that counts in full. When it comes to whether two circuits have
 // anything to do with each other at all, the insides of ordinary gates do not count: see Kept::outside.
+//
+// How good an alignment is, is measured in both circuits: by the share of the connections that it keeps, each of them
+// counted as it counts there. A gate that lacks a transistor in one of them is no gate there, so what is left of it counts
+// in full. If the smaller of the two weights was taken instead, one missing transistor would spoil all pins of the gate.
 #pragma once
 
 #include <algorithm>
@@ -21,14 +25,22 @@
 namespace sgm {
 
 /// Connections made by `pins` pins that sit together on a net with this role in both circuits. With weights: by pins
-/// whose weights add up to this.
+/// whose weights add up to this. As each pin weighs at least one half, this is linear in the weights from two pins on, and 0
+/// for a lone pin on a signal net. So it does not matter whether weights are mixed before or after: see Scale.
 inline double connections(Role a, Role b, double pins) {
   constexpr double kSupplyPin = 0.5;
   const double as_signal = std::max(0.0, pins - 1);
   if (a == b) return a == Role::signal ? as_signal : kSupplyPin * pins;
-  if (a == Role::signal || b == Role::signal) return 0.5 * std::min(kSupplyPin * pins, as_signal);
-  return 0;  // power on ground
+  if (a == Role::signal || b == Role::signal) return kSupplyPin * as_signal;  // in one of them it is no supply
+  return 0;                                                                  // power on ground
 }
+
+/// A pin that two circuits have in common has a weight in each of them. This is what it counts for.
+struct Scale {
+  double e, c;
+  double operator()(double in_e, double in_c) const { return e * in_e + c * in_c; }
+};
+inline constexpr Scale kAsInE{1, 0};
 
 /// How series stacks appear in a view.
 enum class Stacks : std::uint8_t {
@@ -42,7 +54,7 @@ struct View {
     std::uint32_t slot;  ///< index into slots
     std::uint32_t net;
     std::uint32_t count;
-    double weight;  ///< of each of these pins, 0.5 .. 1. Two pins that correspond to each other count as the smaller one
+    double weight;  ///< of each of these pins, 0.5 .. 1
   };
   /// A transistor, a stack of transistors, or any other device.
   struct Item {
@@ -51,7 +63,8 @@ struct View {
     std::uint32_t parts, parts_end;     ///< range of Chains::parts.list
     std::uint32_t pins;                 ///< number of pins that are compared
     std::uint32_t gate;                 ///< number of the ordinary gate it belongs to, or kNone
-    double inside;                      ///< connections inside a stack
+    std::uint32_t inner;                ///< connections inside a stack
+    double inner_weight;                ///< of each of them
   };
   struct Slot {
     std::uint32_t kind;   ///< of the item
@@ -72,6 +85,11 @@ struct View {
   struct Series {
     std::vector<std::uint32_t> items, nets;
   };
+  /// Connections of each net and inside each stack, largest first.
+  struct Sizes {
+    std::vector<double> nets, stacks;
+    double sum() const;
+  };
 
   std::vector<std::uint64_t> kinds;       ///< device labels, sorted
   std::vector<std::uint32_t> kind_first;  ///< items of kind k are kind_first[k] .. kind_first[k + 1] - 1
@@ -86,15 +104,17 @@ struct View {
   std::vector<double> weight_on;          ///< net -> their weights added up
   std::vector<std::uint32_t> count;       ///< [net * slots + slot] -> number of pins
   std::vector<double> weight;             ///< [net * slots + slot] -> their weights added up
+  std::vector<double> most_weight;        ///< [net * slots + slot] -> the largest of them
   std::vector<std::uint32_t> user_first;  ///< [net * slots + slot] -> its items are users[user_first[..]] ..
   std::vector<User> users;
   std::vector<Series> series;             ///< of split stacks
   std::vector<Profile> profiles;          ///< every net is in one of them
 
-  double total = 0;            ///< all connections of the circuit
-  double outside = 0;          ///< those that do not lie inside an ordinary gate
-  std::vector<double> wiring;  ///< connections of each net, largest first
-  std::vector<double> inside;  ///< connections inside each stack, largest first
+  Sizes sizes;           ///< with their weights
+  Sizes sizes_full;      ///< if every connection counted in full
+  Sizes sizes_outside;   ///< of the connections that do not lie inside an ordinary gate
+  double total = 0;      ///< all connections of the circuit
+  double outside = 0;    ///< those that do not lie inside an ordinary gate
 
   std::size_t net_count() const { return nets.size(); }
   const User* users_begin(std::size_t net, std::size_t slot) const {
@@ -116,21 +136,30 @@ struct Translation {
 };
 Translation translate(const View& from, const View& to);
 
+/// The score of an alignment is the mean of two shares: what it keeps of the connections of e, as they count in e, and of
+/// those of c, as they count in c. On this scale both are one sum: score = (kept / e.total + kept / c.total) / 2.
+Scale fair_scale(const View& e, const View& c);
+
 /// No alignment can keep more connections than this. The first is instant, the second closer. Even large circuits have only
 /// few different nets, so that one does not take long either.
-double quick_bound(const View& e, const View& c);
-double close_bound(const View& e, const View& c);
+double quick_bound(const View& e, const View& c, const Scale& scale);
+double close_bound(const View& e, const View& c, const Scale& scale);
+/// The same for Kept::outside.
+double quick_outside_bound(const View& e, const View& c);
+double close_outside_bound(const View& e, const View& c);
 
 /// A map from one circuit into another.
 struct Alignment {
-  double kept = 0;                  ///< connections that exist on both sides
+  double kept = 0;                  ///< connections that exist on both sides, on some scale
+  double kept_e = 0;                ///< the same, as they count in the example
   std::vector<std::uint32_t> net;   ///< net of the example -> net of the candidate, or kNone
   std::vector<std::uint32_t> item;  ///< item of the example -> item of the candidate, or kNone
 };
 
 /// Connections that exist on both sides.
 struct Kept {
-  double all = 0;
+  double all_e = 0;      ///< as they count in e
+  double all_c = 0;      ///< as they count in c
   double outside = 0;    ///< those that do not lie inside an ordinary gate, on either side
   double outside_e = 0;  ///< those that do not lie inside an ordinary gate of e
   double outside_c = 0;  ///< and of c
@@ -138,14 +167,16 @@ struct Kept {
   /// Pins that sit together on a net on both sides, with their weights in e and in c. Inside an ordinary gate, half of the
   /// weight is always there.
   void add_pins(double pins, double in_e, double in_c) {
-    all += pins * std::min(in_e, in_c);
+    all_e += pins * in_e;
+    all_c += pins * in_c;
     outside += pins * (2 * std::min(in_e, in_c) - 1);
     outside_e += pins * (2 * in_e - 1);
     outside_c += pins * (2 * in_c - 1);
   }
   /// The connections that these pins make on a net with these roles.
   void add_connections(Role in_e, Role in_c, const Kept& pins) {
-    all += connections(in_e, in_c, pins.all);
+    all_e += connections(in_e, in_c, pins.all_e);
+    all_c += connections(in_e, in_c, pins.all_c);
     outside += connections(in_e, in_c, pins.outside);
     outside_e += connections(in_e, in_c, pins.outside_e);
     outside_c += connections(in_e, in_c, pins.outside_c);
@@ -165,6 +196,6 @@ std::size_t count_loops(const View& e, const View& c, const Alignment& map);
 std::size_t count_loops(const View& v);
 
 /// [p * nets of c + q] = no alignment can keep more connections than this on net p of e and net q of c.
-std::vector<double> bound_per_net(const View& e, const View& c);
+std::vector<double> bound_per_net(const View& e, const View& c, const Scale& scale);
 
 }  // namespace sgm

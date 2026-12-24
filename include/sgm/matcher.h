@@ -36,7 +36,8 @@ struct Options {
   double margin = 5;      ///< `likely` also needs this lead over the next example ...
   double evidence = 5;    ///< ... and both need this many shared connections, because small things resemble each other. What
                           ///< shares less than 40 % of that is not listed at all, unless it is the same, and neither is a
-                          ///< likeness without closed loops. 0 = list whatever has the score. See Match::shared
+                          ///< likeness without closed loops. A likeness of an example that is hardly more than a gate needs
+                          ///< all of it. 0 = list whatever has the score. See Match::shared
 
   // How hard to search
   double effort = 1;                ///< work limit of each proof, relative to the usual one. Nearly all of them end long
@@ -96,7 +97,8 @@ struct Match {
 
   double score = 0;            ///< 0..100, the mean of the next two. 100 = the same circuit
   double coverage = 0;         ///< share of the example's wiring that was found in the candidate, 0..1
-  double purity = 0;           ///< share of the candidate's wiring that the example explains, 0..1
+  double purity = 0;           ///< share of the candidate's wiring that the example explains, 0..1. Each connection counts
+                               ///< as in the circuit that is measured: one half inside an ordinary gate, or on a supply
   double shared = 0;           ///< number of connections they have in common. Those inside ordinary CMOS gates, such as an
                                ///< inverter or a NAND, do not count here, because all logic circuits have them in common
   double size_agreement = -1;  ///< how well W/L, ohms and farads agree, 0..1. Negative = not known. Not in the score.

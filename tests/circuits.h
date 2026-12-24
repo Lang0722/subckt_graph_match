@@ -43,6 +43,8 @@ std::string described(const sgm::Circuit& circuit);
 std::vector<sgm::Circuit> library(const std::string& name);
 /// All of them.
 std::vector<sgm::Circuit> whole_library();
+/// The one with this name.
+sgm::Circuit from_library(const std::string& name);
 
 /// The same circuit with nets and devices in another order.
 sgm::Circuit shuffled(const sgm::Circuit& circuit, Random& random);
@@ -71,5 +73,9 @@ sgm::Circuit embedded(const sgm::Circuit& inner, const sgm::Circuit& around, Ran
 
 /// The circuit somewhere among random `others`, with at least this many devices around it.
 sgm::Circuit hidden(const sgm::Circuit& inner, const std::vector<sgm::Circuit>& others, std::size_t devices, Random& random);
+
+/// A circuit in a few words: its pins, and the type, nets and size of each device, such as "res a b 1000". Types that nobody
+/// knows are closed boxes.
+sgm::Circuit drawn(const std::string& name, const std::string& pins, const std::vector<std::string>& devices);
 
 }  // namespace check

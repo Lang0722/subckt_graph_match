@@ -15,6 +15,7 @@
 #include "compare.h"
 #include "gates.h"
 
+using check::from_library;
 using check::Random;
 using namespace sgm;
 
@@ -60,7 +61,7 @@ struct Seen {
 };
 
 Alignment reversed(const Alignment& map, const View& target) {
-  Alignment out{map.kept, std::vector<std::uint32_t>(target.net_count(), kNone),
+  Alignment out{map.kept, map.kept_e, std::vector<std::uint32_t>(target.net_count(), kNone),
                 std::vector<std::uint32_t>(target.items.size(), kNone)};
   for (std::uint32_t n = 0; n < map.net.size(); ++n) {
     if (map.net[n] != kNone) out.net[map.net[n]] = n;
@@ -69,14 +70,6 @@ Alignment reversed(const Alignment& map, const View& target) {
     if (map.item[i] != kNone) out.item[map.item[i]] = i;
   }
   return out;
-}
-
-Circuit cell(const std::string& name) {
-  for (const Circuit& c : check::library("examples")) {
-    if (c.name == name) return c;
-  }
-  CHECK(false, "no example " + name);
-  return {};
 }
 
 }  // namespace
@@ -120,7 +113,7 @@ TEST("gates: what is an ordinary CMOS gate") {
   c.device("nmos", "access1", {"bl", "wl", "q"}).device("nmos", "access2", {"blb", "wl", "qb"});
   CHECK_EQUAL(gates_of(c.build()), "mn_q mp_q, mn_qb mp_qb", "memory cell");
 
-  CHECK_EQUAL(gates_of(cell("ls_dcvs")), "mi1n mi1p, mo1 mo2", "level shifter: only its input and its output");
+  CHECK_EQUAL(gates_of(from_library("ls_dcvs")), "mi1n mi1p, mo1 mo2", "level shifter: only its input and its output");
 }
 
 TEST("gates: what is none") {
@@ -162,7 +155,7 @@ TEST("gates: what is none") {
   CHECK_EQUAL(gates_of(c.build()), "", "push-pull follower");
 
   for (const char* name : {"schmitt", "ota_5t", "strongarm_sa", "swd_3t"}) {
-    const std::string in_gates = gates_of(cell(name));
+    const std::string in_gates = gates_of(from_library(name));
     CHECK(in_gates.empty(), std::string(name) + ": " + in_gates);
   }
 }
@@ -233,7 +226,7 @@ TEST("loops: of circuits that everybody knows") {
       {"ota_5t", 3},   // the pair, its mirror, and the bias
       {"swd_3t", 1},  {"ls_dcvs", 2},   {"clk_nonoverlap", 2}, {"pll_cp", 3}, {"duty_corrector", 6},
       {"dff_tg", 11}, {"mux4_tree", 10}};
-  for (const auto& [name, loops] : known) CHECK_EQUAL(Seen(cell(name)).loops(), loops, name);
+  for (const auto& [name, loops] : known) CHECK_EQUAL(Seen(from_library(name)).loops(), loops, name);
 
   for (const int length : {1, 2, 5, 8}) {
     CircuitBuilder chain = with_supplies(), ring = with_supplies();
@@ -296,7 +289,7 @@ TEST("loops: the same however a circuit is drawn, and never more in common than 
     const std::size_t i = random.below(circuits.size()), j = random.below(circuits.size());
     const bool other = random.chance(0.5);
     const Seen changed(other ? circuits[j] : check::changed(circuits[i], random, static_cast<int>(random.between(1, 8))));
-    Aligner aligner(seen[i].view(), changed.view());
+    Aligner aligner(seen[i].view(), changed.view(), fair_scale(seen[i].view(), changed.view()));
     aligner.search(2, 2);
     const std::size_t common = count_loops(seen[i].view(), changed.view(), aligner.best());
     const std::string about = circuits[i].name + " and " + (other ? circuits[j].name : "a changed copy");
@@ -311,7 +304,7 @@ TEST("loops: what is in common, with devices missing and with longer chains of i
   Random random(23);
   const auto common = [](const Circuit& a, const Circuit& b) {
     const Seen x(a), y(b);
-    Aligner aligner(x.view(), y.view());
+    Aligner aligner(x.view(), y.view(), fair_scale(x.view(), y.view()));
     aligner.search(20, 50);
     return count_loops(x.view(), y.view(), aligner.best());
   };
@@ -344,13 +337,13 @@ TEST("loops: what is in common, with devices missing and with longer chains of i
     more.devices.push_back({"more_n", "nmos", {out, in, rail(Role::ground)}});
     more.devices.push_back({"more_p", "pmos", {out, in, rail(Role::power)}});
     const Seen x(c), y(check::shuffled(more, random));
-    Aligner aligner(x.view(), y.view());
+    Aligner aligner(x.view(), y.view(), fair_scale(x.view(), y.view()));
     aligner.search(20, 50);
-    if (aligner.best().kept < x.view().total - 1e-9) continue;
+    if (aligner.best().kept_e < x.view().total - 1e-9) continue;
     CHECK_EQUAL(count_loops(x.view(), y.view(), aligner.best()), loops, c.name);
   }
 
-  const Circuit bit = cell("sram_6t");
+  const Circuit bit = from_library("sram_6t");
   for (std::size_t d = 0; d < bit.devices.size(); ++d) {  // without one transistor, one of the two loops is open
     Circuit less = bit;
     less.devices.erase(less.devices.begin() + static_cast<std::ptrdiff_t>(d));

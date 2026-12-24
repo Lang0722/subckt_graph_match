@@ -11,6 +11,8 @@
 #include "sgm/json.h"
 #include "sgm/matcher.h"
 
+using check::drawn;
+using check::from_library;
 using check::gist;
 using check::matcher_for;
 using check::Random;
@@ -256,6 +258,94 @@ TEST("match: with NMOS and PMOS exchanged") {
     for (const Match& x : matcher_for({c}, no_swap).match(other).matches) CHECK(!x.swapped, c.name);
   }
   CHECK(swapped > 80, std::to_string(swapped));
+}
+
+TEST("rating: likenesses, counted by hand") {
+  struct Count {
+    double kept, all;  // connections, each of them as it counts in this circuit. The rules are in view.h
+  };
+  struct Case {
+    const char* about;
+    Circuit example, candidate;
+    Count e, c;
+    double evidence;
+  };
+  const std::vector<Case> cases{
+      // In a complete gate, everything counts half. The other circuit lacks a transistor, so there it counts in full. That
+      // the two are alike in what makes a gate is no evidence.
+      {"a NAND, and one that lacks a transistor",
+       drawn("complete", "a b c z vdd vss",
+             {"pmos z a vdd", "pmos z b vdd", "pmos z c vdd", "nmos z a m", "nmos m b n", "nmos n c vss"}),
+       drawn("incomplete", "a b c z q vdd vss",
+             {"pmos z a vdd", "pmos z b vdd", "box1 z q", "nmos z a m", "nmos m b n", "nmos n c vss"}),
+       {3.625, 5}, {7.5, 8.5}, 0},
+      // The net between the inverters makes two connections. One of them is that it goes from one gate to another.
+      {"two inverters with something else at their output",
+       drawn("one load", "a z vdd vss", {"pmos m a vdd", "nmos m a vss", "pmos z m vdd", "nmos z m vss", "box1 z a"}),
+       drawn("another", "a z vdd vss", {"pmos m a vdd", "nmos m a vss", "pmos z m vdd", "nmos z m vss", "box2 z a"}),
+       {4, 6}, {4, 6}, 1},
+      // Three pins on a supply count for one and a half connections. Behind a switch, they are on a signal net. That they are
+      // together is still worth two halves.
+      {"a supply that is switched", drawn("always on", "a vdd", {"box1 a b vdd", "box2 b d vdd", "box3 d a vdd", "box4 a"}),
+       drawn("switched", "a sleep vdd", {"box1 a b on", "box2 b d on", "box3 d a on", "pmos on sleep vdd", "box5 b"}),
+       {4, 5.5}, {4, 7.5}, 4},
+      {"power is not ground", drawn("power", "a vdd", {"box1 a b vdd", "box2 b a vdd", "box3 a"}),
+       drawn("ground", "a vss", {"box1 a b vss", "box2 b a vss", "box3 b"}), {2, 4}, {2, 4}, 2},
+      {"stacks of two and of three transistors", drawn("two", "x y p q", {"nmos x p m", "nmos m q y", "box1 x y"}),
+       drawn("three", "x y p q r", {"nmos x p m", "nmos m r n", "nmos n q y", "box1 x y", "box2 x"}), {3, 3}, {3, 5}, 3},
+  };
+  Options options;
+  options.min_score = options.evidence = 0;
+  options.try_swapped = options.compare_function = false;
+  for (const Case& k : cases) {
+    const double coverage = k.e.kept / k.e.all, purity = k.c.kept / k.c.all;
+    for (const bool other_way : {false, true}) {
+      const Result r = matcher_for({other_way ? k.candidate : k.example}, options).match(other_way ? k.example : k.candidate);
+      CHECK(r.matches.size() == 1 && !is_proven(r.matches[0].verdict), std::string(k.about) + ": " + gist(r));
+      if (r.matches.empty()) continue;
+      const Match& m = r.matches[0];
+      const auto near = [](double x, double y) { return std::abs(x - y) < 1e-9; };
+      CHECK(near(m.coverage, other_way ? purity : coverage) && near(m.purity, other_way ? coverage : purity),
+            std::string(k.about) + ": " + std::to_string(m.coverage) + " " + std::to_string(m.purity));
+      CHECK(near(m.score, 50 * (coverage + purity)) && near(m.shared, k.evidence),
+            std::string(k.about) + ": " + std::to_string(m.score) + " " + std::to_string(m.shared));
+    }
+  }
+}
+
+TEST("rating: a gate is recognised whichever transistor it lacks") {
+  struct Gate {
+    std::string name, pins;
+    std::vector<std::string> devices;
+  };
+  const std::vector<Gate> gates{
+      {"inverter", "a z vdd vss", {"pmos z a vdd", "nmos z a vss"}},
+      {"nand2", "a b z vdd vss", {"pmos z a vdd", "pmos z b vdd", "nmos z a m", "nmos m b vss"}},
+      {"nand3", "a b c z vdd vss",
+       {"pmos z a vdd", "pmos z b vdd", "pmos z c vdd", "nmos z a m", "nmos m b n", "nmos n c vss"}},
+      {"nor3", "a b c z vdd vss",
+       {"nmos z a vss", "nmos z b vss", "nmos z c vss", "pmos z a m", "pmos m b n", "pmos n c vdd"}},
+      {"aoi21", "a b c z vdd vss",
+       {"pmos m a vdd", "pmos m b vdd", "pmos z c m", "nmos z a n", "nmos n b vss", "nmos z c vss"}},
+      {"aoi22", "a b c d z vdd vss",
+       {"pmos m a vdd", "pmos m b vdd", "pmos z c m", "pmos z d m", "nmos z a n", "nmos n b vss", "nmos z c o", "nmos o d vss"}}};
+  std::vector<Circuit> all;
+  for (const Gate& g : gates) all.push_back(drawn(g.name, g.pins, g.devices));
+  const Matcher matcher = matcher_for(all);
+  for (const Gate& g : gates) {
+    for (std::size_t k = 0; k < g.devices.size(); ++k) {
+      std::vector<std::string> rest = g.devices;
+      rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(k));
+      const Result r = matcher.match(drawn(g.name + " without " + g.devices[k], g.pins, rest));
+      const auto it = std::find_if(r.matches.begin(), r.matches.end(),
+                                   [&](const Match& m) { return m.name == g.name && !m.swapped; });
+      if (g.devices.size() <= 4) {  // what is left of it could be anything
+        CHECK(it == r.matches.end(), r.candidate + ": " + gist(r));
+      } else {
+        CHECK(it != r.matches.end() && it->verdict == Verdict::part_of && it->score > 80, r.candidate + ": " + gist(r));
+      }
+    }
+  }
 }
 
 TEST("match: results do not depend on the order of nets, devices, examples or calls") {
