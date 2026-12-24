@@ -2,12 +2,15 @@
 #include <algorithm>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <numeric>
 
 #include "assign.h"
 #include "check.h"
 #include "circuits.h"
+#include "containment.h"
 #include "graph.h"
+#include "isomorphism.h"
 #include "proof.h"
 
 using check::Random;
@@ -103,17 +106,27 @@ TEST("assignment: as good as trying everything") {
   }
 }
 
-TEST("graphs: equal or not, as trying everything says") {
+TEST("graphs: equal or not, and which nodes are interchangeable, as trying everything says") {
   Random random(2);
-  int equal = 0;
+  int equal = 0, symmetric = 0;
   for (int test = 0; test < 20000; ++test) {
-    const std::size_t n = 2 + random.below(5);
+    const std::size_t n = 2 + random.below(5), kinds = 1 + random.below(2);
     std::vector<std::uint64_t> labels(n);
-    for (std::uint64_t& label : labels) label = 7 + random.below(2);
-    std::vector<Edge> edges(random.below(2 * n + 1));
-    for (Edge& e : edges) {
-      e = {static_cast<Node>(random.below(n)), static_cast<Node>(random.below(n)), 1 + random.below(2)};
-      if (e.a == e.b) e.b = (e.a + 1) % static_cast<Node>(n);
+    for (std::uint64_t& label : labels) label = 7 + random.below(kinds);
+    std::vector<Edge> edges;
+    if (random.chance(0.5)) {
+      edges.resize(random.below(2 * n + 1));
+      for (Edge& e : edges) {
+        e = {static_cast<Node>(random.below(n)), static_cast<Node>(random.below(n)), 1 + random.below(kinds)};
+        if (e.a == e.b) e.b = (e.a + 1) % static_cast<Node>(n);
+      }
+    } else {  // any density, up to all edges
+      const double density = random.share();
+      for (Node a = 0; a < n; ++a) {
+        for (Node b = a + 1; b < n; ++b) {
+          if (random.chance(density)) edges.push_back({a, b, 1 + random.below(kinds)});
+        }
+      }
     }
     const Graph a = make_graph(labels, edges, numbers(n));
     if (!edges.empty() && random.chance(0.5)) {  // change one edge
@@ -132,36 +145,168 @@ TEST("graphs: equal or not, as trying everything says") {
     const Answer got = find_isomorphism(a, b, map);
     CHECK(got == (want ? Answer::yes : Answer::no), "test " + std::to_string(test));
     if (got == Answer::yes) CHECK(keeps_everything(a, b, map));
-    CHECK((canonical_order(a).hash == canonical_order(b).hash) == want, "canonical, test " + std::to_string(test));
+    const CanonicalOrder x = canonical_order(a), y = canonical_order(b);
+    CHECK(x.hash.has_value() && y.hash.has_value());
+    CHECK((x.hash == y.hash) == want, "canonical, test " + std::to_string(test));
+
+    std::vector<Node> orbit = numbers(n);  // the smallest node that each one can take the place of
+    map = numbers(n);
+    do {
+      if (!keeps_everything(a, a, map)) continue;
+      for (Node v = 0; v < n; ++v) orbit[map[v]] = std::min(orbit[map[v]], v);
+    } while (std::next_permutation(map.begin(), map.end()));
+    CHECK(x.orbit == orbit, "symmetry, test " + std::to_string(test));
+    symmetric += orbit != numbers(n);
   }
-  CHECK(equal > 5000 && equal < 17000, std::to_string(equal));
+  CHECK(equal > 5000 && equal < 18000, std::to_string(equal));
+  CHECK(symmetric > 5000 && symmetric < 18000, std::to_string(symmetric));
 }
 
-TEST("graphs: regular ones, which cannot be told apart by counting neighbours") {
+TEST("graphs: those that cannot be told apart by looking at neighbours") {
+  struct Plain {
+    std::vector<std::uint64_t> labels;
+    std::vector<Edge> edges;
+  };
+  const auto together = [](const std::vector<Plain>& parts) {
+    Plain out;
+    for (const Plain& p : parts) {
+      const auto first = static_cast<Node>(out.labels.size());
+      out.labels.insert(out.labels.end(), p.labels.begin(), p.labels.end());
+      for (const Edge& e : p.edges) out.edges.push_back({first + e.a, first + e.b, e.label});
+    }
+    return out;
+  };
+  const auto rings = [&](const std::vector<Node>& sizes) {
+    std::vector<Plain> parts;
+    for (const Node n : sizes) {
+      Plain ring{std::vector<std::uint64_t>(n, 1), {}};
+      for (Node v = 0; v < n; ++v) ring.edges.push_back({v, (v + 1) % n, 1});
+      parts.push_back(std::move(ring));
+    }
+    return together(parts);
+  };
   // Two graphs with 16 nodes in which every node has 6 neighbours, and any two nodes have 2 in common.
-  std::vector<Edge> rook, shrikhande;
+  Plain rook{std::vector<std::uint64_t>(16, 1), {}}, shrikhande = rook;
   for (Node a = 0; a < 16; ++a) {
     for (Node b = a + 1; b < 16; ++b) {
       const Node dx = (a % 4 + 4 - b % 4) % 4, dy = (a / 4 + 4 - b / 4) % 4;
-      if (dx == 0 || dy == 0) rook.push_back({a, b, 1});
+      if (dx == 0 || dy == 0) rook.edges.push_back({a, b, 1});
       const bool straight = (dx == 0 && dy % 2 == 1) || (dy == 0 && dx % 2 == 1);
-      if (straight || (dx == dy && dx % 2 == 1)) shrikhande.push_back({a, b, 1});
+      if (straight || (dx == dy && dx % 2 == 1)) shrikhande.edges.push_back({a, b, 1});
     }
   }
-  CHECK_EQUAL(rook.size(), 48u);
-  CHECK_EQUAL(shrikhande.size(), 48u);
+  CHECK_EQUAL(rook.edges.size(), 48u);
+  CHECK_EQUAL(shrikhande.edges.size(), 48u);
+  // Cai, Fuerer and Immerman: a graph in place of every node of a cube. One twisted joint makes the difference.
+  const auto cai = [](bool twisted) {
+    Plain out;
+    const auto end = [](Node corner, Node axis, Node bit) { return corner * 6 + axis * 2 + bit; };
+    out.labels.assign(8 * 6, 2);
+    for (Node corner = 0; corner < 8; ++corner) {
+      for (Node pick = 0; pick < 8; ++pick) {
+        const Node ones = (pick & 1) + (pick >> 1 & 1) + (pick >> 2 & 1);
+        if (ones % 2 != (twisted && corner == 0 ? 1 : 0)) continue;
+        for (Node axis = 0; axis < 3; ++axis) {
+          out.edges.push_back({static_cast<Node>(out.labels.size()), end(corner, axis, pick >> axis & 1), 1});
+        }
+        out.labels.push_back(3);
+      }
+      for (Node axis = 0; axis < 3; ++axis) {
+        for (const Node bit : {0u, 1u}) {
+          if ((corner >> axis & 1) == 0) out.edges.push_back({end(corner, axis, bit), end(corner | 1u << axis, axis, bit), 1});
+        }
+      }
+    }
+    return out;
+  };
+  // A memory: a cell for every pair of a word line and a bit line, or with the cells of one bit line pair exchanged.
+  const auto memory = [](Node rows, Node columns, bool irregular) {
+    Plain out;
+    out.labels.assign(rows + columns, 4);
+    for (Node r = 0; r < rows; ++r) {
+      for (Node c = 0; c < columns; ++c) {
+        const auto cell = static_cast<Node>(out.labels.size());
+        const Node line = irregular && r < 2 && c < 2 ? (r == 0 ? 0 : 1) : c;
+        out.labels.push_back(5);
+        out.edges.insert(out.edges.end(), {{cell, r, 1}, {cell, rows + line, 2}});
+      }
+    }
+    return out;
+  };
+
+  const std::vector<std::pair<Plain, Plain>> pairs{
+      {rings({3, 3}), rings({6})},
+      {rings({3, 3, 5, 6, 6, 7, 7}), rings({3, 3, 3, 3, 5, 6, 7, 7})},
+      {rings({4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 9, 9, 9}), rings({4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 8, 9, 9, 9})},
+      {rook, shrikhande},
+      {together({rook, rook, shrikhande, shrikhande, shrikhande}), together({rook, rook, rook, shrikhande, shrikhande})},
+      {cai(false), cai(true)},
+      {together({cai(false), cai(false), cai(true)}), together({cai(false), cai(true), cai(true)})},
+      {memory(12, 9, false), memory(12, 9, true)}};
   Random random(3);
-  const std::vector<std::uint64_t> labels(16, 1);
-  const Graph r = make_graph(labels, rook, numbers(16)), s = make_graph(labels, shrikhande, numbers(16));
   std::vector<Node> map;
-  CHECK(find_isomorphism(r, s, map) == Answer::no);
-  CHECK(canonical_order(r).hash != canonical_order(s).hash);
-  for (int k = 0; k < 20; ++k) {
-    const Graph r2 = make_graph(labels, rook, random_order(16, random)), s2 = make_graph(labels, shrikhande, random_order(16, random));
-    CHECK(find_isomorphism(r, r2, map) == Answer::yes && keeps_everything(r, r2, map));
-    CHECK(find_isomorphism(s, s2, map) == Answer::yes && keeps_everything(s, s2, map));
-    CHECK(canonical_order(r2).hash != canonical_order(s2).hash);
+  for (std::size_t k = 0; k < pairs.size(); ++k) {
+    std::optional<std::pair<std::uint64_t, std::uint64_t>> hash[2];
+    std::vector<std::size_t> orbits[2];
+    Graph first[2];
+    for (const int side : {0, 1}) {
+      const Plain& p = side == 0 ? pairs[k].first : pairs[k].second;
+      for (int copy = 0; copy < 12; ++copy) {
+        const std::string about = "pair " + std::to_string(k) + ", side " + std::to_string(side);
+        const Graph g = make_graph(p.labels, p.edges, random_order(p.labels.size(), random));
+        const CanonicalOrder found = canonical_order(g);
+        std::map<Node, std::size_t> count;
+        for (const Node v : found.orbit) ++count[v];
+        std::vector<std::size_t> sizes;
+        for (const auto& [node, times] : count) sizes.push_back(times);
+        std::sort(sizes.begin(), sizes.end());
+        CHECK(found.hash.has_value(), about);
+        if (copy == 0) {
+          first[side] = g;
+          hash[side] = found.hash;
+          orbits[side] = sizes;
+          continue;
+        }
+        CHECK(found.hash == hash[side], about);
+        CHECK(sizes == orbits[side], about);
+        CHECK(find_isomorphism(first[side], g, map) == Answer::yes && keeps_everything(first[side], g, map), about);
+      }
+    }
+    CHECK(hash[0] != hash[1], "pair " + std::to_string(k));
+    if (first[0].size() == first[1].size()) {
+      CHECK(find_isomorphism(first[0], first[1], map) == Answer::no, "pair " + std::to_string(k));
+    }
   }
+}
+
+TEST("graphs: an effort limit is never taken for an answer") {
+  // Without symmetry, and yet all nodes look the same: every node has to be tried.
+  Random random(8);
+  std::vector<std::vector<Node>> square(12, std::vector<Node>(12));
+  for (Node r = 0; r < 12; ++r) {
+    for (Node c = 0; c < 12; ++c) square[r][c] = (r + c) % 12;
+  }
+  for (int k = 0; k < 20000; ++k) {  // exchange two numbers wherever that leaves a Latin square
+    const std::size_t r = random.below(12), s = random.below(12), c = random.below(12);
+    const auto other = static_cast<std::size_t>(std::find(square[r].begin(), square[r].end(), square[s][c]) - square[r].begin());
+    if (r == s || square[s][other] != square[r][c]) continue;
+    std::swap(square[r][c], square[r][other]);
+    std::swap(square[s][c], square[s][other]);
+  }
+  std::vector<Edge> edges;
+  for (Node a = 0; a < 144; ++a) {
+    for (Node b = a + 1; b < 144; ++b) {
+      if (a / 12 == b / 12 || a % 12 == b % 12 || square[a / 12][a % 12] == square[b / 12][b % 12]) edges.push_back({a, b, 1});
+    }
+  }
+  const std::vector<std::uint64_t> labels(144, 1);
+  const Graph a = make_graph(labels, edges, numbers(144)), b = make_graph(labels, edges, random_order(144, random));
+  const CanonicalOrder found = canonical_order(a, {}, 1'000'000);
+  CHECK(!found.hash.has_value());
+  std::vector<Node> order = found.order, map;
+  std::sort(order.begin(), order.end());
+  CHECK(order == numbers(144));
+  CHECK(find_isomorphism(a, b, map, 1'000'000) == Answer::unknown);
 }
 
 TEST("graphs: large ones with many equal parts take little time") {
@@ -275,7 +420,7 @@ TEST("graphs: one inside the other, as trying everything says") {
       };
       const bool want = place(0);
       found += want;
-      CHECK(find_inside(p, t, any_supply, map) == (want ? Answer::yes : Answer::no),
+      CHECK(find_inside(p, t, {false, false, any_supply, true}, map) == (want ? Answer::yes : Answer::no),
             "test " + std::to_string(test) + (any_supply ? " with any supply" : ""));
     }
   }

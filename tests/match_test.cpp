@@ -185,7 +185,7 @@ TEST("match: a circuit is found inside a bigger one") {
   Random random(32);
   const std::vector<Circuit> examples = check::library("examples"), others = check::library("variants");
   Options options;
-  options.min_score = 0;  // a small part of something big scores little
+  options.min_score = options.evidence = 0;  // a small part of something big scores little, and one gate proves little
   int found = 0, tried = 0;
   for (const Circuit& e : examples) {
     const Matcher matcher = matcher_for({e}, options);
@@ -422,7 +422,8 @@ TEST("options: how much is reported, and from which score on") {
         CHECK_EQUAL(r.matches.empty(), r.status == Status::no_match, c.name);
         for (std::size_t k = 0; k < r.matches.size(); ++k) {
           const Match& m = r.matches[k];
-          CHECK(m.score >= least || m.same_function || m.verdict == Verdict::contains, c.name);
+          const bool inside = m.verdict == Verdict::contains || m.verdict == Verdict::contains_variant;
+          CHECK(m.score >= least || m.same_function || inside, c.name);
           CHECK(k == 0 || r.matches[k - 1].same_function || r.matches[k - 1].score > m.score - 0.1, c.name);
         }
       }

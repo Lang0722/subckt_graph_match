@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "containment.h"
 #include "hash.h"
 
 namespace sgm {
@@ -27,11 +28,55 @@ Prepared prepare(Cleaned circuit) {
 
 namespace {
 
-void set_shares(Finding& out, double kept, const Prepared& e, const Prepared& c) {
-  out.shared = kept;
-  out.coverage = kept / e.views[0].total;
-  out.purity = kept / c.views[0].total;
+/// Fills in how much the two circuits have in common.
+void rate(Finding& out, const View& e, const View& c, const Alignment& map) {
+  const Kept kept = count_kept(e, c, map);
+  out.coverage = kept.all / e.total;
+  out.purity = kept.all / c.total;
   out.score = 50 * (out.coverage + out.purity);
+  out.shared = kept.outside;
+  out.shared_c = kept.outside_c;
+}
+
+/// Which item of the view is this unit in?
+std::vector<std::uint32_t> items_of_units(const Prepared& p, const View& view) {
+  std::vector<std::uint32_t> out(p.circuit.units.size(), kNone);
+  for (std::uint32_t i = 0; i < view.items.size(); ++i) {
+    for (std::uint32_t k = view.items[i].parts; k < view.items[i].parts_end; ++k) {
+      p.chains.parts.merged.for_each(p.chains.parts.list[k].unit, [&](std::uint32_t unit) { out[unit] = i; });
+    }
+  }
+  return out;
+}
+
+/// The same for one circuit inside the other. The map is proven.
+void rate_proof(Finding& out, const Prepared& e, const Prepared& c) {
+  const bool flip = out.verdict == Verdict::part_of;
+  const Prepared &small = flip ? c : e, &big = flip ? e : c;
+  const auto &parts_e = out.numbering == Numbering::trees ? e.trees.parts.list : e.units.list,
+             &parts_c = out.numbering == Numbering::trees ? c.trees.parts.list : c.units.list;
+  double share = -1;  // of the big one
+  for (const int v : {0, 1}) {
+    const View &a = small.views[v], &b = big.views[v];
+    Alignment map{0, std::vector<std::uint32_t>(a.net_count(), kNone), std::vector<std::uint32_t>(a.items.size(), kNone)};
+    std::vector<std::uint32_t> number(big.circuit.nets.size(), kNone), partner(small.circuit.nets.size(), kNone);
+    for (std::uint32_t q = 0; q < b.net_count(); ++q) number[b.nets[q]] = q;
+    for (const auto& [x, y] : out.nets) partner[flip ? y : x] = number[flip ? x : y];
+    for (std::uint32_t p = 0; p < a.net_count(); ++p) map.net[p] = partner[a.nets[p]];
+    const std::vector<std::uint32_t> item_e = items_of_units(e, e.views[v]), item_c = items_of_units(c, c.views[v]);
+    for (const auto& [x, y] : out.parts) {
+      const std::uint32_t i = item_e[parts_e[x].unit], j = item_c[parts_c[y].unit];
+      map.item[flip ? j : i] = flip ? i : j;
+    }
+    const Kept kept = count_kept(a, b, map);
+    if (kept.all / b.total <= share) continue;
+    share = kept.all / b.total;
+    out.shared = kept.outside;
+    out.shared_c = flip ? kept.outside_e : kept.outside_c;
+  }
+  out.coverage = flip ? share : 1;
+  out.purity = flip ? 1 : share;
+  out.score = std::min(50 * (1 + share), 99.0);
 }
 
 /// Writes down a map from nodes of one graph to nodes of the other. `flip`: the map leads from candidate to example.
@@ -57,50 +102,70 @@ void set_maps(Finding& out, const ProofGraph& from, const ProofGraph& to, const 
 
 }  // namespace
 
-bool prove_same(const Prepared& e, const Prepared& c, Finding& out) {
+Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
   std::vector<Node> map;
+  bool gave_up = false;
   for (const int supplies : {1, 0}) {
     for (const bool folded : {false, true}) {
       const ProofGraph& a = (folded ? e.folded : e.plain)[supplies];
       const ProofGraph& b = (folded ? c.folded : c.plain)[supplies];
-      if (find_isomorphism(a.graph, b.graph, map) != Answer::yes) continue;
+      const Answer answer = find_isomorphism(a.graph, b.graph, map);
+      gave_up = gave_up || answer == Answer::unknown;
+      if (answer != Answer::yes) continue;
       out = Finding{};
       out.verdict = supplies != 0 && !folded ? Verdict::identical : Verdict::equivalent;
       out.numbering = folded ? Numbering::trees : Numbering::units;
       set_maps(out, a, b, map, false);
       out.coverage = out.purity = 1;
       out.score = 100;
-      out.shared = e.views[0].total;
+      out.shared = out.shared_c = e.views[0].outside;
       if (folded) out.notes.push_back("the order inside at least one series stack differs");
       if (supplies == 0) {
         out.notes.push_back("supplies were not recognised in the same way on both sides: check the net map");
       }
-      return true;
+      return Answer::yes;
     }
   }
-  return false;
+  return gave_up ? Answer::unknown : Answer::no;
 }
 
 Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
+  // From a clean copy to one that is tied together, tapped and hidden in ordinary gates.
+  std::vector<Freedom> steps;
+  for (const bool gates : {false, true}) {
+    for (const bool taps : {false, true}) {
+      if (!taps) steps.push_back({false, false, false, gates});
+      for (const bool any_supply : {false, true}) steps.push_back({true, taps, any_supply, gates});
+    }
+  }
   std::vector<Node> map;
   bool gave_up = false;
   for (const bool flip : {false, true}) {  // example inside candidate, candidate inside example
     const Prepared &small = flip ? c : e, &big = flip ? e : c;
     if (small.views[0].items.size() < 2) continue;
-    for (const bool any_supply : {false, true}) {
+    bool possible[2];
+    for (const bool folded : {false, true}) {
+      const Answer answer = find_inside((folded ? small.folded : small.plain)[1], (folded ? big.folded : big.plain)[1],
+                                        steps.back(), map);
+      possible[folded] = answer != Answer::no;
+      gave_up = gave_up || answer == Answer::unknown;
+    }
+    for (const Freedom& freedom : steps) {
       for (const bool folded : {false, true}) {
+        if (!possible[folded]) continue;
         const ProofGraph& a = (folded ? small.folded : small.plain)[1];
         const ProofGraph& b = (folded ? big.folded : big.plain)[1];
-        const Answer answer = find_inside(a, b, any_supply, map);
-        gave_up = gave_up || answer == Answer::unknown;
-        if (answer != Answer::yes) continue;
+        if (find_inside(a, b, freedom, map) != Answer::yes) continue;
         out = Finding{};
         out.verdict = flip ? Verdict::part_of : Verdict::contains;
         out.numbering = folded ? Numbering::trees : Numbering::units;
         set_maps(out, a, b, map, flip);
-        set_shares(out, std::min(e.views[0].total, c.views[0].total), e, c);
-        out.score = std::min(out.score, 99.0);
-        if (any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
+        rate_proof(out, e, c);
+        out.loose = freedom.ties;
+        for (Node v = 0; v < a.nets; ++v) {
+          if (!a.open[v] && a.link_count(v) != b.link_count(map[v])) out.tapped.push_back(a.means[v]);
+        }
+        if (freedom.any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
         return Answer::yes;
       }
     }
@@ -110,13 +175,16 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
 
 // -- scoring ----------------------------------------------------------------------------------------------------------
 
-double quick_score_bound(const Prepared& e, const Prepared& c) {
-  double bound = 0;
+Limit quick_limit(const Prepared& e, const Prepared& c) {
+  Limit out;
   for (const int v : {0, 1}) {
     const View &a = e.views[v], &b = c.views[v];
-    if (a.total > 0 && b.total > 0) bound = std::max(bound, (50 / a.total + 50 / b.total) * quick_bound(a, b));
+    if (a.total <= 0 || b.total <= 0) continue;
+    const double kept = quick_bound(a, b);
+    out.score = std::max(out.score, 50 * kept / a.total + 50 * kept / b.total);
+    out.coverage = std::max(out.coverage, kept / a.total);
   }
-  return bound;
+  return out;
 }
 
 Scoring::Scoring(const Prepared& example, const Prepared& candidate) : e_(example), c_(candidate) {
@@ -130,17 +198,47 @@ Scoring::Scoring(const Prepared& example, const Prepared& candidate) : e_(exampl
   }
 }
 
+Limit Scoring::limit() const {
+  Limit out;
+  for (const int v : {0, 1}) {
+    if (weight_[v] == 0) continue;
+    out.score = std::max(out.score, bound_[v]);
+    out.coverage = std::max(out.coverage, bound_[v] / weight_[v] / e_.views[v].total);
+  }
+  return out;
+}
+
+void Scoring::take_best(int v) {
+  const double score = weight_[v] * aligner_[v]->best().kept;
+  if (score <= score_) return;
+  score_ = score;
+  best_ = v;
+}
+
 void Scoring::search(int starts, int kicks) {
   for (const int v : {0, 1}) {
     if (bound_[v] <= score_) continue;
     if (aligner_[v] == nullptr) aligner_[v] = std::make_unique<Aligner>(e_.views[v], c_.views[v]);
     aligner_[v]->search(starts, kicks);
-    const double score = weight_[v] * aligner_[v]->best().kept;
-    if (score > score_) {
-      score_ = score;
-      best_ = v;
-    }
+    take_best(v);
   }
+}
+
+bool Scoring::search_places(double share, int kicks) {
+  constexpr std::size_t kMostStarts = 1000;
+  constexpr double kNear = 0.1;  // what is closer to the goal than this is worth a harder search
+  bool found = false;
+  for (const int v : {0, 1}) {
+    const double all = e_.views[v].total, least = share * all;
+    if (weight_[v] == 0 || bound_[v] < weight_[v] * least) continue;
+    if (aligner_[v] == nullptr) aligner_[v] = std::make_unique<Aligner>(e_.views[v], c_.views[v]);
+    if (!aligner_[v]->search_places(least, kMostStarts)) continue;
+    const double kept = aligner_[v]->best().kept;
+    if (kept < least && kept >= least - kNear * all) aligner_[v]->search(0, kicks);
+    found = found || aligner_[v]->best().kept >= least;
+    take_best(v);
+  }
+  return found;
 }
 
 Finding Scoring::finding() const {
@@ -149,10 +247,8 @@ Finding Scoring::finding() const {
   out.numbering = Numbering::chains;
   const Alignment& best = aligner_[best_]->best();
   const View &a = e_.views[best_], &b = c_.views[best_];
-  out.shared = best.kept;
-  out.coverage = best.kept / a.total;
-  out.purity = best.kept / b.total;
-  out.score = std::min(score_, 99.0);
+  rate(out, a, b, best);
+  out.score = std::min(out.score, 99.0);
 
   std::vector<NetId> partner(e_.circuit.nets.size(), kNone);  // net of the example -> net of the candidate
   for (std::size_t p = 0; p < best.net.size(); ++p) {

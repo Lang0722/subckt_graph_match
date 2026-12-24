@@ -26,6 +26,7 @@ const char* to_text(Verdict verdict) {
     case Verdict::equivalent: return "EQUIVALENT";
     case Verdict::contains: return "CONTAINS";
     case Verdict::part_of: return "PART OF";
+    case Verdict::contains_variant: return "CONTAINS VARIANT";
     case Verdict::similar: return "SIMILAR";
     case Verdict::different: return "DIFFERENT";
   }
@@ -98,7 +99,8 @@ struct Entry {
 struct Wiring {
   std::vector<Entry> entries;
   bool same = false;                   ///< the entries are proven to be the same circuit
-  std::vector<std::size_t> undecided;  ///< topologies for which the containment test ran out of its budget
+  std::vector<std::size_t> maybe_same;  ///< topologies for which the test for being the same ran out of its budget
+  std::vector<std::size_t> undecided;  ///< the same for the containment test
   std::vector<std::size_t> too_large;  ///< topologies that were not scored
 };
 
@@ -162,6 +164,8 @@ struct Matcher::State {
     return out;
   }
 
+  double evidence(const Entry& entry) const;
+  bool is_worth_listing(const Entry& entry) const;
   Wiring compare_wiring(const Prepared& c) const;
   std::shared_ptr<const SameFunction> compare_function(const Cleaned& c, const std::optional<Hash>& hash,
                                                        const Wiring& wiring) const;
@@ -178,20 +182,47 @@ struct Contest {
   std::size_t topology;
   bool swapped;
   double factor;
+  bool inside;  // there is a variant of the example somewhere in the candidate
   std::unique_ptr<Scoring> scoring;
 
-  double bound() const { return factor * scoring->bound(); }
+  double bound() const { return factor * scoring->limit().score; }
   double score() const { return factor * scoring->score(); }
 };
 
 }  // namespace
+
+/// The connections in common that say something. If the example itself is hardly more than a gate, the gates of the
+/// candidate are what it must be told apart from.
+double Matcher::State::evidence(const Entry& entry) const {
+  const bool is_gate = topologies[entry.topology].normal.views[0].outside < options.evidence / 2;
+  return is_gate ? entry.finding.shared_c : entry.finding.shared;
+}
+
+/// Small things resemble each other, and all logic circuits consist of the same gates. That is no news.
+bool Matcher::State::is_worth_listing(const Entry& entry) const {
+  constexpr double kRound = 1e-6;
+  const Verdict verdict = entry.finding.verdict;
+  const double all = topologies[entry.topology].normal.views[0].outside;
+  const double shared = evidence(entry) + kRound, least = options.evidence / 2;
+  const bool good = entry.finding.score >= options.min_score;
+  if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good;  // with N and P exchanged
+  if (verdict == Verdict::contains_variant) return shared >= options.evidence;
+  if (verdict == Verdict::contains) {
+    if (all < least) return good && !entry.swapped;  // hardly more than a gate, but it really is there
+    const double enough = entry.finding.loose ? options.evidence : std::min(all, options.evidence);
+    return shared >= least && (good || shared >= enough);
+  }
+  return good && shared >= least;
+}
 
 Wiring Matcher::State::compare_wiring(const Prepared& c) const {
   Wiring out;
   if (c.circuit.units.empty()) return out;
   Finding finding;
   for (const std::size_t t : with_common_key(c, false)) {
-    if (prove_same(topologies[t].normal, c, finding)) out.entries.push_back({t, false, std::move(finding)});
+    const Answer same = prove_same(topologies[t].normal, c, finding);
+    if (same == Answer::yes) out.entries.push_back({t, false, std::move(finding)});
+    if (same == Answer::unknown) out.maybe_same.push_back(t);
   }
   out.same = !out.entries.empty();
   if (out.same || c.views[0].total <= 0) return out;
@@ -203,12 +234,14 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
       f.score *= kSwappedFactor;
       f.notes.push_back("matches with NMOS and PMOS exchanged");
     }
-    if (!best[t] || f.score > best[t]->finding.score + 0.05) best[t] = {t, swapped, std::move(f)};
+    Entry entry{t, swapped, std::move(f)};
+    if (!is_worth_listing(entry)) return;
+    if (!best[t] || entry.finding.score > best[t]->finding.score + 0.05) best[t] = std::move(entry);
   };
   std::vector<Contest> contests;
   std::vector<char> mirror_is_same(topologies.size(), 0);
   for (const std::size_t t : with_common_key(c, true)) {
-    if (!topologies[t].mirror || !prove_same(*topologies[t].mirror, c, finding)) continue;
+    if (!topologies[t].mirror || prove_same(*topologies[t].mirror, c, finding) != Answer::yes) continue;
     mirror_is_same[t] = 1;
     offer(t, true, std::move(finding));
   }
@@ -223,14 +256,20 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
         continue;
       }
       if (inside == Answer::unknown && !swapped) out.undecided.push_back(t);
-      const double factor = swapped ? kSwappedFactor : 1.0;
-      if (factor * quick_score_bound(e, c) < options.min_score) continue;
-      if (std::max(e.circuit.units.size(), c.circuit.units.size()) > options.max_devices) {
+      const double factor = swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
+      const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
+      const auto may_be_similar = [&](const Limit& limit) { return factor * limit.score >= options.min_score; };
+      const auto may_hold_variant = [&](const Limit& limit) { return enough && limit.coverage >= least; };
+      const Limit rough = quick_limit(e, c);
+      if (!may_be_similar(rough) && !may_hold_variant(rough)) continue;
+      if (e.circuit.units.size() * c.circuit.units.size() > options.max_devices * options.max_devices) {
         if (!swapped) out.too_large.push_back(t);
         continue;
       }
-      Contest contest{t, swapped, factor, std::make_unique<Scoring>(e, c)};
-      if (contest.bound() >= options.min_score) contests.push_back(std::move(contest));
+      Contest contest{t, swapped, factor, false, std::make_unique<Scoring>(e, c)};
+      const Limit limit = contest.scoring->limit();
+      contest.inside = may_hold_variant(limit) && contest.scoring->search_places(least, options.kicks);
+      if (may_be_similar(limit) || contest.inside) contests.push_back(std::move(contest));
     }
   }
 
@@ -256,19 +295,21 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
                    [](const Contest& x, const Contest& y) { return x.score() > y.score(); });
   double leader = contests.empty() ? 0 : contests[0].score();
   for (const std::optional<Entry>& e : best) leader = std::max(leader, e ? e->finding.score : 0);
-  for (std::size_t i = 0; i < std::min<std::size_t>(contests.size(), 4); ++i) {
-    if (contests[i].score() >= leader - kReach) contests[i].scoring->search(0, options.kicks);
+  for (std::size_t i = 0; i < contests.size(); ++i) {
+    if (contests[i].inside || (i < 4 && contests[i].score() >= leader - kReach)) {
+      contests[i].scoring->search(0, options.kicks);
+    }
   }
-  for (Contest& x : contests) {
-    if (x.score() < options.min_score) continue;
-    offer(x.topology, x.swapped, x.scoring->finding());
+  for (const Contest& x : contests) {
+    if (x.score() <= 0 || (x.score() < options.min_score && !x.inside)) continue;
+    Finding f = x.scoring->finding();
+    const double outside = topologies[x.topology].normal.views[0].outside, least = options.accept / 100 / x.factor;
+    const bool nearly_all = f.coverage >= least && f.shared >= least * outside;
+    if (nearly_all && x.score() < options.accept) f.verdict = Verdict::contains_variant;
+    offer(x.topology, x.swapped, std::move(f));
   }
   for (std::optional<Entry>& e : best) {
-    if (!e) continue;
-    const Finding& f = e->finding;
-    if (f.score >= options.min_score || (f.verdict == Verdict::contains && f.shared >= options.evidence)) {
-      out.entries.push_back(std::move(*e));
-    }
+    if (e) out.entries.push_back(std::move(*e));
   }
   return out;
 }
@@ -362,6 +403,7 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     out.notes.push_back(std::move(note));
   };
   if (cleaned.units.empty()) out.notes.push_back("there is nothing in it to compare");
+  add_note("the search budget did not suffice to tell whether it is the same circuit: ", wiring.maybe_same);
   add_note("the search budget did not suffice to tell whether one contains the other: ", wiring.undecided);
   add_note("too large to be scored: ", wiring.too_large);
 
@@ -411,12 +453,12 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     } else if (rows.front().twin != nullptr) {
       out.status = Status::same_function;
     } else if (best.score >= options.accept && best.score - second >= options.margin &&
-               best.shared >= options.evidence) {
+               evidence(*rows.front().entry) >= options.evidence) {
       out.status = Status::likely;
     } else {
       out.status = Status::review;
     }
-  } else if (!wiring.undecided.empty() || !wiring.too_large.empty()) {
+  } else if (!wiring.maybe_same.empty() || !wiring.undecided.empty() || !wiring.too_large.empty()) {
     out.status = Status::review;  // not known, see the notes
   }
 
@@ -435,7 +477,7 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     m.score = f.score;
     m.coverage = f.coverage;
     m.purity = f.purity;
-    m.shared = f.shared;
+    m.shared = evidence(*r.entry);
     m.size_agreement = r.sizes;
     // Everything is listed in the order of the original circuit, pins before internal nets.
     const auto net_e = [&](NetId n) {

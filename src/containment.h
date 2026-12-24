@@ -1,0 +1,33 @@
+// One circuit inside another: subgraph isomorphism, in the form in which circuits need it.
+//
+// A place of the pattern in the target gives every device of the pattern a device of its own, and every inner net a net
+// of its own, so that all pins agree. That is what an instance of the pattern looks like after its hierarchy is gone.
+//
+// The problem has no known algorithm that is fast for every pair of graphs, so this is a search. It is complete: `no`
+// means that there is no place. It starts at the device of the pattern that has the fewest candidates and follows the
+// wiring, so that everything it looks at next is next to something that is already placed. When it gets stuck, it works
+// out which decisions are to blame and goes back to the latest of these. Everything decided since then had nothing to do
+// with it and is not tried again in other combinations (conflict-directed backjumping).
+#pragma once
+
+#include <cstddef>
+#include <vector>
+
+#include "proof.h"
+
+namespace sgm {
+
+/// In which ways a place may differ from the pattern itself.
+struct Freedom {
+  bool ties = false;        ///< pins and supplies of the pattern may be tied together there, and pins to a supply
+  bool taps = false;        ///< other devices may be connected to the inner nets
+  bool any_supply = false;  ///< a supply of the pattern may be a signal there: a gated or local supply
+  bool gates = false;       ///< a device that is not part of an ordinary gate may be part of one there
+};
+
+/// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin. `max_work` limits the
+/// number of candidates that are looked at.
+Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
+                   std::size_t max_work = 20'000'000);
+
+}  // namespace sgm

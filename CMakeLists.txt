@@ -43,9 +43,12 @@ add_library(sgm
   src/circuit.cpp
   src/clean.cpp
   src/compare.cpp
+  src/containment.cpp
   src/device_types.cpp
   src/function.cpp
+  src/gates.cpp
   src/graph.cpp
+  src/isomorphism.cpp
   src/json.cpp
   src/matcher.cpp
   src/overview.cpp

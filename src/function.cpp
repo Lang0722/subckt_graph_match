@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include "hash.h"
+#include "isomorphism.h"
 #include "simulate.h"
 #include "stacks.h"
 

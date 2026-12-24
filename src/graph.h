@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -53,7 +52,9 @@ class GraphBuilder {
 /// graphs the ranges line up and trace() is the same.
 class Partition {
  public:
-  explicit Partition(const Graph& graph);
+  explicit Partition(const Graph& graph) : Partition(graph, graph.label) {}
+  /// With other labels on the nodes. The first classes are in the order of the labels.
+  Partition(const Graph& graph, const std::vector<std::uint64_t>& label);
 
   /// Tells one node apart from the rest of its class and refines again. Splitting until every class has one node takes
   /// O(E log V) in total.
@@ -65,6 +66,8 @@ class Partition {
   const std::vector<Node>& order() const { return order_; }
   /// Where the class of this node begins in order().
   std::uint32_t class_of(Node v) const { return class_[v]; }
+  /// The number of nodes in the class that begins there.
+  std::uint32_t class_size(std::uint32_t first) const { return length_[first]; }
   /// The first class that still has several nodes, as a range of order(). Only if not discrete().
   std::pair<std::uint32_t, std::uint32_t> open_class();
 
@@ -96,25 +99,5 @@ class Partition {
   std::size_t work_ = 0;
   std::uint64_t trace_ = 0;
 };
-
-/// An order of the nodes that comes out the same for equal graphs, however their nodes were numbered.
-///
-/// This relies on nodes being interchangeable if refinement cannot tell them apart. In very regular graphs, which are no
-/// circuits, that can be wrong: then equal graphs may get different orders and hashes. Which of the interchangeable
-/// nodes comes first is decided by `size`, one number per node. It has no influence on the hash.
-struct CanonicalOrder {
-  std::vector<Node> order;
-  /// Hash of the graph written down in this order. Two graphs with the same value are the same graph (up to a
-  /// 1 in 2^128 accident). Not set if the effort limit was reached; the order is then still valid, but not canonical.
-  std::optional<std::pair<std::uint64_t, std::uint64_t>> hash;
-};
-CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& size = {},
-                               std::size_t max_work = 20'000'000);
-
-enum class Answer : std::uint8_t { no, yes, unknown };  ///< unknown: the effort limit was reached
-
-/// Is there a one-to-one map between the nodes that keeps all labels and edges? On `yes`, map[v] is the partner in b of
-/// node v of a, and the map has been checked edge by edge.
-Answer find_isomorphism(const Graph& a, const Graph& b, std::vector<Node>& map, std::size_t max_work = 20'000'000);
 
 }  // namespace sgm

@@ -45,7 +45,7 @@ Graph GraphBuilder::build() {
 
 // -- Partition --------------------------------------------------------------------------------------------------------
 
-Partition::Partition(const Graph& graph)
+Partition::Partition(const Graph& graph, const std::vector<std::uint64_t>& label)
     : graph_(&graph),
       order_(graph.size()),
       place_(graph.size()),
@@ -55,7 +55,6 @@ Partition::Partition(const Graph& graph)
       gain_(graph.size(), 0),
       queued_(graph.size(), 0) {
   std::iota(order_.begin(), order_.end(), 0);
-  const auto& label = graph.label;
   std::sort(order_.begin(), order_.end(), [&](Node a, Node b) { return label[a] < label[b]; });
   for (std::uint32_t i = 0, start = 0; i < order_.size(); ++i) {
     if (i == 0 || label[order_[i]] != label[order_[start]]) {
@@ -177,131 +176,6 @@ std::uint64_t Partition::fingerprint() const {
     h = combine(h, arcs);
   }
   return h;
-}
-
-// -- canonical order and isomorphism ----------------------------------------------------------------------------------
-
-CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& size, std::size_t max_work) {
-  CanonicalOrder out;
-  Partition p(graph);
-  Graph sized;
-  std::optional<Partition> by_size;  // like p, but nodes of different size are never in the same class
-  if (!p.discrete() && !size.empty()) {
-    sized = graph;
-    std::vector<Node> order = p.order();
-    const auto key = [&](Node v) { return std::pair(graph.label[v], size[v]); };
-    std::sort(order.begin(), order.end(), [&](Node a, Node b) { return key(a) < key(b); });
-    for (std::size_t i = 0; i < order.size(); ++i) {
-      sized.label[order[i]] = i > 0 && key(order[i]) == key(order[i - 1]) ? sized.label[order[i - 1]] : i;
-    }
-    by_size.emplace(sized);
-    if (by_size->classes() == p.classes()) by_size.reset();  // the sizes are as symmetric as the graph
-  }
-  while (!p.discrete() && p.work() < max_work) {
-    const auto [first, last] = p.open_class();
-    Node next = p.order()[first];
-    if (by_size) {
-      for (std::uint32_t i = first + 1; i < last; ++i) {
-        if (by_size->class_of(p.order()[i]) < by_size->class_of(next)) next = p.order()[i];
-      }
-      by_size->single_out(next);
-    }
-    p.single_out(next);
-  }
-  out.order = p.order();
-  if (!p.discrete()) return out;
-
-  std::vector<std::uint32_t> place(graph.size());
-  for (std::uint32_t i = 0; i < out.order.size(); ++i) place[out.order[i]] = i;
-  std::uint64_t h1 = mix(graph.size()), h2 = combine(h1, graph.arcs.size());
-  for (const Node v : out.order) {
-    std::uint64_t arcs1 = 0, arcs2 = 0;
-    for (const Graph::Arc* arc = graph.begin(v); arc != graph.end(v); ++arc) {
-      const std::uint64_t h = combine(arc->label, place[arc->to]);
-      arcs1 += h;
-      arcs2 += mix(h);
-    }
-    h1 = combine(combine(h1, graph.label[v]), arcs1);
-    h2 = combine(combine(h2, mix(graph.label[v])), arcs2);
-  }
-  out.hash.emplace(h1, h2);
-  return out;
-}
-
-namespace {
-
-/// Does the map keep every label and every edge?
-bool keeps_all_edges(const Graph& a, const Graph& b, const std::vector<Node>& map) {
-  std::vector<char> used(b.size(), 0);
-  for (Node v = 0; v < a.size(); ++v) {
-    const Node w = map[v];
-    if (used[w] || a.label[v] != b.label[w] || a.degree(v) != b.degree(w)) return false;
-    used[w] = 1;
-    for (const Graph::Arc* arc = a.begin(v); arc != a.end(v); ++arc) {
-      const Graph::Arc* const other = b.find(w, map[arc->to]);
-      if (other == nullptr || other->label != arc->label) return false;
-    }
-  }
-  return true;
-}
-
-struct IsomorphismSearch {
-  const Graph& a;
-  const Graph& b;
-  std::vector<Node>& map;
-  std::size_t work_left;
-
-  bool spend(std::size_t work) {
-    if (work >= work_left) return false;
-    work_left -= work;
-    return true;
-  }
-
-  bool matches(const Partition& p, const Partition& q) {
-    for (std::size_t i = 0; i < p.order().size(); ++i) map[p.order()[i]] = q.order()[i];
-    return keeps_all_edges(a, b, map);
-  }
-
-  /// Most symmetric circuits need no search: any choice inside a class works. Try that first, without copies.
-  bool quick(Partition p, Partition q) {
-    while (!p.discrete()) {
-      if (p.work() + q.work() >= work_left) return false;
-      const std::uint32_t place = p.open_class().first;
-      p.single_out(p.order()[place]);
-      q.single_out(q.order()[place]);
-      if (p.trace() != q.trace()) return false;
-    }
-    return matches(p, q);
-  }
-
-  Answer search(Partition p, const Partition& q) {
-    if (p.trace() != q.trace()) return Answer::no;
-    if (p.discrete()) return matches(p, q) ? Answer::yes : Answer::no;
-    const auto [first, last] = p.open_class();
-    const std::size_t before = p.work();
-    p.single_out(p.order()[first]);
-    if (!spend(p.work() - before + a.size())) return Answer::unknown;
-    for (std::uint32_t i = first; i < last; ++i) {
-      Partition next = q;
-      next.single_out(q.order()[i]);
-      if (!spend(next.work() - q.work() + b.size())) return Answer::unknown;
-      const Answer answer = search(p, next);
-      if (answer != Answer::no) return answer;
-    }
-    return Answer::no;
-  }
-};
-
-}  // namespace
-
-Answer find_isomorphism(const Graph& a, const Graph& b, std::vector<Node>& map, std::size_t max_work) {
-  if (a.size() != b.size() || a.arcs.size() != b.arcs.size()) return Answer::no;
-  map.assign(a.size(), kNone);
-  const Partition p(a), q(b);
-  if (p.trace() != q.trace()) return Answer::no;
-  IsomorphismSearch s{a, b, map, max_work};
-  if (s.quick(p, q)) return Answer::yes;
-  return s.search(p, q);
 }
 
 }  // namespace sgm

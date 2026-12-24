@@ -1,13 +1,15 @@
 // The graphs that proofs are made on: nodes are nets, devices and groups inside series stacks, edges are pins.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "clean.h"
-#include "graph.h"
+#include "hash.h"
+#include "isomorphism.h"
 #include "stacks.h"
 
 namespace sgm {
@@ -18,22 +20,41 @@ namespace sgm {
 std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cleaned& circuit);
 
 struct ProofGraph {
+  /// The end of an edge, with every pin on its own: a transistor with its gate and its drain on one net has two links
+  /// there. A link at a device has the same key as those of the pins that are interchangeable with this one. A link at a
+  /// net also tells the kind of the device.
+  struct Link {
+    std::uint64_t key;
+    Node to;
+  };
+
   Graph graph;
   std::uint32_t nets = 0;            ///< nodes 0 .. nets-1 are nets, the rest are devices and groups
   std::vector<std::uint32_t> means;  ///< node -> net of the circuit, or index into Parts::list, or kNone for a group
   std::vector<Role> role;            ///< of each net
   std::vector<char> open;            ///< nets that may have more connections elsewhere: ports and supplies
-  std::vector<std::uint64_t> labels;  ///< of all devices and groups, sorted
+  std::vector<char> in_gate;         ///< node -> is it a device or a group in an ordinary gate?
+  std::vector<Node> by_label;        ///< all devices and groups, sorted by label
+  std::vector<std::uint64_t> labels;  ///< their labels in the same order
+  std::vector<std::uint32_t> first_link;  ///< the links of node v are links[first_link[v]] .. links[first_link[v + 1] - 1]
+  std::vector<Link> links;                ///< sorted by key and node within each node
+
+  const Link* links_begin(Node v) const { return links.data() + first_link[v]; }
+  const Link* links_end(Node v) const { return links.data() + first_link[v + 1]; }
+  std::size_t link_count(Node v) const { return first_link[v + 1] - first_link[v]; }
+  std::pair<const Node*, const Node*> with_label(std::uint64_t label) const {
+    const auto [first, last] = std::equal_range(labels.begin(), labels.end(), label);
+    return {by_label.data() + (first - labels.begin()), by_label.data() + (last - labels.begin())};
+  }
 };
 
 /// With `supplies`, a supply net only corresponds to a supply net of the same kind.
 ProofGraph proof_graph(const Cleaned& circuit, const Parts& units, bool supplies);
 ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees, bool supplies);
 
-/// Places the pattern inside the target. Internal nets of the pattern must have exactly the same connections there, its
-/// ports and supplies may have more. With `any_supply`, a supply of the pattern may also land on a signal net (a gated
-/// or local supply). On `yes`, map[v] is the place of node v, checked edge by edge.
-Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, bool any_supply, std::vector<Node>& map,
-                   std::size_t max_steps = 20'000);
+/// The key of a link at a net, from that of the same pin at the device.
+inline std::uint64_t key_at_net(std::uint64_t key_at_device, std::uint64_t device_label) {
+  return combine(key_at_device, device_label);
+}
 
 }  // namespace sgm

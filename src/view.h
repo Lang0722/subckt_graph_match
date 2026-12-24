@@ -3,6 +3,11 @@
 // What is counted are connections. A signal net that joins k pins makes k - 1 of them, so a lone pin proves nothing. A
 // pin on a supply counts one half, because every circuit has many of those. An alignment of two circuits is worth as
 // many connections as it keeps.
+//
+// Connections inside an ordinary CMOS gate count half as well: that the two transistors of an input share a net, and that
+// the output is where N meets P, is true for every inverter, NAND and AOI in the world. What tells logic circuits apart
+// is how their gates are connected with each other, and that counts in full. When it comes to whether two circuits have
+// anything to do with each other at all, the insides of ordinary gates do not count: see Kept::outside.
 #pragma once
 
 #include <algorithm>
@@ -10,11 +15,13 @@
 #include <vector>
 
 #include "clean.h"
+#include "gates.h"
 #include "stacks.h"
 
 namespace sgm {
 
-/// Connections made by `pins` pins that sit together on a net with this role in both circuits.
+/// Connections made by `pins` pins that sit together on a net with this role in both circuits. With weights: by pins
+/// whose weights add up to this.
 inline double connections(Role a, Role b, double pins) {
   constexpr double kSupplyPin = 0.5;
   const double as_signal = std::max(0.0, pins - 1);
@@ -35,6 +42,7 @@ struct View {
     std::uint32_t slot;  ///< index into slots
     std::uint32_t net;
     std::uint32_t count;
+    double weight;  ///< of each of these pins, 0.5 .. 1. Two pins that correspond to each other count as the smaller one
   };
   /// A transistor, a stack of transistors, or any other device.
   struct Item {
@@ -42,7 +50,7 @@ struct View {
     std::uint32_t contacts, contacts_end;  ///< range of contacts, sorted by slot
     std::uint32_t parts, parts_end;     ///< range of Chains::parts.list
     std::uint32_t pins;                 ///< number of pins that are compared
-    std::uint32_t inside() const { return parts_end - parts - 1; }  ///< connections inside a stack
+    double inside;                      ///< connections inside a stack
   };
   struct Slot {
     std::uint32_t kind;   ///< of the item
@@ -51,6 +59,7 @@ struct View {
   struct User {
     std::uint32_t item;
     std::uint32_t count;  ///< number of its pins in the slot
+    double weight;        ///< of each of them
   };
 
   std::vector<std::uint64_t> kinds;       ///< device labels, sorted
@@ -63,11 +72,14 @@ struct View {
   std::vector<Role> role;
   std::vector<char> port;
   std::vector<std::uint32_t> pins_on;     ///< net -> number of pins
+  std::vector<double> weight_on;          ///< net -> their weights added up
   std::vector<std::uint32_t> count;       ///< [net * slots + slot] -> number of pins
+  std::vector<double> weight;             ///< [net * slots + slot] -> their weights added up
   std::vector<std::uint32_t> user_first;  ///< [net * slots + slot] -> its items are users[user_first[..]] ..
   std::vector<User> users;
 
   double total = 0;            ///< all connections of the circuit
+  double outside = 0;          ///< those that do not lie inside an ordinary gate
   std::vector<double> wiring;  ///< connections of each net, largest first
   std::vector<double> inside;  ///< connections inside each stack, largest first
 
@@ -91,5 +103,24 @@ Translation translate(const View& from, const View& to);
 /// No alignment can keep more connections than this. The first is instant, the second closer.
 double quick_bound(const View& e, const View& c);
 double close_bound(const View& e, const View& c);
+
+/// A map from one circuit into another.
+struct Alignment {
+  double kept = 0;                  ///< connections that exist on both sides
+  std::vector<std::uint32_t> net;   ///< net of the example -> net of the candidate, or kNone
+  std::vector<std::uint32_t> item;  ///< item of the example -> item of the candidate, or kNone
+};
+
+/// The connections that exist on both sides, counted one by one. Several nets of e may have the same partner here.
+struct Kept {
+  double all = 0;
+  double outside = 0;    ///< those that do not lie inside an ordinary gate, on either side
+  double outside_e = 0;  ///< those that do not lie inside an ordinary gate of e
+  double outside_c = 0;  ///< and of c
+};
+Kept count_kept(const View& e, const View& c, const Alignment& map);
+
+/// [p * nets of c + q] = no alignment can keep more connections than this on net p of e and net q of c.
+std::vector<double> bound_per_net(const View& e, const View& c);
 
 }  // namespace sgm

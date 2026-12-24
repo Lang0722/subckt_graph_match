@@ -31,10 +31,11 @@ struct Options {
   std::vector<std::string> ground_names;  ///< extra names of ground nets
 
   // How results are judged, see Status
-  double min_score = 65;  ///< below this: no match
-  double accept = 85;     ///< `likely` needs this score ...
-  double margin = 5;      ///< ... this lead over the next example ...
-  double evidence = 6;    ///< ... and this many shared connections, because tiny circuits resemble many things
+  double min_score = 65;  ///< below this: no match, unless the candidate contains the example or a variant of it
+  double accept = 85;     ///< this makes a variant: `likely` needs this score, `contains_variant` this coverage in percent.
+  double margin = 5;      ///< `likely` also needs this lead over the next example ...
+  double evidence = 6;    ///< ... and both need this many shared connections, because small things resemble each other. What
+                          ///< shares less than half of that is not listed at all, unless it is the same. See Match::shared
 
   // How hard to search
   int starts = 4;                   ///< alignment restarts per pair
@@ -51,6 +52,7 @@ enum class Verdict : std::uint8_t {
   equivalent,  ///< proven: the same once the order inside series stacks is ignored, or the supply names are
   contains,    ///< proven: the whole example sits inside the candidate
   part_of,     ///< proven: the whole candidate sits inside the example
+  contains_variant,  ///< scored: nearly all of the example is found somewhere in the candidate, see Options::accept
   similar,     ///< scored: the best pin-by-pin alignment that was found
   different,   ///< below Options::min_score. Only listed if both do the same
 };
@@ -90,7 +92,8 @@ struct Match {
   double score = 0;            ///< 0..100, the mean of the next two. 100 = the same circuit
   double coverage = 0;         ///< share of the example's wiring that was found in the candidate, 0..1
   double purity = 0;           ///< share of the candidate's wiring that the example explains, 0..1
-  double shared = 0;           ///< number of connections they have in common
+  double shared = 0;           ///< number of connections they have in common. Those inside ordinary CMOS gates, such as an
+                               ///< inverter or a NAND, do not count here, because all logic circuits have them in common
   double size_agreement = -1;  ///< how well W/L, ohms and farads agree, 0..1. Negative = not known. Not in the score.
 
   /// Which net and which device corresponds to which: first the example, then the candidate.

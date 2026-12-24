@@ -20,11 +20,12 @@ double kept(const View& e, const View& c, const std::vector<std::uint32_t>& net,
     if (item[i] == kNone) continue;
     const View::Item &x = e.items[i], &y = c.items[item[i]];
     CHECK(e.kinds[x.kind] == c.kinds[y.kind]);
-    sum += std::min(x.inside(), y.inside());
+    sum += std::min(x.inside, y.inside);
     for (std::uint32_t k = x.contacts; k < x.contacts_end; ++k) {
       for (std::uint32_t l = y.contacts; l < y.contacts_end; ++l) {
         const View::Contact &p = e.contacts[k], &q = c.contacts[l];
-        if (e.slots[p.slot].label == c.slots[q.slot].label && net[p.net] == q.net) pins[p.net] += std::min(p.count, q.count);
+        if (e.slots[p.slot].label != c.slots[q.slot].label || net[p.net] != q.net) continue;
+        pins[p.net] += std::min(p.count, q.count) * std::min(p.weight, q.weight);
       }
     }
   }
