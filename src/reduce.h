@@ -29,8 +29,10 @@ struct Branch {
 ///     bool can_join(const Body& p, const Body& q);   may these two be merged in series?
 ///     void series(Body& p, Body&& q, NetId middle);
 ///     void turn(Body& p);
+///
+/// Returns a mark for every net that has become the inside of a branch.
 template <class Body, class Rules>
-void reduce(std::vector<Branch<Body>>& branches, const std::vector<char>& fixed, Rules&& rules) {
+std::vector<char> reduce(std::vector<Branch<Body>>& branches, const std::vector<char>& fixed, Rules&& rules) {
   using Item = Branch<Body>;
   const auto turn = [&](Item& e) {
     std::swap(e.a, e.b);
@@ -38,7 +40,7 @@ void reduce(std::vector<Branch<Body>>& branches, const std::vector<char>& fixed,
   };
   std::vector<std::uint32_t> order, ends(fixed.size()), one(fixed.size()), two(fixed.size());
   std::vector<Item> kept;
-  std::vector<char> gone;
+  std::vector<char> gone, inner(fixed.size(), 0);
   for (bool changed = true; changed;) {
     changed = false;
 
@@ -89,6 +91,7 @@ void reduce(std::vector<Branch<Body>>& branches, const std::vector<char>& fixed,
       if (q.a != n) turn(q);
       if (p.a == q.b) continue;
       rules.series(p.body, std::move(q.body), n);
+      inner[n] = 1;
       p.b = q.b;
       used[one[n]] = used[two[n]] = gone[two[n]] = 1;
       changed = true;
@@ -101,6 +104,7 @@ void reduce(std::vector<Branch<Body>>& branches, const std::vector<char>& fixed,
     }
     branches.erase(branches.begin() + static_cast<std::ptrdiff_t>(out), branches.end());
   }
+  return inner;
 }
 
 }  // namespace sgm

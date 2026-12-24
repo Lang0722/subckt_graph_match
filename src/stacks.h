@@ -4,6 +4,7 @@
 // what a stack does, and are used for proofs.
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include "clean.h"
@@ -15,6 +16,7 @@ struct Part {
   std::uint32_t unit;  ///< one of the units it stands for, see Parts::merged
   NetId gate;          ///< kNone if it has no gate
   double size;
+  Extent extent;       ///< how many devices it stands for
 };
 
 struct Parts {
@@ -59,12 +61,37 @@ struct Trees {
     std::uint64_t label;
     NetId a, b;
     std::uint32_t node;
+    std::uint64_t shape;  ///< equal for trees that only differ in their gates
+    std::uint32_t wide;   ///< how many equal stacks side by side it stands for
+    bool repeats_gates;   ///< a gate is there more than once: at two transistors, or at one that stands for several
   };
   std::vector<Tree> nodes;
   std::vector<Root> roots;
   Parts parts;           ///< transistors, followed by all other units. Merged ones are no longer in a tree.
   std::uint32_t others;  ///< first part that is not a transistor
+  bool is_complete;      ///< every unit is in it
 };
-Trees find_trees(const Cleaned& circuit);
+/// `through_idle`: also at nets that are connected with something that does nothing. That is left out then.
+Trees find_trees(const Cleaned& circuit, bool through_idle = false);
+
+/// Calls f(part) for every transistor of a tree.
+template <class F>
+void for_each_part(const Trees& trees, std::uint32_t node, F&& f) {
+  const Tree& t = trees.nodes[node];
+  if (t.kind == Tree::Kind::part) return f(t.part);
+  for (const std::uint32_t member : t.members) for_each_part(trees, member, f);
+}
+
+/// A transistor of a stack, and those that it is made of if one stack is the image of another one.
+struct Image {
+  std::uint32_t part;
+  Extent extent;                    ///< of these
+  std::vector<std::uint32_t> from;  ///< parts of the other one
+};
+/// If the gates of a stack are connected to other nets, some of them may be the same net. Then transistors merge, and what
+/// is left is a stack again, or a single transistor. Is it that other stack? Then `out` tells which transistor is which.
+/// `gate` gives the new net for each part.
+bool find_image(const Trees& from, const Trees::Root& stack, const std::function<NetId(std::uint32_t)>& gate,
+                const Trees& to, const Trees::Root& other, std::vector<Image>& out);
 
 }  // namespace sgm

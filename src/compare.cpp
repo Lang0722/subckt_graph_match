@@ -7,13 +7,17 @@
 
 namespace sgm {
 
-Provable make_provable(Cleaned circuit) {
+Provable make_provable(Cleaned circuit, bool through_idle) {
   Provable p;
   p.circuit = std::move(circuit);
   p.units = single_parts(p.circuit);
-  p.trees = find_trees(p.circuit);
   p.plain = proof_graph(p.circuit, p.units);
-  p.folded = proof_graph(p.circuit, p.trees);
+  p.folded = proof_graph(p.circuit, std::make_shared<const Trees>(find_trees(p.circuit)));
+  if (!through_idle) return p;
+  Trees trees = find_trees(p.circuit, true);
+  if (!trees.is_complete) {
+    p.folded_through_idle = proof_graph(p.circuit, std::make_shared<const Trees>(std::move(trees)));
+  }
   return p;
 }
 
@@ -54,8 +58,13 @@ std::vector<std::uint32_t> items_of_units(const Prepared& p, const View& view) {
   return out;
 }
 
+/// The graph whose devices have these numbers.
+const ProofGraph& graph_of(const Provable& p, Numbering numbering) {
+  if (numbering == Numbering::units) return p.plain;
+  return numbering == Numbering::trees_through_idle && p.folded_through_idle ? *p.folded_through_idle : p.folded;
+}
 const Parts& parts_of(const Provable& p, Numbering numbering) {
-  return numbering == Numbering::trees ? p.trees.parts : p.units;
+  return numbering == Numbering::units ? p.units : graph_of(p, numbering).trees->parts;
 }
 
 /// A circuit inside a bigger one, as it was found: from nets and parts of the one to those of the other. Both can be in any
@@ -234,20 +243,18 @@ void rate_proof(Finding& out, const Version& small, const Version& big) {
 
 /// Writes down a map from nodes of one graph to nodes of the other. `flip`: the map leads from candidate to example.
 void set_maps(Finding& out, const ProofGraph& from, const ProofGraph& to, const std::vector<Node>& map, bool flip) {
-  std::vector<char> used(to.graph.size(), 0);
-  for (Node v = 0; v < map.size(); ++v) {
-    used[map[v]] = 1;
-    std::uint32_t x = from.means[v], y = to.means[map[v]];
-    if (x == kNone) continue;
-    if (flip) std::swap(x, y);
-    if (v < from.nets) {
-      out.nets.emplace_back(x, y);
-    } else {
-      out.parts.emplace_back(x, y);
-    }
+  const auto in_order = [&](std::uint32_t x, std::uint32_t y) { return flip ? std::pair(y, x) : std::pair(x, y); };
+  for (Node v = 0; v < from.nets; ++v) out.nets.push_back(in_order(from.means[v], to.means[map[v]]));
+  std::vector<std::uint32_t> used;
+  for (const auto& [x, y] : paired_parts(from, to, map)) {
+    out.parts.push_back(in_order(x, y));
+    used.push_back(y);
   }
-  for (Node v = to.nets; v < to.graph.size(); ++v) {
-    if (!used[v] && to.means[v] != kNone) (flip ? out.missing : out.extra).push_back(to.means[v]);
+  std::sort(used.begin(), used.end());
+  for (Node v = to.nets; v < to.means.size(); ++v) {
+    const std::uint32_t part = to.means[v];
+    if (part == kNone || std::binary_search(used.begin(), used.end(), part)) continue;
+    (flip ? out.missing : out.extra).push_back(part);
   }
   std::sort(out.nets.begin(), out.nets.end());
   std::sort(out.parts.begin(), out.parts.end());
@@ -291,17 +298,36 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out, double eff
 namespace {
 
 struct Place {
-  Freedom freedom;    ///< that it takes
-  bool folded;        ///< whether the map is one of the folded graphs
-  bool other_stacks;  ///< it only exists there
+  Freedom freedom;      ///< that it takes
+  Numbering numbering;  ///< which graphs the map is for
+  bool other_stacks;    ///< a stack has to be drawn in another way
   std::vector<Node> map;
 };
 
+/// The graphs in which the small circuit can be looked for in the big one.
+std::vector<Numbering> drawings(const Provable& small, const Provable& big) {
+  std::vector<Numbering> out{Numbering::units, Numbering::trees};
+  const std::vector<Unit>& units = small.circuit.units;
+  const bool all_work = std::none_of(units.begin(), units.end(), [](const Unit& u) { return u.idle; });
+  if (all_work && big.folded_through_idle) out.push_back(Numbering::trees_through_idle);
+  return out;
+}
+
+/// The nets that are tied to a supply or to each other in this place, by node.
+std::vector<char> tied_nets(const ProofGraph& small, const ProofGraph& big, const std::vector<Node>& map) {
+  std::vector<std::uint32_t> users(big.nets, 0);
+  for (Node v = 0; v < small.nets; ++v) ++users[map[v]];
+  std::vector<char> out;
+  for (Node v = 0; v < small.nets; ++v) out.push_back(users[map[v]] > 1 || small.role[v] != big.role[map[v]]);
+  return out;
+}
+
 /// Looks for the small circuit in the big one, and for the cleanest copy of it if there are several.
 Answer find_place(const Provable& small, const Provable& big, double effort, Place& out) {
-  const auto find = [&](bool folded, const Freedom& freedom) {
-    const ProofGraph& target = folded ? big.folded : big.plain;
-    return find_inside(folded ? small.folded : small.plain, target, freedom, out.map, InsideEffort::usual(target, effort));
+  std::vector<Node> map;
+  const auto find = [&](Numbering numbering, const Freedom& freedom) {
+    const ProofGraph& target = graph_of(big, numbering);
+    return find_inside(graph_of(small, numbering), target, freedom, map, InsideEffort::usual(target, effort));
   };
   // From a clean copy to one that is tied together, tapped and hidden in ordinary gates.
   std::vector<Freedom> steps;
@@ -311,22 +337,33 @@ Answer find_place(const Provable& small, const Provable& big, double effort, Pla
       for (const bool any_supply : {false, true}) steps.push_back({true, taps, any_supply, gates});
     }
   }
-  bool possible[2], gave_up = false;
-  for (const bool folded : {false, true}) {
-    const Answer answer = find(folded, steps.back());
-    possible[folded] = answer != Answer::no;
+  std::vector<Numbering> possible;
+  bool gave_up = false;
+  for (const Numbering numbering : drawings(small, big)) {
+    const Answer answer = find(numbering, steps.back());
+    if (answer != Answer::no) possible.push_back(numbering);
     gave_up = gave_up || answer == Answer::unknown;
   }
   for (const Freedom& freedom : steps) {
-    Answer as_drawn = possible[0] ? Answer::unknown : Answer::no;
-    for (const bool folded : {false, true}) {
-      if (!possible[folded]) continue;
-      const Answer answer = find(folded, freedom);
-      if (!folded) as_drawn = answer;
-      if (answer != Answer::yes) continue;
-      out.freedom = freedom;
-      out.folded = folded;
-      out.other_stacks = as_drawn == Answer::no;
+    for (const Numbering numbering : possible) {
+      if (find(numbering, freedom) != Answer::yes) continue;
+      out = {freedom, numbering, false, map};
+      // No pin is to be tied if there is a place where it need not be.
+      const ProofGraph &a = graph_of(small, numbering), &b = graph_of(big, numbering);
+      std::vector<char> tied = tied_nets(a, b, map);
+      for (Node v = 0; v < a.nets && freedom.ties; ++v) {
+        if (!tied[v]) continue;
+        Freedom less = freedom;
+        for (const char x : tied) less.untied.push_back(x == 0);
+        less.untied[v] = 1;
+        if (find(numbering, less) != Answer::yes) continue;
+        out.map = map;
+        tied = tied_nets(a, b, map);
+      }
+      if (numbering == Numbering::units) return Answer::yes;
+      Freedom as_drawn = freedom;  // what does nothing may be connected with the inside of a stack
+      as_drawn.taps = as_drawn.taps || numbering == Numbering::trees_through_idle;
+      out.other_stacks = possible[0] != Numbering::units || find(Numbering::units, as_drawn) == Answer::no;
       return Answer::yes;
     }
   }
@@ -335,11 +372,10 @@ Answer find_place(const Provable& small, const Provable& big, double effort, Pla
 
 /// Describes a place that was found. `flip`: the smaller one is the candidate.
 Finding describe_place(const Place& place, const Version& small, const Version& big, bool flip) {
-  const ProofGraph& a = place.folded ? small.used.folded : small.used.plain;
-  const ProofGraph& b = place.folded ? big.used.folded : big.used.plain;
+  const ProofGraph &a = graph_of(small.used, place.numbering), &b = graph_of(big.used, place.numbering);
   Finding out;
   out.verdict = flip ? Verdict::part_of : Verdict::contains;
-  out.numbering = place.folded ? Numbering::trees : Numbering::units;
+  out.numbering = place.numbering;
   out.version_e = flip ? big.keep : small.keep;
   out.version_c = flip ? small.keep : big.keep;
   set_maps(out, a, b, place.map, flip);
@@ -350,7 +386,7 @@ Finding describe_place(const Place& place, const Version& small, const Version& 
   rate_proof(out, small, big);
   out.loose = place.freedom.ties;
 
-  std::vector<std::uint32_t> users(b.graph.size(), 0);
+  std::vector<std::uint32_t> users(b.count, 0);
   for (const Node u : place.map) ++users[u];
   for (Node v = 0; v < a.nets; ++v) {
     const Node u = place.map[v];
@@ -376,10 +412,11 @@ Answer prove_contains(const Version& e, const Version& c, Finding& out, double e
 
 bool is_inside_untied(const Version& e, const Version& c, double effort) {
   std::vector<Node> map;
-  const auto find = [&](const ProofGraph& pattern, const ProofGraph& target) {
+  const std::vector<Numbering> all = drawings(e.used, c.used);
+  return std::any_of(all.begin(), all.end(), [&](Numbering numbering) {
+    const ProofGraph &pattern = graph_of(e.used, numbering), &target = graph_of(c.used, numbering);
     return find_inside(pattern, target, {false, true, true, true}, map, InsideEffort::usual(target, effort)) == Answer::yes;
-  };
-  return find(e.used.plain, c.used.plain) || find(e.used.folded, c.used.folded);
+  });
 }
 
 Answer prove_part_of(const Version& e, const Version& c, Finding& out, double effort) {

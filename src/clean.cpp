@@ -27,6 +27,7 @@ std::uint64_t label_of(const DeviceType* type, const Device& device) {
 
 struct Raw : Unit {
   NetId bulk = kNone;
+  bool was_transistor = false;  ///< but is used as a capacitor
 };
 
 class Cleaner {
@@ -54,6 +55,7 @@ class Cleaner {
       if (keep_ != Keep::what_works) all = units_;
       drop_dummies();
       if (keep_ != Keep::what_works) take_back(std::move(all));
+      out_.has_mos_capacitors = std::any_of(units_.begin(), units_.end(), [](const Raw& u) { return u.was_transistor; });
     }
     if (keep_ != Keep::as_written) join_stack_copies();
     merge_units();
@@ -314,13 +316,17 @@ class Cleaner {
     out_.removed.emplace_back(what, 1);
   }
 
-  /// Puts back what was dropped, but remembers it.
+  /// Puts everything back as it was, but remembers what was dropped.
   void take_back(std::vector<Raw>&& all) {
     std::vector<char> works(circuit_.devices.size(), 0);
     for (const Raw& u : units_) works[u.device] = 1;
     units_ = std::move(all);
     for (Raw& u : units_) u.idle = works[u.device] == 0;
-    if (keep_ != Keep::as_written) find_capacitors();
+    out_.is_literal = true;
+    if (keep_ != Keep::as_transistors) return;
+    const auto working = std::remove_if(units_.begin(), units_.end(), [](const Raw& u) { return u.idle; });
+    out_.is_literal = working == units_.end();
+    units_.erase(working, units_.end());
   }
 
   void drop_dummies() {
@@ -378,6 +384,7 @@ class Cleaner {
       u.type = capacitor;
       u.label = hash_text(capacitor->name);
       u.behaviour = Behaviour::capacitor;
+      u.was_transistor = true;
       u.b = u.gate;
       u.gate = u.bulk = kNone;
       u.size = 0;
@@ -431,7 +438,7 @@ class Cleaner {
       if (port_[n] || role_[n] != Role::signal) hidden[n] = 0;
     }
     for (const Raw& u : units_) {
-      if (u.behaviour != Behaviour::transistor) for_each_pin(u, [&](NetId n) { hidden[n] = 0; });
+      if (u.behaviour != Behaviour::transistor || u.a == u.b) for_each_pin(u, [&](NetId n) { hidden[n] = 0; });
       if (u.gate != kNone) hidden[u.gate] = 0;
     }
     steps.erase(std::remove_if(steps.begin(), steps.end(), [&](const Step& s) { return !hidden[s.from]; }),
@@ -496,14 +503,14 @@ class Cleaner {
       bool parallel(Raw& p, Raw&& q) {
         if (p.gate != q.gate) return false;
         p.size = joined_size(p.behaviour, false, p.size, q.size);
-        p.pieces += q.pieces;
+        p.extent.add(q.extent, false);
         p.idle = p.idle && q.idle;
         join(p, q);
         return true;
       }
       void series(Raw& p, Raw&& q, NetId) {
         p.size = joined_size(p.behaviour, true, p.size, q.size);
-        p.pieces = std::min(p.pieces, q.pieces);
+        p.extent.add(q.extent, true);
         p.idle = p.idle || q.idle;
         join(p, q);
       }
@@ -534,7 +541,7 @@ class Cleaner {
       } else {
         Unit& same = out_.units[it->second];
         same.size = same.size > 0 && u.size > 0 ? same.size + u.size : 0;
-        same.pieces += u.pieces;
+        same.extent.add(u.extent, false);
         same.idle = same.idle && u.idle;
         out_.merged.join(same.device, u.device);
         out_.is_literal = false;
@@ -546,8 +553,8 @@ class Cleaner {
       e.body.b = e.b;
       out_.units.push_back(std::move(e.body));
     }
-    if (keep_ != Keep::what_works) return;
-    for (Unit& u : out_.units) u.pieces = 1;
+    if (keep_ == Keep::all_devices || keep_ == Keep::as_written) return;
+    for (Unit& u : out_.units) u.extent = Extent();
   }
 
   /// Gives the nets that are still in use new numbers without gaps.

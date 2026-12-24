@@ -6,6 +6,9 @@
 // Where pins are tied together, devices of the pattern can become parallel, and then they are one node of the target. So
 // as many of them may be in one place as there are devices in parallel, see ProofGraph::pieces.
 //
+// A stack of transistors in series is one node, too, because their order does not matter. If gates of a stack are tied
+// together, some of its transistors become one. What is left has to be the stack that is there, see find_image().
+//
 // The problem has no known algorithm that is fast for every pair of graphs, so this is a search. It is complete: `no`
 // means that there is no place. There are two stages.
 //
@@ -22,6 +25,8 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "proof.h"
@@ -34,6 +39,7 @@ struct Freedom {
   bool taps = false;        ///< other devices may be connected to the inner nets
   bool any_supply = false;  ///< a supply of the pattern may be a signal there: a gated or local supply
   bool gates = false;       ///< a device that is not part of an ordinary gate may be part of one there
+  std::vector<char> untied = {};  ///< the pins that must not be tied to anything all the same, by node. Empty: none
 };
 
 /// Limits for the two stages: roughly the number of pins that each of them looks at.
@@ -43,12 +49,16 @@ struct InsideEffort {
   static InsideEffort usual(const ProofGraph& target, double factor = 1);
 };
 
-/// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin.
+/// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v < pattern.count, checked pin by pin.
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
                    const InsideEffort& effort);
 inline Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom,
                           std::vector<Node>& map) {
   return find_inside(pattern, target, freedom, map, InsideEffort::usual(target));
 }
+
+/// Which device is which then, also those in stacks: pairs of indices into Parts::list, the pattern's first.
+std::vector<std::pair<std::uint32_t, std::uint32_t>> paired_parts(const ProofGraph& pattern, const ProofGraph& target,
+                                                                  const std::vector<Node>& map);
 
 }  // namespace sgm

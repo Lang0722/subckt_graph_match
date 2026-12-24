@@ -11,11 +11,19 @@ namespace {
 
 using Link = ProofGraph::Link;
 
+/// If stack v is at u, do its transistors form the stack that is there? place(net) is where a net is. `out` tells which
+/// transistor is which.
+template <class F>
+bool find_stack(const ProofGraph& pattern, const ProofGraph& target, Node v, Node u, F&& place, std::vector<Image>& out) {
+  const auto gate = [&](std::uint32_t part) { return target.means[place(pattern.gate[part])]; };
+  return find_image(*pattern.trees, *pattern.stack(v), gate, *target.trees, *target.stack(u), out);
+}
+
 /// What a place of the pattern has to look like.
 class Rules {
  public:
   Rules(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom)
-      : p_(pattern), t_(target), free_(freedom), nodes_(static_cast<Node>(pattern.graph.size())) {}
+      : p_(pattern), t_(target), free_(freedom), nodes_(pattern.count) {}
 
  protected:
   bool is_net(Node v) const { return v < p_.nets; }
@@ -23,12 +31,15 @@ class Rules {
   /// Can v be u, for all that these two nodes alone tell?
   bool fits(Node v, Node u) const {
     if (!is_net(v)) {
-      if (p_.graph.label[v] != t_.graph.label[u] || p_.link_count(v) != t_.link_count(u)) return false;
-      return free_.gates || p_.in_gate[v] || !t_.in_gate[u];
+      if (p_.kind[v] != t_.kind[u] || (!free_.gates && !p_.in_gate[v] && t_.in_gate[u])) return false;
+      const std::size_t want = p_.link_count(v), have = t_.link_count(u);
+      const Trees::Root *const x = p_.stack(v), *const y = t_.stack(u);
+      if (x == nullptr || y == nullptr) return want == have;
+      return want == have ? x->shape == y->shape : want > have && free_.ties && y->repeats_gates;
     }
     const Role want = p_.role[v], have = t_.role[u];
     if (want != have) {
-      const bool tied = free_.ties && want == Role::signal && p_.open[v];
+      const bool tied = want == Role::signal && may_be_tied(v);
       const bool local = free_.any_supply && have == Role::signal;
       if (!tied && !local) return false;
     }
@@ -45,12 +56,89 @@ class Rules {
     return true;
   }
 
+  bool may_be_tied(Node net) const {
+    return free_.ties && p_.open[net] && (free_.untied.empty() || !free_.untied[net]);
+  }
+
   /// Is there room for several devices of the pattern at this device, or at one of those of this net?
   bool has_room(Node u) const { return free_.ties && t_.pieces[u] > 1; }
 
   /// May both nodes be at u? As far as these two are concerned: there may be more devices than u has room for.
   bool may_share(Node v, Node w, Node u) const {
-    return is_net(v) ? free_.ties && p_.open[v] && p_.open[w] : has_room(u);
+    return is_net(v) ? may_be_tied(v) && may_be_tied(w) : has_room(u);
+  }
+
+  /// Pins of device v and of the device in its place that can correspond to each other: p[first] .. p[last - 1] and
+  /// t[first] .. t[last_there - 1]. There are equally many, except if gates of a stack are tied together so that some of its
+  /// transistors merge. Then the pins share those there, and each of those has to be used.
+  struct Pins {
+    const Link *p, *t;
+    std::size_t first, last, last_there;
+    bool merge() const { return last_there < last; }
+    std::size_t at(const Link* links, std::size_t end, Node net) const {
+      std::size_t n = 0;
+      for (std::size_t i = first; i < end; ++i) n += links[i].to == net;
+      return n;
+    }
+    std::size_t here(Node net) const { return at(p, last, net); }         ///< how many of these pins of v are on a net
+    std::size_t there(Node net) const { return at(t, last_there, net); }  ///< the same for the other device
+  };
+  /// True if f(pins) is true for all kinds of pins.
+  template <class F>
+  bool for_all_pins(Node v, Node u, F&& f) const {
+    const std::size_t size = p_.link_count(v), size_there = t_.link_count(u);
+    Pins pins{p_.links_begin(v), t_.links_begin(u), 0, 0, 0};
+    for (; pins.first < size; pins.first = pins.last) {
+      for (pins.last = pins.first + 1; pins.last < size && pins.p[pins.last].key == pins.p[pins.first].key;) ++pins.last;
+      pins.last_there = pins.last == size ? size_there : pins.last;
+      if (!f(static_cast<const Pins&>(pins))) return false;
+    }
+    return true;
+  }
+
+  /// The same for any device, and place(net) is kNone if it is not known. As long as a pin has no place, the answer is yes.
+  template <class F>
+  bool has_right_shape(Node v, Node u, F&& place, std::vector<Image>& out) const {
+    out.clear();
+    const auto has_no_place = [&](const Link& i) { return place(i.to) == kNone; };
+    if (p_.stack(v) == nullptr || std::any_of(p_.links_begin(v), p_.links_end(v), has_no_place)) return true;
+    return find_stack(p_, t_, v, u, place, out);
+  }
+  /// Is it a simple question? Then the answer is yes if every pin has its place.
+  bool is_plain_stack(Node v, Node u) const {
+    if (p_.link_count(v) != t_.link_count(u)) return false;
+    const Trees::Root* const stack = p_.stack(v);
+    if (stack == nullptr) return true;
+    const Tree& t = p_.trees->nodes[stack->node];
+    const auto is_part = [&](std::uint32_t member) { return p_.trees->nodes[member].kind == Tree::Kind::part; };
+    return std::all_of(t.members.begin(), t.members.end(), is_part);
+  }
+
+  /// Is everything right with device v, as far as it and its nets are placed? Others may be in the same place.
+  bool is_in_order(Node v, const std::vector<Node>& place) const {
+    const Node u = place[v];
+    if (p_.stack(v) == nullptr || (is_plain_stack(v, u) && !has_room(u))) return true;
+    const auto place_of = [&](Node net) { return place[net]; };
+    std::vector<Image> images;
+    if (!has_right_shape(v, u, place_of, images)) return false;
+    if (!has_room(u) || images.empty()) return true;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> used;  // part there, and how many in parallel are needed
+    const auto add = [&] {
+      for (const Image& image : images) used.emplace_back(image.part, image.extent.wide);
+    };
+    add();
+    for (Node w = p_.nets; w < nodes_; ++w) {
+      if (w == v || place[w] != u || !has_right_shape(w, u, place_of, images)) continue;
+      add();
+    }
+    std::sort(used.begin(), used.end());
+    for (std::size_t i = 0; i < used.size();) {
+      const std::uint32_t part = used[i].first;
+      std::uint32_t needed = 0;
+      for (; i < used.size() && used[i].first == part; ++i) needed += used[i].second;
+      if (needed > t_.trees->parts.list[part].extent.wide) return false;
+    }
+    return true;
   }
 
   /// If several devices of the pattern are in one place, then something may be left over at an inner net where just the
@@ -67,8 +155,8 @@ class Rules {
   }
 
   bool is_correct(const std::vector<Node>& place) const {
-    std::vector<Node> user(t_.graph.size(), kNone);
-    std::vector<std::uint32_t> users(t_.graph.size(), 0);
+    std::vector<Node> user(t_.count, kNone);
+    std::vector<std::uint32_t> users(t_.count, 0);
     for (Node v = 0; v < nodes_; ++v) {
       const Node u = place[v];
       if (u == kNone || !fits(v, u)) return false;
@@ -76,15 +164,16 @@ class Rules {
       user[u] = v;
       if (is_net(v)) continue;
       if (++users[u] > t_.pieces[u]) return false;
-      const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
-      std::vector<std::pair<std::uint64_t, Node>> want, have;
-      for (std::size_t i = 0; i < p_.link_count(v); ++i) {
-        want.emplace_back(p[i].key, place[p[i].to]);
-        have.emplace_back(t[i].key, t[i].to);
-      }
-      std::sort(want.begin(), want.end());
-      std::sort(have.begin(), have.end());
-      if (want != have) return false;
+      const bool pins_agree = for_all_pins(v, u, [&](const Pins& pins) {
+        std::vector<Node> want, have;
+        for (std::size_t i = pins.first; i < pins.last; ++i) want.push_back(place[pins.p[i].to]);
+        for (std::size_t j = pins.first; j < pins.last_there; ++j) have.push_back(pins.t[j].to);
+        std::sort(want.begin(), want.end());
+        std::sort(have.begin(), have.end());
+        if (pins.merge()) want.erase(std::unique(want.begin(), want.end()), want.end());
+        return want == have;
+      });
+      if (!pins_agree || !is_in_order(v, place)) return false;
     }
     return find_leftover(place) == kNone;
   }
@@ -128,7 +217,7 @@ class QuickSearch : private Rules {
         work_left_(max_work),
         place_(nodes_, kNone),
         level_of_(nodes_, kNone),
-        owner_(target.graph.size(), kNone),
+        owner_(target.count, kNone),
         list_(nodes_),
         weight_(nodes_, 1) {}
 
@@ -138,7 +227,7 @@ class QuickSearch : private Rules {
     start = kNone;
     for (Node v = p_.nets; v < nodes_; ++v) {
       std::vector<Node> now;
-      const auto [first, last] = t_.with_label(p_.graph.label[v]);
+      const auto [first, last] = t_.of_kind(p_.kind[v]);
       for (const Node* u = first; u != last; ++u) {
         if (fits(v, *u) && surroundings_fit(v, *u)) now.push_back(*u);
       }
@@ -180,45 +269,40 @@ class QuickSearch : private Rules {
 
   /// Is there a partner for each neighbour of this device?
   bool surroundings_fit(Node v, Node u) const {
-    const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
-    const std::size_t size = p_.link_count(v);
-    for (std::size_t first = 0, last; first < size; first = last) {
-      for (last = first + 1; last < size && p[last].key == p[first].key;) ++last;
-      for (std::size_t i = first; i < last; ++i) {
+    return for_all_pins(v, u, [&](const Pins& pins) {
+      for (std::size_t i = pins.first; i < pins.last; ++i) {
         bool found = false;
-        for (std::size_t j = first; j < last && !found; ++j) found = fits(p[i].to, t[j].to);
+        for (std::size_t j = pins.first; j < pins.last_there && !found; ++j) found = fits(pins.p[i].to, pins.t[j].to);
         if (!found) return false;
       }
-    }
-    return true;
+      return true;
+    });
   }
 
   // -- how it fits to what is placed ------------------------------------------------------------------------------------
 
-  /// How many of the pins in the range [first, last) of device d are placed on `net`, and how many such pins device x has.
-  static std::size_t count(const Link* links, std::size_t first, std::size_t last, Node net) {
+  /// How many of these pins are placed on this net?
+  std::size_t count_placed(const Pins& pins, Node net) const {
     std::size_t n = 0;
-    for (std::size_t i = first; i < last; ++i) n += links[i].to == net;
+    for (std::size_t i = pins.first; i < pins.last; ++i) n += place_[pins.p[i].to] == net;
     return n;
   }
-  std::size_t count_placed(const Link* links, std::size_t first, std::size_t last, Node net) const {
-    std::size_t n = 0;
-    for (std::size_t i = first; i < last; ++i) n += place_[links[i].to] == net;
-    return n;
+  /// If pins share a net: how many more pins without a place are there than nets that still need one?
+  std::ptrdiff_t count_spare(const Pins& pins) const {
+    std::ptrdiff_t spare = static_cast<std::ptrdiff_t>(count_placed(pins, kNone));
+    for (std::size_t j = pins.first; j < pins.last_there; ++j) spare -= count_placed(pins, pins.t[j].to) == 0;
+    return spare;
   }
 
   /// Could device v be device u, as far as its neighbours are placed?
   bool agrees(Node v, Node u) const {
-    const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
-    const std::size_t size = p_.link_count(v);
-    for (std::size_t first = 0, last; first < size; first = last) {  // interchangeable pins are next to each other
-      for (last = first + 1; last < size && p[last].key == p[first].key;) ++last;
-      for (std::size_t i = first; i < last; ++i) {
-        const Node there = place_[p[i].to];
-        if (there != kNone && count_placed(p, first, last, there) > count(t, first, last, there)) return false;
+    return for_all_pins(v, u, [&](const Pins& pins) {
+      for (std::size_t i = pins.first; i < pins.last; ++i) {
+        const Node net = place_[pins.p[i].to];
+        if (net != kNone && pins.there(net) < (pins.merge() ? 1 : count_placed(pins, net))) return false;
       }
-    }
-    return true;
+      return !pins.merge() || count_spare(pins) >= 0;
+    });
   }
 
   // -- the lists --------------------------------------------------------------------------------------------------------
@@ -254,16 +338,14 @@ class QuickSearch : private Rules {
   bool put(Node v, Node u, Node& stuck) {
     place_[v] = u;
     if (owner_[u] == kNone) owner_[u] = v;
-    const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
-    const std::size_t size = p_.link_count(v);
     if (is_net(v)) {
-      const Link* const t_end = t_.links_end(u);
-      for (std::size_t i = 0; i < size; ++i) {
+      const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u), *const t_end = t_.links_end(u);
+      for (std::size_t i = 0; i < p_.link_count(v); ++i) {
         const Node d = p[i].to;
         if (i > 0 && p[i - 1].to == d && p[i - 1].key == p[i].key) continue;
         stuck = d;
         if (place_[d] != kNone) {
-          if (!narrow_pins(d, stuck)) return false;
+          if (!is_in_order(d, place_) || !narrow_pins(d, stuck)) return false;
         } else if (list_[d].exists()) {
           if (!narrow(d, [&](Node x) { return agrees(d, x); })) return false;
         } else {
@@ -274,46 +356,42 @@ class QuickSearch : private Rules {
       }
       return true;
     }
-    if (!narrow_pins(v, stuck)) return false;
-    if (!has_room(u)) return true;
-    // Another part of the same group can be at u, too, but only if the group there has u that often.
-    for (std::size_t i = 0; i < size; ++i) {
-      const Node group = p[i].to;
-      if (!is_net(group) && place_[group] != kNone && !narrow_pins(group, stuck)) return false;
-    }
-    return true;
+    stuck = v;
+    return is_in_order(v, place_) && narrow_pins(v, stuck);
   }
 
-  /// The nets (or parts) at the pins of a device that is placed: what is left for those that are not?
+  /// The nets at the pins of a device that is placed: what is left for those that are not?
   bool narrow_pins(Node v, Node& stuck) {
-    const Link *const p = p_.links_begin(v), *const t = t_.links_begin(place_[v]);
-    const std::size_t size = p_.link_count(v);
-    for (std::size_t first = 0, last; first < size; first = last) {
-      for (last = first + 1; last < size && p[last].key == p[first].key;) ++last;
-      for (std::size_t i = first; i < last; ++i) {
-        const Node y = p[i].to;
-        if (place_[y] != kNone || (i > first && p[i - 1].to == y)) continue;
-        const std::size_t needed = count(p, first, last, y);
-        const auto left = [&](Node z) {
-          return count(t, first, last, z) >= needed + count_placed(p, first, last, z);
+    return for_all_pins(v, place_[v], [&](const Pins& pins) {
+      const std::ptrdiff_t spare = pins.merge() ? count_spare(pins) : 0;
+      if (spare < 0) {
+        stuck = v;
+        return false;
+      }
+      for (std::size_t i = pins.first; i < pins.last; ++i) {
+        const Node y = pins.p[i].to;
+        if (place_[y] != kNone || (i > pins.first && pins.p[i - 1].to == y)) continue;
+        const std::size_t needed = pins.here(y);
+        const auto is_left = [&](Node z) {
+          const std::size_t taken = count_placed(pins, z);
+          return pins.there(z) >= (pins.merge() ? 1 : needed + taken) && (!pins.merge() || spare > 0 || taken == 0);
         };
         stuck = y;
         if (list_[y].exists()) {
-          if (!narrow(y, [&](Node z) { return left(z) && (is_net(y) || agrees(y, z)); })) return false;
+          if (!narrow(y, is_left)) return false;
           continue;
         }
-        spend(last - first);
+        spend(pins.last_there - pins.first);
         const bool good = new_list(y, [&] {
-          for (std::size_t j = first; j < last; ++j) {
-            const Node z = t[j].to;
-            if (j > first && t[j - 1].to == z) continue;
-            if (left(z) && fits(y, z) && (is_net(y) || agrees(y, z))) pool_.push_back(z);
+          for (std::size_t j = pins.first; j < pins.last_there; ++j) {
+            const Node z = pins.t[j].to;
+            if ((j == pins.first || pins.t[j - 1].to != z) && is_left(z) && fits(y, z)) pool_.push_back(z);
           }
         });
         if (!good) return false;
       }
-    }
-    return true;
+      return true;
+    });
   }
 
   void add_devices(Node d, const Link* first, const Link* last) {
@@ -360,9 +438,9 @@ class QuickSearch : private Rules {
         to = last;
       };
       for (const Link* i = p_.links_begin(v); i != p_.links_end(v); ++i) {
-        if (!is_net(i->to) || place_[i->to] == kNone) continue;
+        if (place_[i->to] == kNone) continue;
         const Node net = place_[i->to];
-        const std::uint64_t key = key_at_net(i->key, p_.graph.label[v]);
+        const std::uint64_t key = key_at_net(i->key, p_.kind[v]);
         const auto [first, last] = with_key(t_.links_begin(net), t_.links_end(net), key);
         consider(first, last);
       }
@@ -375,7 +453,7 @@ class QuickSearch : private Rules {
       if (place_[v] == kNone) best = v;
     }
     new_list(best, [&] {
-      const auto [first, last] = t_.with_label(p_.graph.label[best]);
+      const auto [first, last] = t_.of_kind(p_.kind[best]);
       spend(static_cast<std::size_t>(last - first));
       for (const Node* u = first; u != last; ++u) {
         if (fits(best, *u)) pool_.push_back(*u);
@@ -401,8 +479,19 @@ class QuickSearch : private Rules {
     for (const Link* i = p_.links_begin(v); i != p_.links_end(v); ++i) {
       blame(set, i->to);
       if (is_net(i->to) || level_of_[i->to] == kNone) continue;
-      // The other nets of this device, or parts of this group, can have taken the places that v would need.
+      // The other nets of this device can have taken the places that v would need.
       for (const Link* k = p_.links_begin(i->to); k != p_.links_end(i->to); ++k) blame(set, k->to);
+    }
+  }
+  /// Adds everything that has to do with the failure of v. If it is a device, others can have taken the room that it needs.
+  void blame_all(Levels& set, Node v) const {
+    blame(set, v);
+    blame_neighbours(set, v);
+    if (is_net(v) || place_[v] == kNone || !has_room(place_[v])) return;
+    for (Node w = p_.nets; w < nodes_; ++w) {
+      if (place_[w] != place_[v]) continue;
+      blame(set, w);
+      blame_neighbours(set, w);
     }
   }
 
@@ -468,8 +557,7 @@ class QuickSearch : private Rules {
           continue;
         }
         ++weight_[stuck];
-        blame(level.blame, stuck);
-        blame_neighbours(level.blame, stuck);
+        blame_all(level.blame, stuck);
         forgive(level.blame, depth_);
         take_back(level);
         ready_.clear();
@@ -513,7 +601,7 @@ class ThoroughSearch : private Rules {
  public:
   ThoroughSearch(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::size_t max_work)
       : Rules(pattern, target, freedom),
-        words_((target.graph.size() + 63) / 64),
+        words_((target.count + 63) / 64),
         work_left_(max_work),
         size_(nodes_, 0),
         weight_(nodes_, 1),
@@ -524,7 +612,7 @@ class ThoroughSearch : private Rules {
     if (nodes_ * words_ > kMostMemory) return Answer::unknown;
     possible_.assign(nodes_ * words_, 0);
     for (Node v = 0; v < nodes_; ++v) {
-      const auto [first, last] = t_.with_label(p_.graph.label[v]);
+      const auto [first, last] = t_.of_kind(p_.kind[v]);
       if (v == start) {
         for (const Node u : places) allow(v, u);
       } else if (is_net(v)) {
@@ -536,7 +624,7 @@ class ThoroughSearch : private Rules {
       if (size_[v] == 1) single_.push_back(v);
     }
     std::size_t most = 0;
-    for (Node u = 0; u < t_.graph.size(); ++u) most = std::max(most, t_.link_count(u));
+    for (Node u = 0; u < t_.count; ++u) most = std::max(most, t_.link_count(u));
     taken_by_.assign(most, kNone);
     seen_.assign(most, 0);
     for (Node v = 0; v < nodes_; ++v) look_around(v);
@@ -638,10 +726,17 @@ class ThoroughSearch : private Rules {
       const Link* const first = i;
       while (i != i_end && i->key == first->key) ++i;
       const auto [from, to] = with_key(j, j_end, first->key);
-      if (!can_match(first, i, from, to, is_net(v) && has_room(u))) return false;
+      const bool merge = !is_net(v) && to - from < i - first;  // see Pins
+      if (!can_match(first, i, from, to, merge || (is_net(v) && has_room(u)))) return false;
+      for (const Link* there = from; merge && there != to; ++there) {
+        if (std::none_of(first, i, [&](const Link& x) { return has(x.to, there->to); })) return false;
+      }
       j = to;
     }
-    return true;
+    if (is_net(v) || is_plain_stack(v, u)) return true;
+    spend(kStackWork);
+    std::vector<Image> images;
+    return has_right_shape(v, u, [&](Node net) { return size_[net] == 1 ? first_place(net) : kNone; }, images);
   }
 
   bool can_match(const Link* first, const Link* last, const Link* from, const Link* to, bool can_share) {
@@ -717,6 +812,9 @@ class ThoroughSearch : private Rules {
         for (Node w = is_net(v) ? 0 : p_.nets; w < (is_net(v) ? p_.nets : nodes_); ++w) {
           if (w != v && has(w, u) && !may_share(v, w, u)) remove(w, u);
         }
+        for (const Link* i = p_.links_begin(v); is_net(v) && i != p_.links_end(v); ++i) {
+          if (p_.stack(i->to) != nullptr) wait(i->to);  // its transistors can be looked at when all its gates are known
+        }
       } else if (news_ < trail_.size()) {
         const auto [v, u] = trail_[news_++];
         ask_neighbours(v, u);
@@ -737,6 +835,12 @@ class ThoroughSearch : private Rules {
     return good;
   }
 
+  /// v will look around when there is nothing else to do.
+  void wait(Node v) {
+    if (!is_late_[v]) late_.push_back(v);
+    is_late_[v] = 1;
+  }
+
   /// v cannot be u any more. Who relied on that?
   void ask_neighbours(Node v, Node u) {
     const Link* const begin = p_.links_begin(v);
@@ -744,8 +848,7 @@ class ThoroughSearch : private Rules {
       const Node w = i->to;
       if (i != begin && i[-1].to == w && i[-1].key == i->key) continue;
       if (is_net(w) && p_.link_count(w) > kMany) {  // so many neighbours that it is better to wait for all the news
-        if (!is_late_[w]) late_.push_back(w);
-        is_late_[w] = 1;
+        wait(w);
         continue;
       }
       const auto [from, to] = with_key(t_.links_begin(u), t_.links_end(u), i->key);
@@ -772,8 +875,8 @@ class ThoroughSearch : private Rules {
   }
 
   /// The nodes that a symmetry of the pattern exchanges for v, among them v. Only a symmetry that also keeps the possible
-  /// places of every node counts, and what may be tied together. It turns every place of the pattern into another one, so
-  /// if v cannot be u, then neither can any of these.
+  /// places of every node counts, what may be tied together, and what may have other connections. It turns every place of
+  /// the pattern into another one, so if v cannot be u, then neither can any of these.
   std::vector<Node> interchangeable_with(Node v) {
     std::vector<Node> out{v};
     const auto same_places = [&](Node w) {
@@ -781,12 +884,13 @@ class ThoroughSearch : private Rules {
       return size_[v] == size_[w] && std::equal(at(v), at(v + 1), at(w));
     };
     bool alone = true;
-    for (Node w = 0; w < nodes_ && alone; ++w) alone = w == v || p_.graph.label[w] != p_.graph.label[v] || !same_places(w);
+    for (Node w = 0; w < nodes_ && alone; ++w) alone = w == v || p_.kind[w] != p_.kind[v] || !same_places(w);
     spend(nodes_);
     if (alone) return out;
     Graph graph = p_.graph;
     for (Node w = 0; w < nodes_; ++w) {
-      std::uint64_t h = combine(graph.label[w], free_.ties && is_net(w) && p_.open[w]);
+      std::uint64_t h = graph.label[w];
+      if (is_net(w)) h = combine(combine(h, may_be_tied(w)), p_.open[w] != 0);
       for (std::size_t k = 0; k < words_; ++k) h = combine(h, possible_[w * words_ + k]);
       graph.label[w] = h;
     }
@@ -800,6 +904,7 @@ class ThoroughSearch : private Rules {
 
   static constexpr std::size_t kMostMemory = std::size_t{1} << 23;  // words
   static constexpr std::size_t kMany = 12;
+  static constexpr std::size_t kStackWork = 100;  // to look at one
 
   const std::size_t words_;
   std::size_t work_left_;
@@ -820,11 +925,12 @@ class ThoroughSearch : private Rules {
 
 /// Are there as many devices of each kind as the pattern has?
 bool has_enough_devices(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom) {
-  for (std::size_t i = 0; i < pattern.labels.size();) {
+  const std::vector<Node>& all = pattern.by_kind;
+  for (std::size_t i = 0; i < all.size();) {
     const std::size_t first = i;
-    while (i < pattern.labels.size() && pattern.labels[i] == pattern.labels[first]) ++i;
+    while (i < all.size() && pattern.kind[all[i]] == pattern.kind[all[first]]) ++i;
     std::size_t missing = i - first;
-    const auto [from, to] = target.with_label(pattern.labels[first]);
+    const auto [from, to] = target.of_kind(pattern.kind[all[first]]);
     for (const Node* u = from; u != to && missing > 0; ++u) {
       missing -= std::min<std::size_t>(missing, freedom.ties ? target.pieces[*u] : 1);
     }
@@ -843,7 +949,7 @@ InsideEffort InsideEffort::usual(const ProofGraph& target, double factor) {
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
                    const InsideEffort& effort) {
   if (!has_enough_devices(pattern, target, freedom)) return Answer::no;
-  if (pattern.graph.size() == 0) {
+  if (pattern.count == 0) {
     map.clear();
     return Answer::yes;
   }
@@ -852,6 +958,23 @@ Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Fr
   const Answer answer = QuickSearch(pattern, target, freedom, effort.quick).run(map, start, places);
   if (answer != Answer::unknown) return answer;
   return ThoroughSearch(pattern, target, freedom, effort.thorough).run(start, places, map);
+}
+
+std::vector<std::pair<std::uint32_t, std::uint32_t>> paired_parts(const ProofGraph& pattern, const ProofGraph& target,
+                                                                  const std::vector<Node>& map) {
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> out;
+  std::vector<Image> images;
+  for (Node v = pattern.nets; v < pattern.count; ++v) {
+    if (pattern.stack(v) == nullptr) {
+      out.emplace_back(pattern.means[v], target.means[map[v]]);
+      continue;
+    }
+    find_stack(pattern, target, v, map[v], [&](Node net) { return map[net]; }, images);
+    for (const Image& image : images) {
+      for (const std::uint32_t part : image.from) out.emplace_back(part, image.part);
+    }
+  }
+  return out;
 }
 
 }  // namespace sgm

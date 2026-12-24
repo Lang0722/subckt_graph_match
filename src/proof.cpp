@@ -1,7 +1,6 @@
 #include "proof.h"
 
 #include <algorithm>
-#include <functional>
 #include <numeric>
 #include <tuple>
 
@@ -13,7 +12,6 @@ namespace {
 
 constexpr std::uint64_t kNetLabel = 0x6e6574;       // any constants will do, as long as they differ
 constexpr std::uint64_t kMember = kFirstBlockPin - 1;  // edge between a group and what it consists of
-constexpr std::uint64_t kGroup = kFirstBlockPin - 2;   // the same edge seen from the other end
 
 std::uint64_t net_label(Role role) { return combine(kNetLabel, static_cast<std::uint64_t>(role)); }
 
@@ -24,7 +22,7 @@ std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cl
   std::vector<double> size(c.nets.size(), 0);
   for (const CleanNet& n : c.nets) builder.node(combine(net_label(n.role), n.port));
   for (const Unit& u : c.units) {
-    const Node v = builder.node(combine(u.label, 2 * std::uint64_t{u.pieces} + u.idle));
+    const Node v = builder.node(combine(combine(u.label, u.extent.wide), 2 * std::uint64_t{u.extent.deep} + u.idle));
     size.push_back(u.size);
     if (u.is_branch()) {
       builder.edge(v, u.a, kEnd);
@@ -89,36 +87,19 @@ class ProofBuilder {
       out_.open.push_back(net.port || net.role != Role::signal);
     }
     out_.nets = static_cast<std::uint32_t>(out_.means.size());
+    out_.kind.assign(out_.nets, 0);
     out_.in_gate.assign(out_.nets, 0);
     out_.idle.assign(out_.nets, 0);
     out_.pieces.assign(out_.nets, 1);
+    out_.root.assign(out_.nets, kNone);
   }
 
-  Node device(std::uint64_t label, std::uint32_t part) {
-    const std::uint32_t unit = part != kNone ? parts_.list[part].unit : kNone;
-    out_.means.push_back(part);
-    out_.in_gate.push_back(unit != kNone && gate_of_[unit] != kNone);
-    out_.idle.push_back(unit == kNone || circuit_.units[unit].idle);
-    out_.pieces.push_back(unit != kNone && parts_.merged.is_alone(unit) ? circuit_.units[unit].pieces : 1);
-    return builder_.node(label);
-  }
-  void pin(Node device, NetId net, std::uint32_t label) {
-    const Node n = number_[net];
-    builder_.edge(device, n, label);
-    ends_.push_back({device, label, n, false});
-    ends_.push_back({n, label, device, true});
-  }
-  void member(Node group, Node of) {
-    builder_.edge(group, of, kMember);
-    ends_.push_back({group, kMember, of, true});
-    ends_.push_back({of, kGroup, group, true});
-    out_.in_gate[group] = out_.in_gate[of];
-    out_.idle[group] = out_.idle[group] && out_.idle[of];
-  }
-
-  /// Everything about a unit except the gate and ends of a transistor in a stack.
-  void unit(std::uint32_t part, const Unit& u) {
-    const Node v = device(u.label, part);
+  /// A device with all its pins.
+  void device(std::uint32_t number) {
+    const Part& part = parts_.list[number];
+    const Unit& u = circuit_.units[part.unit];
+    const Node v = add(u.label, u.label, number, part.extent.wide);
+    look_at(v, part);
     if (u.is_branch()) {
       pin(v, u.a, kEnd);
       pin(v, u.b, kEnd);
@@ -127,24 +108,61 @@ class ProofBuilder {
     for (const Pin& p : u.pins) pin(v, p.net, p.label);
   }
 
+  /// A stack with its ends and gates. What it consists of follows later, see inside().
+  void stack(const Trees& trees, std::uint32_t number) {
+    const Trees::Root& root = trees.roots[number];
+    const Tree& t = trees.nodes[root.node];
+    const bool is_single = t.kind == Tree::Kind::part;
+    const Node v = add(root.label, is_single ? root.label : group_label(root.label, t.kind), is_single ? t.part : kNone, root.wide);
+    out_.root.back() = number;
+    std::vector<Node> gates;
+    out_.gate.resize(trees.others, kNone);
+    for_each_part(trees, root.node, [&](std::uint32_t part) {
+      look_at(v, parts_.list[part]);
+      gates.push_back(number_[parts_.list[part].gate]);
+      out_.gate[part] = gates.back();
+    });
+    std::sort(gates.begin(), gates.end());
+    gates.erase(std::unique(gates.begin(), gates.end()), gates.end());
+    pin(v, root.a, kEnd);
+    pin(v, root.b, kEnd);
+    for (const Node net : gates) link(v, net, kGate);
+    if (is_single) builder_.edge(v, gates[0], kGate);
+  }
+
+  /// The members of the group that is this node, as nodes of the graph alone.
+  void inside(const Trees& trees, Node group, std::uint32_t node, std::uint64_t label) {
+    for (const std::uint32_t member : trees.nodes[node].members) {
+      const Tree& t = trees.nodes[member];
+      const bool is_part = t.kind == Tree::Kind::part;
+      const Node v = builder_.node(is_part ? label : group_label(label, t.kind));
+      out_.means.push_back(is_part ? t.part : kNone);
+      builder_.edge(group, v, kMember);
+      if (is_part) {
+        builder_.edge(v, number_[parts_.list[t.part].gate], kGate);
+      } else {
+        inside(trees, v, member, label);
+      }
+    }
+  }
+
+  Node count() const { return static_cast<Node>(out_.kind.size()); }
+
   ProofGraph build() {
     out_.graph = builder_.build();
-    const std::vector<std::uint64_t>& label = out_.graph.label;
-    const auto nodes = static_cast<Node>(label.size());
-    out_.by_label.resize(nodes - out_.nets);
-    std::iota(out_.by_label.begin(), out_.by_label.end(), out_.nets);
-    std::stable_sort(out_.by_label.begin(), out_.by_label.end(), [&](Node x, Node y) { return label[x] < label[y]; });
-    for (const Node v : out_.by_label) out_.labels.push_back(label[v]);
+    out_.count = count();
+    const std::vector<std::uint64_t>& kind = out_.kind;
+    out_.by_kind.resize(out_.count - out_.nets);
+    std::iota(out_.by_kind.begin(), out_.by_kind.end(), out_.nets);
+    std::stable_sort(out_.by_kind.begin(), out_.by_kind.end(), [&](Node x, Node y) { return kind[x] < kind[y]; });
 
-    out_.first_link.assign(nodes + 1, 0);
-    for (End& e : ends_) {
-      ++out_.first_link[e.at + 1];
-      if (e.tell_kind) e.key = key_at_net(e.key, label[e.to]);
-    }
+    out_.first_link.assign(out_.count + 1, 0);
+    for (const End& e : ends_) ++out_.first_link[e.at + 1];
     std::partial_sum(out_.first_link.begin(), out_.first_link.end(), out_.first_link.begin());
     std::sort(ends_.begin(), ends_.end(), [](const End& x, const End& y) {
       return std::tie(x.at, x.key, x.to) < std::tie(y.at, y.key, y.to);
     });
+    out_.links.reserve(ends_.size());
     for (const End& e : ends_) {
       out_.links.push_back({e.key, e.to});
       if (e.at < out_.nets) out_.pieces[e.at] = std::max(out_.pieces[e.at], out_.pieces[e.to]);
@@ -157,8 +175,36 @@ class ProofBuilder {
     Node at;
     std::uint64_t key;
     Node to;
-    bool tell_kind;  // of the node at the other end
   };
+
+  static std::uint64_t group_label(std::uint64_t label, Tree::Kind kind) {
+    return combine(label, static_cast<std::uint64_t>(kind));
+  }
+
+  Node add(std::uint64_t kind, std::uint64_t label, std::uint32_t means, std::uint32_t pieces) {
+    out_.kind.push_back(kind);
+    out_.means.push_back(means);
+    out_.in_gate.push_back(0);
+    out_.idle.push_back(1);
+    out_.pieces.push_back(pieces);
+    out_.root.push_back(kNone);
+    return builder_.node(label);
+  }
+  /// This is a part of node v.
+  void look_at(Node v, const Part& part) {
+    parts_.merged.for_each(part.unit, [&](std::uint32_t unit) {
+      if (!circuit_.units[unit].idle) out_.idle[v] = 0;
+      if (gate_of_[unit] != kNone) out_.in_gate[v] = 1;
+    });
+  }
+  void link(Node v, Node net, std::uint32_t label) {
+    ends_.push_back({v, label, net});
+    ends_.push_back({net, key_at_net(label, out_.kind[v]), v});
+  }
+  void pin(Node v, NetId net, std::uint32_t label) {
+    builder_.edge(v, number_[net], label);
+    link(v, number_[net], label);
+  }
 
   const Cleaned& circuit_;
   const Parts& parts_;
@@ -181,25 +227,20 @@ ProofGraph proof_graph(const Cleaned& circuit, const Parts& units) {
   ProofBuilder b(circuit, units);
   for (NetId n = 0; n < circuit.nets.size(); ++n) b.use(n);
   b.number_nets();
-  for (std::uint32_t i = 0; i < units.list.size(); ++i) b.unit(i, circuit.units[units.list[i].unit]);
+  for (std::uint32_t i = 0; i < units.list.size(); ++i) b.device(i);
   return b.build();
 }
 
-ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees) {
-  ProofBuilder b(circuit, trees.parts);
-  const auto& parts = trees.parts.list;
-  const std::function<void(std::uint32_t)> use = [&](std::uint32_t node) {
-    const Tree& t = trees.nodes[node];
-    if (t.kind == Tree::Kind::part) b.use(parts[t.part].gate);
-    for (const std::uint32_t m : t.members) use(m);
-  };
-  for (const Trees::Root& r : trees.roots) {
+ProofGraph proof_graph(const Cleaned& circuit, std::shared_ptr<const Trees> trees) {
+  const Parts& parts = trees->parts;
+  ProofBuilder b(circuit, parts);
+  for (const Trees::Root& r : trees->roots) {
     b.use(r.a);
     b.use(r.b);
-    use(r.node);
+    for_each_part(*trees, r.node, [&](std::uint32_t part) { b.use(parts.list[part].gate); });
   }
-  for (std::size_t i = trees.others; i < parts.size(); ++i) {
-    const Unit& u = circuit.units[parts[i].unit];
+  for (std::size_t i = trees->others; i < parts.list.size(); ++i) {
+    const Unit& u = circuit.units[parts.list[i].unit];
     if (u.is_branch()) {
       b.use(u.a);
       b.use(u.b);
@@ -207,25 +248,16 @@ ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees) {
     for (const Pin& p : u.pins) b.use(p.net);
   }
   b.number_nets();
-
-  const std::function<Node(std::uint32_t, std::uint64_t)> place = [&](std::uint32_t node, std::uint64_t label) {
-    const Tree& t = trees.nodes[node];
-    if (t.kind == Tree::Kind::part) {
-      const Node v = b.device(label, t.part);
-      b.pin(v, parts[t.part].gate, kGate);
-      return v;
-    }
-    const Node v = b.device(combine(label, static_cast<std::uint64_t>(t.kind)), kNone);
-    for (const std::uint32_t m : t.members) b.member(v, place(m, label));
-    return v;
-  };
-  for (const Trees::Root& r : trees.roots) {
-    const Node v = place(r.node, r.label);
-    b.pin(v, r.a, kEnd);
-    b.pin(v, r.b, kEnd);
+  const Node first = b.count();
+  for (std::uint32_t i = 0; i < trees->roots.size(); ++i) b.stack(*trees, i);
+  for (std::uint32_t i = trees->others; i < parts.list.size(); ++i) b.device(i);
+  for (std::uint32_t i = 0; i < trees->roots.size(); ++i) {
+    const Trees::Root& r = trees->roots[i];
+    b.inside(*trees, first + i, r.node, r.label);
   }
-  for (std::uint32_t i = trees.others; i < parts.size(); ++i) b.unit(i, circuit.units[parts[i].unit]);
-  return b.build();
+  ProofGraph out = b.build();
+  out.trees = std::move(trees);
+  return out;
 }
 
 }  // namespace sgm

@@ -58,7 +58,7 @@ constexpr int kMoreStarts = 10;         // times Options::starts, for what may b
 
 using Hash = std::pair<std::uint64_t, std::uint64_t>;
 
-/// The parts of a circuit in all three numberings.
+/// The parts of a circuit in all numberings.
 struct AllParts {
   explicit AllParts(const Cleaned& circuit) : circuit_(circuit) {}
   const Parts& get(Numbering numbering) {
@@ -66,7 +66,7 @@ struct AllParts {
     if (!p) {
       p = numbering == Numbering::units    ? single_parts(circuit_)
           : numbering == Numbering::chains ? find_chains(circuit_).parts
-                                           : find_trees(circuit_).parts;
+                                           : find_trees(circuit_, numbering == Numbering::trees_through_idle).parts;
     }
     return *p;
   }
@@ -74,19 +74,21 @@ struct AllParts {
 
  private:
   const Cleaned& circuit_;
-  std::optional<Parts> parts_[3];
+  std::optional<Parts> parts_[4];  // by Numbering
 };
 
-constexpr Keep kAllVersions[] = {Keep::what_works, Keep::all_devices, Keep::as_written};
+constexpr Keep kAllVersions[] = {Keep::what_works, Keep::as_transistors, Keep::all_devices, Keep::as_written};
 
 /// A circuit after clean-up, in all versions that differ from each other.
 struct Versions {
-  std::optional<Cleaned> of[3];              ///< by Keep. The first one is always there
+  std::optional<Cleaned> of[std::size(kAllVersions)];  ///< by Keep. The first one is always there
   Keep literal = Keep::what_works;           ///< the one that is the same as the circuit as written
   std::optional<Hash> hash, hash_of_usual;  ///< only circuits with the same wiring share it, in every version or the usual one
 
   const Cleaned& usual() const { return *of[0]; }
   const std::optional<Cleaned>& get(Keep keep) const { return of[static_cast<std::size_t>(keep)]; }
+  /// What works, in the form in which it is also in the versions with all devices.
+  Keep core() const { return get(Keep::as_transistors) ? Keep::as_transistors : Keep::what_works; }
 };
 
 Versions make_versions(const Circuit& circuit, const Options& options) {
@@ -95,6 +97,7 @@ Versions make_versions(const Circuit& circuit, const Options& options) {
   Hash all{0, 0};
   bool is_known = true;
   for (const Keep keep : kAllVersions) {
+    if (keep == Keep::as_transistors && !out.usual().has_mos_capacitors) continue;
     Cleaned c = clean_up(circuit, options, keep);
     const auto hash = put_in_canonical_order(c);
     if (keep == Keep::what_works) out.hash_of_usual = hash;
@@ -126,9 +129,11 @@ Versions mirrored(const Versions& versions, const DeviceTypes& types) {
 
 /// An example with everything that is needed to compare it.
 struct Pattern {
-  explicit Pattern(const Versions& versions) : usual(prepare(versions.usual())), literal(versions.literal) {
+  explicit Pattern(const Versions& versions)
+      : usual(prepare(versions.usual())), literal(versions.literal), core(versions.core()) {
     for (const Keep keep : kAllVersions) {
-      if (keep != Keep::what_works && versions.get(keep)) others.emplace_back(keep, make_provable(*versions.get(keep)));
+      if (keep == Keep::what_works || !versions.get(keep)) continue;
+      others.emplace_back(keep, make_provable(*versions.get(keep), keep == Keep::all_devices));
     }
   }
   Version get(Keep keep) const {
@@ -139,7 +144,7 @@ struct Pattern {
   }
   Prepared usual;
   std::vector<std::pair<Keep, Provable>> others;
-  Keep literal;
+  Keep literal, core;  // see Versions
 };
 
 /// Examples that have the same topology are compared once. They only differ in names and sizes.
@@ -396,8 +401,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     std::optional<Provable> other;
     if (keep != Keep::what_works) {
       c.plain = c.folded = ProofGraph();  // large circuits need the memory
-      c.trees = Trees();
-      other = make_provable(*candidate.get(keep));
+      other = make_provable(*candidate.get(keep), keep == Keep::all_devices);
     }
     const Version there{c, other ? *other : c, keep};
     const bool is_literal = keep == candidate.literal;
@@ -405,9 +409,10 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
       const Pattern& e = pattern(p);
       const auto contains = [&](Keep k) { add(p, e.get(k), there, prove_contains(e.get(k), there, finding, options.effort)); };
       const auto part_of = [&](Keep k) { add(p, e.get(k), there, prove_part_of(e.get(k), there, finding, options.effort)); };
-      if (keep != Keep::what_works && !p.is_inside) contains(Keep::what_works);
-      if (is_literal && e.literal != Keep::what_works) contains(e.literal);
-      if (keep == Keep::what_works) {
+      const bool try_core = keep != Keep::what_works && !p.is_inside;
+      if (try_core) contains(e.core);
+      if (is_literal && e.literal != Keep::what_works && !(try_core && e.literal == e.core)) contains(e.literal);
+      if (keep == candidate.core()) {
         for (const auto& [k, provable] : e.others) {
           if (!best[p.topology]) part_of(k);
         }
@@ -648,7 +653,7 @@ Result Matcher::State::report(const Circuit& candidate, const Versions& versions
   add_note("too large to be scored: ", wiring.too_large);
   add_note("inside it, but too small or too common to be a match: ", wiring.common);
 
-  std::optional<AllParts> own[3];  // by version
+  std::optional<AllParts> own[std::size(kAllVersions)];  // by version
   const auto parts_of_candidate = [&](const Finding& f) -> AllParts& {
     std::optional<AllParts>& parts = own[static_cast<std::size_t>(f.version_c)];
     if (!parts) parts.emplace(*versions.get(f.version_c));

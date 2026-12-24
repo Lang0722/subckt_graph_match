@@ -2,6 +2,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -18,10 +19,11 @@ namespace sgm {
 struct Provable {
   Cleaned circuit;
   Parts units;
-  Trees trees;
-  ProofGraph plain, folded;  ///< device by device, and with stacks as trees
+  ProofGraph plain, folded;                       ///< device by device, and with every stack as one
+  std::optional<ProofGraph> folded_through_idle;  ///< only if that makes a difference, see find_trees()
 };
-Provable make_provable(Cleaned circuit);
+/// `through_idle`: is the last graph wanted?
+Provable make_provable(Cleaned circuit, bool through_idle = false);
 
 /// A circuit with everything that is needed to compare it.
 struct Prepared : Provable {
@@ -32,7 +34,7 @@ struct Prepared : Provable {
 Prepared prepare(Cleaned circuit);
 
 /// Which list of parts the numbers in a Finding refer to.
-enum class Numbering : std::uint8_t { units, chains, trees };
+enum class Numbering : std::uint8_t { units, chains, trees, trees_through_idle };
 
 /// What is known about a pair, in numbers instead of names, so that it holds for every circuit with this topology.
 struct Finding {
