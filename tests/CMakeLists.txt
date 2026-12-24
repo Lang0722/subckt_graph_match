@@ -13,6 +13,16 @@ foreach(name algorithms_test alignment_test clean_test function_test json_test m
   add_test(NAME ${name} COMMAND ${name})
 endforeach()
 
+if(TARGET sgm_netlist_db)
+  add_executable(netlist_db_test netlist_db_test.cpp)
+  sgm_settings(netlist_db_test)
+  target_include_directories(netlist_db_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_compile_definitions(netlist_db_test PRIVATE SGM_CIRCUITS="${CMAKE_CURRENT_SOURCE_DIR}/circuits/"
+    SGM_DEMO="${PROJECT_SOURCE_DIR}/demo/")
+  target_link_libraries(netlist_db_test PRIVATE sgm_check sgm_netlist_db)
+  add_test(NAME netlist_db_test COMMAND netlist_db_test)
+endif()
+
 add_executable(sgm_benchmark benchmark.cpp)
 sgm_settings(sgm_benchmark)
 target_include_directories(sgm_benchmark PRIVATE ${PROJECT_SOURCE_DIR}/src)
@@ -30,6 +40,19 @@ add_test(NAME own_input COMMAND own_input)
 set_tests_properties(own_input PROPERTIES PASS_REGULAR_EXPRESSION
   "ota: SAME\n.*block_a: LIKELY\n  CONTAINS ota, score 91.7\n    net inp = p1\n.*block_b: NO MATCH")
 
+# The same for netlists that netlist-db has read.
+set(with_netlist_db OFF)
+if(TARGET sgm_netlist_db)
+  set(with_netlist_db ON)
+  add_executable(netlist_db_demo ${PROJECT_SOURCE_DIR}/demo/netlist_db.cpp)
+  sgm_settings(netlist_db_demo)
+  target_link_libraries(netlist_db_demo PRIVATE sgm_netlist_db)
+  add_test(NAME netlist_db_demo COMMAND netlist_db_demo examples/ota_5t.sp candidates/group_a.sp candidates/group_b.sp
+    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/demo)
+  set_tests_properties(netlist_db_demo PROPERTIES PASS_REGULAR_EXPRESSION "SAME, IDENTICAL ota_5t")
+endif()
+
 add_test(NAME package COMMAND ${CMAKE_COMMAND} -DBUILD=${PROJECT_BINARY_DIR} -DDEMO=${PROJECT_SOURCE_DIR}/demo
   -DOUT=${CMAKE_CURRENT_BINARY_DIR}/package_test -DCOMPILER=${CMAKE_CXX_COMPILER} -DFLAGS=${CMAKE_CXX_FLAGS}
-  -DGENERATOR=${CMAKE_GENERATOR} -P ${CMAKE_CURRENT_SOURCE_DIR}/package_test.cmake)
+  -DGENERATOR=${CMAKE_GENERATOR} -DNETLIST_DB=${with_netlist_db} -DPREFIX=${SGM_NETLIST_DB}
+  -P ${CMAKE_CURRENT_SOURCE_DIR}/package_test.cmake)

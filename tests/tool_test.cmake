@@ -37,10 +37,40 @@ if(NOT spice STREQUAL json)
   message(SEND_ERROR "the results from SPICE and from JSON differ, see ${OUT}")
 endif()
 
+# Cells of an include file are candidates, but no examples. The library has cells that none of the files defines.
+file(WRITE ${OUT}/cells.inc "* cells
+.subckt inv a z vdd vss
+m1 z a vss vss nch w=1u l=30n
+x1 z a vdd vdd pch_mac w=2u l=30n
+.ends
+.subckt pch_mac d g s b w=1u l=30n
+m1 d g s b pch w=w l=l
+.ends
+")
+file(WRITE ${OUT}/library.sp "* library
+.subckt pass a z en enb vdd vss
+m1 z en a vss nch w=1u l=30n
+m2 z enb a vdd pch w=1u l=30n
+.ends
+")
+set(latch "x1 d n1 ck ckb vdd vss pass\nx2 n1 q vdd vss inv\nx3 q n1 vdd vss inv")
+file(WRITE ${OUT}/example.sp "* example\n.include 'cells.inc'\n.subckt latch d ck ckb q vdd vss\n${latch}\n.ends\n.end\n")
+file(WRITE ${OUT}/flat.sp "* candidate\n.include 'cells.inc'\n${latch}\nx4 a b nowhere\n.end\n")
+run(0 --examples ${OUT}/example.sp --candidates ${OUT}/flat.sp ${OUT}/example.sp --lib ${OUT}/library.sp)
+expect("Read 1 examples")
+expect("not as examples [^\n]*: inv\n")
+expect("flat +6 +SAME +latch +100.0 +IDENTICAL")
+expect("latch +6 +SAME +latch +100.0 +IDENTICAL")
+expect("SUMMARY  3 candidates")
+expect("1 cells are called but defined nowhere: nowhere")
+run(0 --examples ${OUT}/example.sp --all-examples --candidates ${OUT}/flat.sp --lib ${OUT}/library.sp)
+expect("Read 2 examples")
+
 run(0 --examples examples --lib cells --show ota_5t)
 expect("ota_5t")
 run(0 --help)
 expect("--candidates PATH")
+expect("SPICE files are read by")
 run(2)
 run(2 --examples examples --candidates candidates --no-such-option)
 expect("no-such-option")

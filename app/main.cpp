@@ -48,7 +48,7 @@ int look_only(const Arguments& args) {
   for (const bool of_examples : {true, false}) {
     const std::vector<std::string>& paths = of_examples ? args.examples : args.candidates;
     if (paths.empty()) continue;
-    Netlists netlists(paths, args.library, args.spice, false);
+    Netlists netlists(paths, args.library, args.spice, args.options.threads, false);
     while (const auto load = netlists.next()) {
       const sgm::Circuit c = load();
       if (!args.show.empty() && sgm::lower(c.name) != sgm::lower(args.show)) continue;
@@ -66,7 +66,7 @@ int look_only(const Arguments& args) {
 
 int run(const Arguments& args) {
   if (args.help) {
-    std::cout << kHelp;
+    std::cout << kHelp << "\n" << SpiceCells::kReader;
     return 0;
   }
   if (!args.show.empty() || !args.export_to.empty()) return look_only(args);
@@ -80,7 +80,7 @@ int run(const Arguments& args) {
     if (!args.options.ignore_rc && mostly_rc(devices)) wired.push_back(name);
     return devices.total() > 0;
   };
-  Netlists examples(args.examples, args.library, args.spice, !args.all_examples);
+  Netlists examples(args.examples, args.library, args.spice, args.options.threads, !args.all_examples);
   while (const auto load = examples.next()) {
     const sgm::Circuit c = load();
     const sgm::DeviceCount devices = sgm::look_at(c, args.options).devices;
@@ -98,7 +98,7 @@ int run(const Arguments& args) {
   if (!args.truth.empty()) truth.emplace(args.truth);
   if (!args.html.empty()) open_output(args.html);  // better to fail now than after the work
 
-  Netlists candidates(args.candidates, args.library, args.spice, false);
+  Netlists candidates(args.candidates, args.library, args.spice, args.options.threads, false);
   std::cout << "Read " << matcher.examples() << " examples in " << fixed(seconds_since(start), 2) << " s\n" << std::flush;
   const Clock::time_point begin = Clock::now();
   Clock::time_point shown = begin;

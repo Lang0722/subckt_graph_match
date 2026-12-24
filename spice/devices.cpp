@@ -1,6 +1,7 @@
 #include "devices.h"
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -177,7 +178,8 @@ Device Rules::device(std::string name, std::string type, std::vector<std::uint32
 
 void Remarks::note(std::string text) {
   const std::lock_guard<std::mutex> lock(mutex_);
-  if (notes_.size() < 1000) notes_.insert(std::move(text));
+  notes_.insert(std::move(text));
+  if (notes_.size() > 1000) notes_.erase(std::prev(notes_.end()));  // the same ones, whatever the order
 }
 void Remarks::undefined(std::string_view cell) {
   const std::lock_guard<std::mutex> lock(mutex_);

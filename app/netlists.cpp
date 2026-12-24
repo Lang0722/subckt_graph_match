@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <initializer_list>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -45,39 +46,31 @@ std::vector<std::string> collect(const std::vector<std::string>& paths) {
 }  // namespace
 
 Netlists::Netlists(const std::vector<std::string>& paths, const std::vector<std::string>& library,
-                   const sgm::SpiceOptions& options, bool top_only)
-    : spice_(std::make_unique<sgm::SpiceReader>(options)), top_only_(top_only) {
-  const std::vector<std::string> files = collect(paths);
+                   const sgm::SpiceOptions& options, int threads, bool top_only)
+    : top_only_(top_only) {
+  std::vector<std::string> files = collect(paths);
   if (files.empty()) throw std::runtime_error("no netlist files in " + (paths.empty() ? "" : paths.front()));
-  for (const std::string& file : files) {
-    if (is_json(file)) {
-      json_files_.push_back(file);
-    } else {
-      spice_->read_file(file);
-    }
-  }
-  wanted_ = spice_->cells().size();
-  if (wanted_ > 0) {
-    for (const std::string& file : collect(library)) spice_->read_file(file);
-  }
-  cells_ = spice_->cells();
+  const auto spice = std::stable_partition(files.begin(), files.end(), is_json);
+  json_files_.assign(files.begin(), spice);
+  files.erase(files.begin(), spice);
+  if (!files.empty()) spice_ = std::make_unique<SpiceCells>(files, collect(library), options, threads);
 }
 
 std::function<sgm::Circuit()> Netlists::next() {
-  while (next_cell_ < wanted_) {
-    const std::size_t number = next_cell_++;
-    const sgm::SpiceReader::Cell& cell = cells_[number];
-    if (cell.wrapper) continue;
-    if (top_only_ && (cell.called || cell.included)) {
-      only_called_.push_back(cell.name);
+  while (spice_ != nullptr) {
+    std::optional<SpiceCells::Item> item = spice_->next();
+    if (!item) break;
+    if (item->cell.wrapper) continue;
+    if (top_only_ && (item->cell.called || item->cell.included)) {
+      only_used_.push_back(item->cell.name);
       continue;
     }
-    return [this, number]() -> sgm::Circuit {
+    return [this, item = std::move(*item)]() -> sgm::Circuit {
       try {
-        return spice_->flatten(number);
+        return item.load();
       } catch (const std::length_error& e) {
-        problem(cells_[number].name, e.what());
-        return {cells_[number].name, cells_[number].source, {}, {}};
+        problem(item.cell.name, e.what());
+        return {item.cell.name, item.cell.source, {}, {}};
       }
     };
   }
@@ -129,16 +122,16 @@ std::vector<std::string> Netlists::problems() const {
 }
 
 std::vector<std::string> Netlists::notes() const {
-  std::vector<std::string> out;
-  if (!only_called_.empty()) {
+  std::vector<std::string> out = spice_ == nullptr ? std::vector<std::string>() : spice_->notes();
+  if (!only_used_.empty()) {
     std::string names;
-    for (std::size_t i = 0; i < std::min<std::size_t>(only_called_.size(), 12); ++i) names += " " + only_called_[i];
-    out.push_back("used as cells, not as examples (--all-examples to include them):" + names +
-                  (only_called_.size() > 12 ? " ..." : ""));
+    for (std::size_t i = 0; i < std::min<std::size_t>(only_used_.size(), 12); ++i) names += " " + only_used_[i];
+    out.insert(out.begin(), "used as cells, not as examples (--all-examples to include them):" + names +
+                                (only_used_.size() > 12 ? " ..." : ""));
   }
-  const std::vector<std::string> more = spice_->notes();
-  out.insert(out.end(), more.begin(), more.end());
   return out;
 }
 
-std::vector<std::string> Netlists::undefined() const { return spice_->undefined(); }
+std::vector<std::string> Netlists::undefined() const {
+  return spice_ == nullptr ? std::vector<std::string>() : spice_->undefined();
+}

@@ -8,7 +8,9 @@ Circuits are compared as graphs. Names do not matter, so renamed or restyled net
 recognise supplies (`vdd`, `vss` ...).
 
 This is a C++17 library without dependencies. The matcher knows nothing about netlist formats: it takes nets and devices
-from whatever tool you have. A small SPICE reader and a command-line tool come along, so that you can use it right away.
+from whatever tool you have. It works directly with [netlist-db](https://github.com/Lang0722/netlist-db), a complete
+front end for HSPICE netlists. A small SPICE reader and a command-line tool come along, so that you can use it right
+away.
 
 ## Build
 
@@ -22,6 +24,9 @@ cmake --build build -j4
 
 You need CMake 3.15 and a C++17 compiler. It was tested with GCC 9 and 13 and with Clang 18, on Linux. To run the tests:
 `cd build && ctest -j4`.
+
+To read netlists with netlist-db, add `-DSGM_NETLIST_DB=path/to/netlist-db` to the first command. See
+[below](#read-netlists-with-netlist-db).
 
 ## Try it
 
@@ -90,6 +95,53 @@ a netlist. `--json FILE` writes the results in the same way. `--export FILE` tur
 Only `devices` with `type` and `pins` are needed. Without `power` and `ground`, supplies are recognised by their names;
 without `ports`, nets with a loose end are taken for ports. The details are in [json.h](include/sgm/json.h).
 
+## Read netlists with netlist-db
+
+Tell CMake where netlist-db is, either its sources or the folder where it is installed:
+
+```bash
+cmake -S . -B build -DSGM_NETLIST_DB=path/to/netlist-db
+```
+
+**On the command line**, `subckt_match` then reads all SPICE files with netlist-db instead of its own small reader. The
+options stay the same. `subckt_match --help` says which reader is built in.
+
+**In C++**, link `sgm::netlist_db`. [demo/netlist_db.cpp](demo/netlist_db.cpp) is a complete program, which compares
+netlist files on all cores.
+
+```cpp
+#include "sgm/matcher.h"
+#include "sgm/netlist_db.h"
+
+const spice::Deck deck = spice::parse_deck({"examples.sp"});
+const spice::Netlist netlist = spice::build_netlist(deck, 0);
+
+const sgm::NetlistDbReader reader;  // options, and files with more cells, can go in here
+for (const auto& cell : reader.cells(deck, 0)) matcher.add_example(reader.flatten(netlist, cell));
+```
+
+If your program has elaborated a `spice::Circuit` anyway, `reader.flatten(circuit)` takes that. A project that contains
+both with `add_subdirectory` adds netlist-db first; it does not need `SGM_NETLIST_DB`.
+
+Both readers give the same circuits, and the tests compare them. But netlist-db follows HSPICE in everything, and the
+small reader does not try to:
+
+| | netlist-db | Small reader |
+|---|---|---|
+| Cells in another file | found if the file includes it, or with `--lib` | found in all files that were given |
+| Values | all that HSPICE can compute, with model bins and `.option scale` | numbers and simple expressions |
+| `.if` | only the branch that applies | all branches |
+| `.lib` | opened. A missing file does not matter | not opened |
+| Lines after `.end` | not read | read |
+| T, U, W, S, B and P lines | closed boxes | ignored |
+| `w=1e+06u` | 1e6: HSPICE ignores a unit after an exponent | 1 |
+
+Reading is about as fast with both. Only circuits that load the models of a PDK take longer with netlist-db, about 7 ms
+each for models of 3 MB, because it works through all of them for every circuit.
+
+This was tested with netlist-db 0.4.10 (commit `fbfb357`), with GCC 13 and Clang 18. netlist-db needs CMake 3.16, and
+does not compile with GCC 9.
+
 ## Compare gates, blocks or anything else
 
 What the matcher does to a device follows from a table of types ([device_types.h](include/sgm/device_types.h)).
@@ -107,8 +159,14 @@ On the command line, the same is `--box nand2=aab--` ('-' = a pin that is not co
 
 ## Use it on SPICE files
 
-The reader takes HSPICE, CDL and similar netlists: hierarchy, parameters, `.include`, `.global`, PDK macros called with
-X. It is only an aid. To check that a circuit is read correctly, pick one that you know well:
+The small reader takes HSPICE, CDL and similar netlists: hierarchy, parameters, `.include`, `.global`, PDK macros called
+with X. It is only an aid. For everything else that HSPICE can do, use netlist-db as described above.
+
+Each `.subckt` is a circuit. The lines outside of any `.subckt` are one as well, with the name of the file, unless they
+only call one of the others, like a test bench. Among the examples, cells that another example calls or includes are left
+out; `--all-examples` takes them all.
+
+To check that a circuit is read correctly, pick one that you know well:
 
 ```bash
 build/subckt_match --examples ex --candidates cand --show my_sense_amp
@@ -200,9 +258,10 @@ Measured on 4 cores of a 2.1 GHz Xeon, with circuits of about 16 devices:
 
 | Folder | Content |
 |---|---|
-| `include/sgm/` | the interface: `matcher.h`, `circuit.h`, `device_types.h`, `json.h`, `spice.h` |
+| `include/sgm/` | the interface: `matcher.h`, `circuit.h`, `device_types.h`, `json.h`, `spice.h`, `netlist_db.h` |
 | `src/` | the matcher |
-| `spice/` | the SPICE reader, a library of its own |
+| `spice/` | the small SPICE reader, a library of its own |
+| `netlist_db/` | the bridge to netlist-db, a library of its own |
 | `app/` | the command-line tool |
-| `demo/` | examples, candidates, answer key, result, and a program that uses the library |
+| `demo/` | examples, candidates, answer key, result, and two programs that use the library |
 | `tests/` | tests and benchmark, with the circuits they use |

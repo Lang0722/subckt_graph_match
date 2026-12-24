@@ -15,7 +15,7 @@ Input
   --examples PATH...    the circuits to look for
   --candidates PATH...  the circuits to search
   --lib PATH...         SPICE cells that they call. They are not compared themselves
-  --all-examples        also use SPICE cells that another example calls as examples
+  --all-examples        also use SPICE cells that another example calls or includes as examples
   --map MODEL=TYPE...   the type of a model: nmos pmos mos res cap ind diode npn pnp wire block
   --box CELL[=PINS]...  compare a cell as a closed box. PINS has one letter per pin: pins with the same letter are
                         interchangeable, '-' is not compared. nand2=aab-- is a NAND gate that ignores its supplies
