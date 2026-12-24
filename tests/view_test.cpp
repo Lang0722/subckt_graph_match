@@ -203,7 +203,8 @@ TEST("series: another order moves the ends of the transistors, and nothing else"
         for (const View::Series& s : v.series) {
           const auto at = std::find(s.items.begin(), s.items.end(), i);
           if (at == s.items.end()) continue;
-          std::vector<std::uint32_t> want{s.nets[at - s.items.begin()], s.nets[at - s.items.begin() + 1]};
+          const auto place = static_cast<std::size_t>(at - s.items.begin());
+          std::vector<std::uint32_t> want{s.nets[place], s.nets[place + 1]};
           std::sort(want.begin(), want.end());
           std::sort(ends.begin(), ends.end());
           CHECK(ends == want, c.name);

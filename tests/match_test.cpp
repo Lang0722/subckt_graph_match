@@ -681,7 +681,7 @@ TEST("options: how much is reported, and from which score on") {
       for (const Circuit& c : check::library("variants")) {
         const Result r = matcher.match(c);
         const auto counts = [](const Match& m) { return !is_proven(m.verdict) && !m.same_function; };
-        most = std::max<std::size_t>(most, std::count_if(r.matches.begin(), r.matches.end(), counts));
+        most = std::max(most, static_cast<std::size_t>(std::count_if(r.matches.begin(), r.matches.end(), counts)));
         CHECK_EQUAL(r.matches.empty(), r.status == Status::no_match, c.name);
         for (std::size_t k = 0; k < r.matches.size(); ++k) {
           const Match& m = r.matches[k];

@@ -230,8 +230,9 @@ class QuickSearch : private Rules {
         } else if (list_[d].exists()) {
           if (!narrow(d, [&](Node x) { return agrees(d, x); })) return false;
         } else {
-          const auto [first, last] = with_key(t, t_end, p[i].key);
-          if (last - first <= kFew && !new_list(d, [&] { add_devices(d, first, last); })) return false;
+          const auto pins = with_key(t, t_end, p[i].key);
+          const auto add_all = [&] { add_devices(d, pins.first, pins.second); };
+          if (pins.second - pins.first <= kFew && !new_list(d, add_all)) return false;
         }
       }
       return true;

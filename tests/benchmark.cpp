@@ -1,6 +1,6 @@
 // How often is the matcher right when the answer is known, and how fast is it?
 //
-//     sgm_benchmark                        accuracy, a few seconds
+//     sgm_benchmark                        accuracy, about a minute. More --rounds give closer numbers
 //     sgm_benchmark --candidates 100000    speed with that many different candidates
 //
 // Every candidate is disguised first: new names and sizes, fingers, stacks in another order, dummies ... (circuits.h).

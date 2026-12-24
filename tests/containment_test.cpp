@@ -128,7 +128,7 @@ TEST("inside: as trying everything says, with every freedom") {
   Random random(5);
   Graphs graphs;
   constexpr int kFreedoms = 16;
-  const auto freedom = [](int k) { return Freedom{(k & 1) != 0, (k & 2) != 0, (k & 4) != 0, (k & 8) != 0}; };
+  const auto freedom = [](std::size_t k) { return Freedom{(k & 1) != 0, (k & 2) != 0, (k & 4) != 0, (k & 8) != 0}; };
   int tests = 0;
   std::array<int, 4> needed{};  // how often a freedom made the difference
   int found = 0;
@@ -196,7 +196,7 @@ TEST("inside: as trying everything says, with every freedom") {
     if (p.graph.size() == p.nets || p.graph.size() - p.nets > 5 || t.graph.size() - t.nets > 8) continue;
     ++tests;
     std::array<bool, kFreedoms> want{};
-    for (int k = 0; k < kFreedoms; ++k) {
+    for (std::size_t k = 0; k < kFreedoms; ++k) {
       want[k] = has_place(p, t, freedom(k));
       found += want[k];
       for (const InsideEffort& effort : {InsideEffort::usual(t), InsideEffort{0, 10'000'000}}) {
@@ -208,14 +208,14 @@ TEST("inside: as trying everything says, with every freedom") {
         CHECK(answer != Answer::yes || is_place(p, t, freedom(k), map), about);
       }
       for (std::size_t f = 0; f < needed.size(); ++f) {
-        if ((k >> f & 1) != 0) needed[f] += want[k] && !want[k ^ (1 << f)];
+        if ((k >> f & 1) != 0) needed[f] += want[k] && !want[k ^ (std::size_t{1} << f)];
       }
     }
   }
   CHECK(tests > 3000, std::to_string(tests));
   CHECK(found > 4 * tests && found < 12 * tests, std::to_string(found) + " of " + std::to_string(kFreedoms * tests));
   for (std::size_t f = 0; f < needed.size(); ++f) {
-    CHECK(needed[f] > 200, "only " + std::to_string(needed[f]) + " with and not without" + to_text(freedom(1 << f)));
+    CHECK(needed[f] > 200, "only " + std::to_string(needed[f]) + " with and not without" + to_text(freedom(std::size_t{1} << f)));
   }
 }
 
@@ -310,7 +310,7 @@ TEST("inside: questions of number, such as equal branches and arrays with holes"
     CHECK(answer != Answer::yes || is_place(p, t, may, map), about);
     CHECK(seconds_since(start) < 20, about);
   };
-  for (const std::size_t n : {3, 8, 16, 40}) {
+  for (const std::size_t n : {3u, 8u, 16u, 40u}) {
     for (const Freedom& may : {taps, all}) {
       ask(paths(n, 0), paths(n, 20), may, true, std::to_string(n) + " paths");
       ask(paths(n, 0), paths(n - 1, 20), may, false, "one path less than " + std::to_string(n));

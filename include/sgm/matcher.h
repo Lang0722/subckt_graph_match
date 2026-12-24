@@ -42,9 +42,9 @@ struct Options {
   int starts = 4;                   ///< starting points of the alignment, ten times as many for pairs that may be listed
   int kicks = 100;                  ///< further rounds for these pairs
   std::size_t max_devices = 2000;   ///< no score for a pair with more than this times this, such as 40 x 100,000 devices:
-                                    ///< the time grows with the product. Being the same, or one inside the other, is
-                                    ///< tested for all
-  std::size_t top = 3;              ///< examples listed per candidate. What is proven comes on top: it is always listed
+                                    ///< the time grows with the product. Whether they are the same, whether one is inside
+                                    ///< the other, and whether a bound rules out any likeness, is tested for all
+  std::size_t top = 3;              ///< likenesses listed per candidate. What is proven does not count towards this
   int threads = 0;                  ///< for match_all and match_stream, 0 = one per core
 };
 
@@ -123,7 +123,7 @@ struct Result {
   std::string source;
   DeviceCount devices;
   Status status = Status::no_match;
-  std::vector<Match> matches;  ///< best first, see Options::top. Empty if nothing reaches the minimum score.
+  std::vector<Match> matches;  ///< best first, see Options::top. Empty if nothing is close
   std::vector<std::string> notes;
 };
 
