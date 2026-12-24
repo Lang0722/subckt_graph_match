@@ -101,7 +101,7 @@ class Graphs {
     circuits_.push_back(circuit);
     cleaned_.push_back(clean_up(circuits_.back(), options_));
     const Cleaned& c = cleaned_.back();
-    return folded ? proof_graph(c, find_trees(c), true) : proof_graph(c, single_parts(c), true);
+    return folded ? proof_graph(c, find_trees(c)) : proof_graph(c, single_parts(c));
   }
 
   static Options keep_everything() {

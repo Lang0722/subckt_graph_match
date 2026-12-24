@@ -20,9 +20,9 @@ struct Prepared {
   Parts units;
   Chains chains;
   Trees trees;
-  ProofGraph plain[2], folded[2];  ///< device by device, and with stacks as trees. [1] = supplies count as such
-  View views[2];                   ///< [0] with whole stacks, [1] with split ones
-  std::uint64_t keys[2];           ///< two circuits that can be proven to be the same have one of these in common
+  ProofGraph plain, folded;  ///< device by device, and with stacks as trees
+  View views[2];             ///< [0] with whole stacks, [1] with split ones
+  std::uint64_t keys[2];     ///< two circuits that can be proven to be the same have one of these in common
 };
 Prepared prepare(Cleaned circuit);
 
@@ -54,7 +54,7 @@ struct Finding {
 
 /// Is it the same circuit? Fills in `out` on `yes`.
 Answer prove_same(const Prepared& example, const Prepared& candidate, Finding& out);
-/// Does one contain the other? Fills in `out` on `yes`. Both need at least one connection.
+/// Does one contain the other? Fills in `out` on `yes`. Neither may be empty.
 Answer prove_inside(const Prepared& example, const Prepared& candidate, Finding& out);
 
 /// No alignment of two circuits can do better than this.

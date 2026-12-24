@@ -62,6 +62,12 @@ struct View {
     std::uint32_t count;  ///< number of its pins in the slot
     double weight;        ///< of each of them
   };
+  /// Nets with the same role and the same pins. What is the most that one of them can have in common with another net,
+  /// is so for all of them.
+  struct Profile {
+    std::uint32_t net;    ///< one of them
+    std::uint32_t count;  ///< how many there are
+  };
   /// Two or more transistors in series, and the nets before, between and behind them.
   struct Series {
     std::vector<std::uint32_t> items, nets;
@@ -83,6 +89,7 @@ struct View {
   std::vector<std::uint32_t> user_first;  ///< [net * slots + slot] -> its items are users[user_first[..]] ..
   std::vector<User> users;
   std::vector<Series> series;             ///< of split stacks
+  std::vector<Profile> profiles;          ///< every net is in one of them
 
   double total = 0;            ///< all connections of the circuit
   double outside = 0;          ///< those that do not lie inside an ordinary gate
@@ -109,7 +116,8 @@ struct Translation {
 };
 Translation translate(const View& from, const View& to);
 
-/// No alignment can keep more connections than this. The first is instant, the second closer.
+/// No alignment can keep more connections than this. The first is instant, the second closer. Even large circuits have only
+/// few different nets, so that one does not take long either.
 double quick_bound(const View& e, const View& c);
 double close_bound(const View& e, const View& c);
 

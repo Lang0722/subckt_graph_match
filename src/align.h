@@ -98,7 +98,7 @@ class Aligner {
   Translation to_c_;
   std::size_t nets_c_, items_c_;
   double bound_;
-  std::vector<float> value_;       // [p * nets_c_ + q] value of a shared pin of weight 1 on this pair of nets, 0 = impossible
+  std::vector<float> value_;       // [p * nets_c_ + q] value of a shared pin of weight 1 on these two nets, 0 = impossible
   std::vector<float> best_value_;  // [p] largest value in the row
   std::vector<double> most_;       // [p * nets_c_ + q] no alignment keeps more connections on this pair of nets
   std::vector<double> wiring_;     // [p] all connections of a net of the example
@@ -112,7 +112,7 @@ class Aligner {
   Order as_drawn_, best_order_;
   // the maps that are being worked on, and their reverse
   std::vector<std::uint32_t> net_, net_back_, item_, item_back_;
-  std::vector<double> votes_;         // [p * nets_c_ + q] weight of the paired items' pins that would sit on this pair of nets
+  std::vector<double> votes_;         // [p * nets_c_ + q] weight of the paired items' pins that would sit on these two nets
   std::vector<std::size_t> voted_;    // the entries of votes_ that are not 0
   // scratch
   std::vector<Tie> ties_, fresh_;

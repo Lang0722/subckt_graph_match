@@ -70,10 +70,9 @@ namespace {
 
 class ProofBuilder {
  public:
-  ProofBuilder(const Cleaned& circuit, const Parts& parts, bool supplies)
+  ProofBuilder(const Cleaned& circuit, const Parts& parts)
       : circuit_(circuit),
         parts_(parts),
-        supplies_(supplies),
         gate_of_(ordinary_gates(circuit)),
         number_(circuit.nets.size(), kNone) {}
 
@@ -84,7 +83,7 @@ class ProofBuilder {
     for (NetId n = 0; n < number_.size(); ++n) {
       if (number_[n] == kNone) continue;
       const CleanNet& net = circuit_.nets[n];
-      number_[n] = builder_.node(net_label(supplies_ ? net.role : Role::automatic));
+      number_[n] = builder_.node(net_label(net.role));
       out_.means.push_back(n);
       out_.role.push_back(net.role);
       out_.open.push_back(net.port || net.role != Role::signal);
@@ -154,7 +153,6 @@ class ProofBuilder {
 
   const Cleaned& circuit_;
   const Parts& parts_;
-  const bool supplies_;
   const std::vector<std::uint32_t> gate_of_;  // unit -> ordinary gate
   std::vector<Node> number_;                  // net -> node
   GraphBuilder builder_;
@@ -164,16 +162,22 @@ class ProofBuilder {
 
 }  // namespace
 
-ProofGraph proof_graph(const Cleaned& circuit, const Parts& units, bool supplies) {
-  ProofBuilder b(circuit, units, supplies);
+std::vector<std::uint64_t> ProofGraph::labels_without_supplies() const {
+  std::vector<std::uint64_t> out = graph.label;
+  std::fill(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(nets), net_label(Role::signal));
+  return out;
+}
+
+ProofGraph proof_graph(const Cleaned& circuit, const Parts& units) {
+  ProofBuilder b(circuit, units);
   for (NetId n = 0; n < circuit.nets.size(); ++n) b.use(n);
   b.number_nets();
   for (std::uint32_t i = 0; i < units.list.size(); ++i) b.unit(i, circuit.units[units.list[i].unit]);
   return b.build();
 }
 
-ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees, bool supplies) {
-  ProofBuilder b(circuit, trees.parts, supplies);
+ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees) {
+  ProofBuilder b(circuit, trees.parts);
   const auto& parts = trees.parts.list;
   const std::function<void(std::uint32_t)> use = [&](std::uint32_t node) {
     const Tree& t = trees.nodes[node];

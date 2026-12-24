@@ -213,7 +213,7 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
   const double all = topologies[entry.topology].normal.views[0].outside;
   const double shared = evidence(entry) + kRound, least = kLeastShare * options.evidence;
   const bool good = entry.finding.score >= options.min_score;
-  if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good;  // with N and P exchanged
+  if (verdict == Verdict::identical || verdict == Verdict::equivalent) return good || !entry.swapped;
   if (verdict == Verdict::contains) {
     if (all < least) return good && !entry.swapped;  // hardly more than a gate, but it really is there
     const double enough = entry.finding.loose ? options.evidence : std::min(all, options.evidence);
@@ -229,16 +229,6 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
 Wiring Matcher::State::compare_wiring(const Prepared& c) const {
   Wiring out;
   if (c.circuit.units.empty()) return out;
-  Finding finding;
-  for (const std::size_t t : with_common_key(c, false)) {
-    const Answer same = prove_same(topologies[t].normal, c, finding);
-    if (same == Answer::yes) out.entries.push_back({t, false, std::move(finding)});
-    if (same == Answer::unknown) out.maybe_same.push_back(t);
-  }
-  out.same = !out.entries.empty();
-  if (out.same || c.views[0].total <= 0) return out;
-
-  // Proofs for the rest, normal and mirrored. What cannot be proven is scored, unless a bound rules it out.
   std::vector<std::optional<Entry>> best(topologies.size());
   const auto offer = [&](std::size_t t, bool swapped, Finding&& f) {
     if (swapped) {
@@ -252,17 +242,30 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
     }
     if (!best[t] || entry.finding.score > best[t]->finding.score + 0.05) best[t] = std::move(entry);
   };
-  std::vector<Contest> contests;
-  std::vector<char> mirror_is_same(topologies.size(), 0);
-  for (const std::size_t t : with_common_key(c, true)) {
-    if (!topologies[t].mirror || prove_same(*topologies[t].mirror, c, finding) != Answer::yes) continue;
-    mirror_is_same[t] = 1;
-    offer(t, true, std::move(finding));
+
+  // Is it one of the examples, or one of them with N and P exchanged?
+  std::vector<char> is_same[2];
+  Finding finding;
+  for (const bool swapped : {false, true}) {
+    is_same[swapped].assign(topologies.size(), 0);
+    for (const std::size_t t : with_common_key(c, swapped)) {
+      if (is_same[false][t]) continue;
+      const Answer same = prove_same(swapped ? *topologies[t].mirror : topologies[t].normal, c, finding);
+      if (same == Answer::unknown && !swapped) out.maybe_same.push_back(t);
+      if (same != Answer::yes) continue;
+      is_same[swapped][t] = 1;
+      out.same = out.same || !swapped;
+      offer(t, swapped, std::move(finding));
+    }
   }
+
+  // Is one inside the other? Where that is not so, the pair is scored, unless a bound rules it out, or it is already
+  // known what the candidate is.
+  std::vector<Contest> contests;
   for (std::size_t t = 0; t < topologies.size(); ++t) {
-    if (topologies[t].normal.views[0].total <= 0) continue;
+    if (is_same[false][t] || topologies[t].normal.circuit.units.empty()) continue;
     for (const bool swapped : {false, true}) {
-      if (swapped && (!topologies[t].mirror || mirror_is_same[t])) continue;
+      if (swapped && (!topologies[t].mirror || is_same[true][t])) continue;
       const Prepared& e = swapped ? *topologies[t].mirror : topologies[t].normal;
       const Answer inside = prove_inside(e, c, finding);
       if (inside == Answer::yes) {
@@ -270,18 +273,20 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
         continue;
       }
       if (inside == Answer::unknown && !swapped) out.undecided.push_back(t);
+      if (out.same) continue;
       const double factor = swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
       const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
       const auto may_be_similar = [&](const Limit& limit) { return factor * limit.score >= options.min_score; };
       const auto may_hold_variant = [&](const Limit& limit) { return enough && limit.coverage >= least; };
       const Limit rough = quick_limit(e, c);
       if (!may_be_similar(rough) && !may_hold_variant(rough)) continue;
+      Contest contest{t, swapped, factor, false, std::make_unique<Scoring>(e, c)};
+      const Limit limit = contest.scoring->limit();
+      if (!may_be_similar(limit) && !may_hold_variant(limit)) continue;
       if (e.circuit.units.size() * c.circuit.units.size() > options.max_devices * options.max_devices) {
         if (!swapped) out.too_large.push_back(t);
         continue;
       }
-      Contest contest{t, swapped, factor, false, std::make_unique<Scoring>(e, c)};
-      const Limit limit = contest.scoring->limit();
       contest.inside = may_hold_variant(limit) && contest.scoring->search_places(least, options.kicks);
       if (may_be_similar(limit) || contest.inside) contests.push_back(std::move(contest));
     }
@@ -403,7 +408,8 @@ std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, c
   const bool flip = f.verdict == Verdict::part_of;
   if (!flip && f.verdict != Verdict::contains) return {};
   const Cleaned &small = flip ? c : e, &big = flip ? e : c;
-  const std::string of_small = flip ? "of the candidate" : "of the example", in_big = flip ? "in the example" : "in the candidate";
+  const std::string of_small = flip ? "of the candidate" : "of the example";
+  const std::string in_big = flip ? "in the example" : "in the candidate";
   const auto earlier = [&](NetId x, NetId y) { return original_order(small, x) < original_order(small, y); };
 
   std::map<NetId, std::vector<NetId>> placed;  // net of the big one -> nets of the small one
@@ -415,8 +421,10 @@ std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, c
     std::string text = small.net_name(nets[0]);
     for (std::size_t k = 1; k < nets.size(); ++k) text += " = " + small.net_name(nets[k]);
     if (nets.size() > 1) tied.emplace_back(nets[0], text);
-    const bool all_signals = std::all_of(nets.begin(), nets.end(), [&](NetId n) { return small.nets[n].role == Role::signal; });
-    if (all_signals && big.nets[there].role != Role::signal) at_supply.emplace_back(nets[0], text + " = " + big.net_name(there));
+    const auto is_signal = [&](NetId n) { return small.nets[n].role == Role::signal; };
+    if (big.nets[there].role != Role::signal && std::all_of(nets.begin(), nets.end(), is_signal)) {
+      at_supply.emplace_back(nets[0], text + " = " + big.net_name(there));
+    }
   }
   for (const NetId n : f.tapped) tapped.emplace_back(n, small.net_name(n));
 

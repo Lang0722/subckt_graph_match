@@ -143,7 +143,9 @@ int run(const Arguments& args) {
     std::cout << "\nWARNING: many more R and C than transistors in " << some(wired)
               << "\n  If these netlists were extracted from a layout, add --ignore-rc.\n";
   }
-  if (!empty.empty()) remarks.push_back(std::to_string(empty.size()) + " circuits without connected devices: " + some(empty));
+  if (!empty.empty()) {
+    remarks.push_back(std::to_string(empty.size()) + " circuits left out, with no devices or with a problem: " + some(empty));
+  }
   for (const Netlists* n : {&examples, &candidates}) {
     for (const auto& list : {n->problems(), n->notes()}) remarks.insert(remarks.end(), list.begin(), list.end());
   }

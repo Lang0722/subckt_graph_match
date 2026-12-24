@@ -182,6 +182,24 @@ View make_view(const Cleaned& circuit, const Chains& chains, Stacks stacks) {
     for (std::uint32_t& n : s.nets) n = number[n];
   }
 
+  std::vector<std::uint32_t> alike(v.nets.size());
+  std::iota(alike.begin(), alike.end(), 0u);
+  const auto compare = [&](std::uint32_t x, std::uint32_t y) {  // < 0, 0 or > 0
+    if (v.role[x] != v.role[y]) return v.role[x] < v.role[y] ? -1 : 1;
+    const auto a = v.weight.begin() + static_cast<std::ptrdiff_t>(x * v.slots.size()),
+               b = v.weight.begin() + static_cast<std::ptrdiff_t>(y * v.slots.size());
+    for (std::size_t s = 0; s < v.slots.size(); ++s) {
+      const auto k = static_cast<std::ptrdiff_t>(s);
+      if (a[k] != b[k]) return a[k] < b[k] ? -1 : 1;
+    }
+    return 0;
+  };
+  std::sort(alike.begin(), alike.end(), [&](std::uint32_t x, std::uint32_t y) { return compare(x, y) < 0; });
+  for (const std::uint32_t n : alike) {
+    if (v.profiles.empty() || compare(v.profiles.back().net, n) != 0) v.profiles.push_back({n, 0});
+    ++v.profiles.back().count;
+  }
+
   for (std::size_t n = 0; n < v.nets.size(); ++n) v.wiring.push_back(connections(v.role[n], v.role[n], v.weight_on[n]));
   v.total = std::accumulate(v.wiring.begin(), v.wiring.end(), 0.0) +
             std::accumulate(v.inside.begin(), v.inside.end(), 0.0);
@@ -443,43 +461,58 @@ double overlap(const std::vector<double>& a, const std::vector<double>& b) {
   return sum;
 }
 
+/// Bounds for pairs of nets.
+class NetBound {
+ public:
+  NetBound(const View& e, const View& c) : e_(e), c_(c) {
+    const Translation t = translate(e, c);
+    for (std::size_t s = 0; s < t.slot.size(); ++s) {
+      if (t.slot[s] != kNone) slots_.emplace_back(s, t.slot[s]);
+    }
+  }
+  /// No alignment can keep more connections than this on net p of e and net q of c.
+  double operator()(std::size_t p, std::size_t q) const {
+    const double *const a = e_.weight.data() + p * e_.slots.size(), *const b = c_.weight.data() + q * c_.slots.size();
+    double common = 0;
+    for (const auto& [s, k] : slots_) common += std::min(a[s], b[k]);
+    return connections(e_.role[p], c_.role[q], common);
+  }
+
+ private:
+  const View &e_, &c_;
+  std::vector<std::pair<std::size_t, std::size_t>> slots_;  // that exist on both sides
+};
+
 }  // namespace
 
 double quick_bound(const View& e, const View& c) { return overlap(e.wiring, c.wiring) + overlap(e.inside, c.inside); }
 
 std::vector<double> bound_per_net(const View& e, const View& c) {
-  const Translation t = translate(e, c);
-  const std::size_t se = e.slots.size(), sc = c.slots.size();
-  std::vector<double> pins(c.net_count() * se, 0);  // like c.weight, in the slots of e
-  for (std::size_t s = 0; s < se; ++s) {
-    if (t.slot[s] == kNone) continue;
-    for (std::size_t q = 0; q < c.net_count(); ++q) pins[q * se + s] = c.weight[q * sc + t.slot[s]];
-  }
+  const NetBound bound(e, c);
   std::vector<double> out;
   out.reserve(e.net_count() * c.net_count());
   for (std::size_t p = 0; p < e.net_count(); ++p) {
-    for (std::size_t q = 0; q < c.net_count(); ++q) {
-      double common = 0;
-      for (std::size_t s = 0; s < se; ++s) common += std::min(e.weight[p * se + s], pins[q * se + s]);
-      out.push_back(connections(e.role[p], c.role[q], common));
-    }
+    for (std::size_t q = 0; q < c.net_count(); ++q) out.push_back(bound(p, q));
   }
   return out;
 }
 
 double close_bound(const View& e, const View& c) {
-  const std::vector<double> kept = bound_per_net(e, c);
-  std::vector<double> best(c.net_count(), 0);
-  double rows = 0;
-  for (std::size_t p = 0; p < e.net_count(); ++p) {
+  // Every net has one partner at most, on either side.
+  const NetBound bound(e, c);
+  std::vector<double> best(c.profiles.size(), 0);
+  double rows = 0, columns = 0;
+  for (const View::Profile& p : e.profiles) {
     double row = 0;
-    for (std::size_t q = 0; q < c.net_count(); ++q) {
-      row = std::max(row, kept[p * c.net_count() + q]);
-      best[q] = std::max(best[q], kept[p * c.net_count() + q]);
+    for (std::size_t k = 0; k < c.profiles.size(); ++k) {
+      const double kept = bound(p.net, c.profiles[k].net);
+      row = std::max(row, kept);
+      best[k] = std::max(best[k], kept);
     }
-    rows += row;
+    rows += p.count * row;
   }
-  return std::min(rows, std::accumulate(best.begin(), best.end(), 0.0)) + overlap(e.inside, c.inside);
+  for (std::size_t k = 0; k < c.profiles.size(); ++k) columns += c.profiles[k].count * best[k];
+  return std::min(rows, columns) + overlap(e.inside, c.inside);
 }
 
 }  // namespace sgm

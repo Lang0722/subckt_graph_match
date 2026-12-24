@@ -13,14 +13,12 @@ Prepared prepare(Cleaned circuit) {
   p.units = single_parts(p.circuit);
   p.chains = find_chains(p.circuit);
   p.trees = find_trees(p.circuit);
-  for (const int supplies : {0, 1}) {
-    p.plain[supplies] = proof_graph(p.circuit, p.units, supplies != 0);
-    p.folded[supplies] = proof_graph(p.circuit, p.trees, supplies != 0);
-  }
+  p.plain = proof_graph(p.circuit, p.units);
+  p.folded = proof_graph(p.circuit, p.trees);
   p.views[0] = make_view(p.circuit, p.chains, Stacks::whole);
   p.views[1] = make_view(p.circuit, p.chains, Stacks::split);
-  p.keys[0] = combine(1, Partition(p.plain[0].graph).fingerprint());
-  p.keys[1] = combine(2, Partition(p.folded[0].graph).fingerprint());
+  p.keys[0] = combine(1, Partition(p.plain.graph, p.plain.labels_without_supplies()).fingerprint());
+  p.keys[1] = combine(2, Partition(p.folded.graph, p.folded.labels_without_supplies()).fingerprint());
   return p;
 }
 
@@ -71,8 +69,9 @@ void rate_proof(Finding& out, const Prepared& e, const Prepared& c) {
       map.item[flip ? j : i] = flip ? i : j;
     }
     const Kept kept = count_kept(a, b, map);
-    if (kept.all / b.total <= share) continue;
-    share = kept.all / b.total;
+    const double now = b.total > 0 ? kept.all / b.total : 0;
+    if (now <= share) continue;
+    share = now;
     out.shared = kept.outside;
     out.shared_c = flip ? kept.outside_e : kept.outside_c;
     if (flip) out.loops = count_loops(a, b, map);
@@ -106,24 +105,29 @@ void set_maps(Finding& out, const ProofGraph& from, const ProofGraph& to, const 
 }  // namespace
 
 Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
+  const auto without_supplies = [](const ProofGraph& p) {
+    Graph g = p.graph;
+    g.label = p.labels_without_supplies();
+    return g;
+  };
   std::vector<Node> map;
   bool gave_up = false;
-  for (const int supplies : {1, 0}) {
+  for (const bool supplies : {true, false}) {
     for (const bool folded : {false, true}) {
-      const ProofGraph& a = (folded ? e.folded : e.plain)[supplies];
-      const ProofGraph& b = (folded ? c.folded : c.plain)[supplies];
-      const Answer answer = find_isomorphism(a.graph, b.graph, map);
+      const ProofGraph &a = folded ? e.folded : e.plain, &b = folded ? c.folded : c.plain;
+      const Answer answer = supplies ? find_isomorphism(a.graph, b.graph, map)
+                                     : find_isomorphism(without_supplies(a), without_supplies(b), map);
       gave_up = gave_up || answer == Answer::unknown;
       if (answer != Answer::yes) continue;
       out = Finding{};
-      out.verdict = supplies != 0 && !folded ? Verdict::identical : Verdict::equivalent;
+      out.verdict = supplies && !folded ? Verdict::identical : Verdict::equivalent;
       out.numbering = folded ? Numbering::trees : Numbering::units;
       set_maps(out, a, b, map, false);
       out.coverage = out.purity = 1;
       out.score = 100;
       out.shared = out.shared_c = e.views[0].outside;
       if (folded) out.notes.push_back(kOtherOrder);
-      if (supplies == 0) {
+      if (!supplies) {
         out.notes.push_back("supplies were not recognised in the same way on both sides: check the net map");
       }
       return Answer::yes;
@@ -145,11 +149,10 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
   bool gave_up = false;
   for (const bool flip : {false, true}) {  // example inside candidate, candidate inside example
     const Prepared &small = flip ? c : e, &big = flip ? e : c;
-    if (small.views[0].items.size() < 2) continue;
     bool possible[2];
     for (const bool folded : {false, true}) {
-      const Answer answer = find_inside((folded ? small.folded : small.plain)[1], (folded ? big.folded : big.plain)[1],
-                                        steps.back(), map);
+      const Answer answer =
+          find_inside(folded ? small.folded : small.plain, folded ? big.folded : big.plain, steps.back(), map);
       possible[folded] = answer != Answer::no;
       gave_up = gave_up || answer == Answer::unknown;
     }
@@ -157,8 +160,7 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
       Answer in_order = possible[0] ? Answer::unknown : Answer::no;
       for (const bool folded : {false, true}) {
         if (!possible[folded]) continue;
-        const ProofGraph& a = (folded ? small.folded : small.plain)[1];
-        const ProofGraph& b = (folded ? big.folded : big.plain)[1];
+        const ProofGraph &a = folded ? small.folded : small.plain, &b = folded ? big.folded : big.plain;
         const Answer answer = find_inside(a, b, freedom, map);
         if (!folded) in_order = answer;
         if (answer != Answer::yes) continue;

@@ -28,7 +28,7 @@ struct ProofGraph {
     Node to;
   };
 
-  Graph graph;
+  Graph graph;                       ///< a supply only corresponds to a supply of the same kind
   std::uint32_t nets = 0;            ///< nodes 0 .. nets-1 are nets, the rest are devices and groups
   std::vector<std::uint32_t> means;  ///< node -> net of the circuit, or index into Parts::list, or kNone for a group
   std::vector<Role> role;            ///< of each net
@@ -42,15 +42,17 @@ struct ProofGraph {
   const Link* links_begin(Node v) const { return links.data() + first_link[v]; }
   const Link* links_end(Node v) const { return links.data() + first_link[v + 1]; }
   std::size_t link_count(Node v) const { return first_link[v + 1] - first_link[v]; }
+  /// The labels of all nodes if supplies count as ordinary nets.
+  std::vector<std::uint64_t> labels_without_supplies() const;
   std::pair<const Node*, const Node*> with_label(std::uint64_t label) const {
     const auto [first, last] = std::equal_range(labels.begin(), labels.end(), label);
     return {by_label.data() + (first - labels.begin()), by_label.data() + (last - labels.begin())};
   }
 };
 
-/// With `supplies`, a supply net only corresponds to a supply net of the same kind.
-ProofGraph proof_graph(const Cleaned& circuit, const Parts& units, bool supplies);
-ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees, bool supplies);
+/// Device by device, or with series stacks as trees.
+ProofGraph proof_graph(const Cleaned& circuit, const Parts& units);
+ProofGraph proof_graph(const Cleaned& circuit, const Trees& trees);
 
 /// The key of a link at a net, from that of the same pin at the device.
 inline std::uint64_t key_at_net(std::uint64_t key_at_device, std::uint64_t device_label) {

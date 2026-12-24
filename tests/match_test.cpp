@@ -39,6 +39,29 @@ Circuit with_nets_tied(const Circuit& circuit, std::uint32_t a, std::uint32_t b)
   return out;
 }
 
+/// Some of the devices of a circuit. Nets that lead to the others become pins.
+Circuit piece_of(const Circuit& circuit, const std::vector<char>& taken) {
+  Circuit out;
+  out.name = "piece";
+  std::vector<char> inside(circuit.nets.size(), 0), outside(circuit.nets.size(), 0);
+  for (std::size_t i = 0; i < circuit.devices.size(); ++i) {
+    for (const std::uint32_t n : circuit.devices[i].pins) (taken[i] ? inside : outside)[n] = 1;
+  }
+  std::vector<std::uint32_t> number(circuit.nets.size(), 0);
+  for (std::uint32_t n = 0; n < circuit.nets.size(); ++n) {
+    if (!inside[n]) continue;
+    number[n] = static_cast<std::uint32_t>(out.nets.size());
+    out.nets.push_back(circuit.nets[n]);
+    out.nets.back().port = circuit.nets[n].port || outside[n];
+  }
+  for (std::size_t i = 0; i < circuit.devices.size(); ++i) {
+    if (!taken[i]) continue;
+    out.devices.push_back(circuit.devices[i]);
+    for (std::uint32_t& n : out.devices.back().pins) n = number[n];
+  }
+  return out;
+}
+
 /// Are nets and devices listed in the order of the example, its pins first?
 bool in_natural_order(const Match& m, const Circuit& example) {
   std::vector<std::size_t> nets, devices;
@@ -185,6 +208,63 @@ TEST("match: a circuit is found inside a bigger one") {
     }
   }
   CHECK(found > 0.95 * tried, std::to_string(found) + " of " + std::to_string(tried));
+}
+
+TEST("match: every piece of a circuit is found in it, even a single device") {
+  Random random(40);
+  Options options;
+  options.min_score = options.evidence = 0;
+  int listed = 0, noted = 0;
+  for (Circuit c : whole_library()) {
+    for (Net& n : c.nets) {  // otherwise a net with a well may look like a supply in a piece without the real one
+      if (!check::is_supply(n)) n.role = Role::signal;
+    }
+    for (int k = 0; k < 12; ++k) {
+      const std::size_t all = c.devices.size(), size = random.between(1, k % 2 == 0 ? all : std::min<std::size_t>(all, 3));
+      std::vector<char> taken(all, 0);
+      std::vector<std::size_t> order(all);
+      for (std::size_t i = 0; i < all; ++i) order[i] = i;
+      random.shuffle(order);
+      std::set<std::uint32_t> nets;  // of the piece
+      for (std::size_t n = 0; n < size; ++n) {  // mostly one that is connected
+        const bool anywhere = n == 0 || random.chance(0.1);
+        const auto next = std::find_if(order.begin(), order.end(), [&](std::size_t i) {
+          const std::vector<std::uint32_t>& pins = c.devices[i].pins;
+          return anywhere || std::any_of(pins.begin(), pins.end(), [&](std::uint32_t p) { return nets.count(p) != 0; });
+        });
+        if (next == order.end()) break;
+        taken[*next] = 1;
+        for (const std::uint32_t p : c.devices[*next].pins) {
+          if (!check::is_supply(c.nets[p])) nets.insert(p);
+        }
+        order.erase(next);
+      }
+      const Circuit piece = piece_of(c, taken), whole = check::shuffled(c, random);
+      const std::string about = c.name + ", piece " + std::to_string(k) + ": " + check::described(piece);
+      const Result r = matcher_for({piece}, options).match(whole);
+      CHECK(r.matches.size() == 1 && r.matches[0].verdict <= Verdict::contains && !r.matches[0].swapped, about + " " + gist(r));
+      if (r.matches.empty()) continue;
+      const std::string wrong = check::objection(piece, whole, r.matches[0], random);
+      CHECK(r.matches[0].coverage == 1 && wrong.empty(), about + ": " + wrong);
+
+      const Result other_way = matcher_for({whole}, options).match(piece);
+      CHECK(other_way.matches.size() == 1, about + " " + gist(other_way));
+      if (other_way.matches.empty()) continue;
+      const Verdict verdict = other_way.matches[0].verdict;
+      CHECK(verdict == (r.matches[0].verdict == Verdict::contains ? Verdict::part_of : r.matches[0].verdict), about);
+
+      // Without these options, small finds are not listed, but a note tells of them.
+      const Result usual = matcher_for({piece}).match(whole);
+      if (!usual.matches.empty() && is_proven(usual.matches[0].verdict)) {
+        ++listed;
+        continue;
+      }
+      CHECK(!usual.notes.empty() && usual.notes.back() == "inside it, but too small or too common to be a match: piece",
+            about + " " + gist(usual));
+      ++noted;
+    }
+  }
+  CHECK(listed > 500 && noted > 300, std::to_string(listed) + " " + std::to_string(noted));
 }
 
 TEST("match: a circuit is found inside a bigger one, with pins tied together and inner nets used by others") {
@@ -459,6 +539,24 @@ TEST("match: errors while loading or saving stop the stream and reach the caller
   CHECK_EQUAL(matcher.examples(), 0u);
 }
 
+TEST("match: circuits without any connection in them") {
+  const auto transistors = [](int number) {
+    CircuitBuilder b("loose" + std::to_string(number));
+    for (int k = 0; k < number; ++k) {
+      const std::string n = std::to_string(k);
+      b.port("d" + n).port("g" + n).port("s" + n).port("b" + n);
+      b.device("nmos", "m" + n, {"d" + n, "g" + n, "s" + n, "b" + n});
+    }
+    return b.build();
+  };
+  const Matcher matcher = matcher_for({transistors(2)});
+  CHECK(matcher.match(transistors(2)).status == Status::same);
+  Result r = matcher.match(transistors(3));
+  CHECK(r.status == Status::no_match && r.notes.back() == "inside it, but too small or too common to be a match: loose2", gist(r));
+  r = matcher.match(transistors(1));
+  CHECK(r.status == Status::no_match && r.notes.empty(), gist(r));
+}
+
 TEST("match: circuits with nothing in them") {
   const std::vector<Circuit> examples{inverter_chain(2), CircuitBuilder("nothing").port("a").build(), Circuit{}};
   const Matcher matcher = matcher_for(examples);
@@ -557,7 +655,6 @@ TEST("options: what is proven is listed in any case") {
   const std::vector<Circuit> examples = check::library("examples");
   Options options;
   options.top = 1;
-  const Matcher matcher = matcher_for(examples, options);
   int listed = 0, noted = 0;
   for (int round = 0; round < 20; ++round) {
     std::vector<Circuit> inside = examples;
@@ -565,7 +662,13 @@ TEST("options: what is proven is listed in any case") {
     inside.resize(random.between(2, 8));
     Circuit block = inside[0];
     for (std::size_t k = 1; k < inside.size(); ++k) block = check::embedded(inside[k], block, random);
+    Matcher matcher = matcher_for(examples, options);
+    const bool known = round % 2 == 0;  // even if the block is an example itself
+    if (known) matcher.add_example(check::shuffled(block, random));
     const Result r = matcher.match(check::shuffled(block, random));
+    const auto likenesses = std::count_if(r.matches.begin(), r.matches.end(), [](const Match& m) { return !is_proven(m.verdict); });
+    CHECK(!known || (r.status == Status::same && r.matches[0].verdict == Verdict::identical), gist(r));
+    CHECK(likenesses <= (known ? 0 : 1), gist(r));
     for (const Circuit& e : inside) {
       const auto it = std::find_if(r.matches.begin(), r.matches.end(), [&](const Match& m) { return m.name == e.name; });
       if (it != r.matches.end()) {
@@ -577,7 +680,6 @@ TEST("options: what is proven is listed in any case") {
         ++noted;
       }
     }
-    CHECK(std::count_if(r.matches.begin(), r.matches.end(), [](const Match& m) { return !is_proven(m.verdict); }) <= 1);
   }
   CHECK(noted > 0 && listed > 10 * noted, std::to_string(listed) + " " + std::to_string(noted));
 }
@@ -595,6 +697,18 @@ TEST("options: circuits that are too large to be scored") {
   CHECK(!r.notes.empty() && r.notes.back() == "too large to be scored: chain30", gist(r));
   options.max_devices = 100;
   CHECK(matcher_for({inverter_chain(8), inverter_chain(30)}, options).match(nearly).status == Status::likely);
+
+  // It takes no search to see that a memory array has nothing in common with these.
+  CircuitBuilder array("array");
+  for (int row = 0; row < 40; ++row) {
+    for (int column = 0; column < 40; ++column) {
+      const std::string cell = std::to_string(row) + "_" + std::to_string(column);
+      array.device("nmos", "m" + cell, {"bl" + std::to_string(column), "wl" + std::to_string(row), "sn" + cell, "vss"});
+      array.device("cap", "c" + cell, {"sn" + cell, "plate"});
+    }
+  }
+  const Result none = matcher.match(array.build());
+  CHECK(none.status == Status::no_match && none.notes.empty(), gist(none));
 }
 
 TEST("options: function") {
