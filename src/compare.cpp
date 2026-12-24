@@ -108,7 +108,9 @@ class Inside {
     }
     for (const Unit& u : big.usual.circuit.units) {
       is_covered_.push_back(1);
-      big.usual.circuit.merged.for_each(u.device, [&](std::uint32_t d) { is_covered_.back() &= is_used[d]; });
+      big.usual.circuit.merged.for_each(u.device, [&](std::uint32_t d) {
+        if (!is_used[d]) is_covered_.back() = 0;
+      });
     }
   }
 
@@ -120,7 +122,7 @@ class Inside {
     std::vector<char> is_whole(b.items.size(), 1);  // all of its devices have a partner
     std::vector<std::vector<std::uint32_t>> units(b.items.size());
     for (std::uint32_t u = 0; u < item_b.size(); ++u) {
-      is_whole[item_b[u]] &= is_covered_[u];
+      if (!is_covered_[u]) is_whole[item_b[u]] = 0;
       units[item_b[u]].insert(units[item_b[u]].end(), units_at_[u].begin(), units_at_[u].end());
     }
 

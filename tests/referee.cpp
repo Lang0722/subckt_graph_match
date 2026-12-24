@@ -147,7 +147,9 @@ struct Side {
     if (!is_mos(c.devices[i]) || is_gate_cap(i)) return false;
     const auto [a, b] = ends(i);
     std::vector<char> matters(c.nets.size(), 0);
-    for (NetId n = 0; n < c.nets.size(); ++n) matters[wires.find(n)] |= c.nets[n].port;
+    for (NetId n = 0; n < c.nets.size(); ++n) {
+      if (c.nets[n].port) matters[wires.find(n)] = 1;
+    }
     for (std::size_t k = 0; k < c.devices.size(); ++k) {
       if (idle[k]) continue;
       for (std::size_t p = 0; p < std::min<std::size_t>(c.devices[k].pins.size(), 3); ++p) {
