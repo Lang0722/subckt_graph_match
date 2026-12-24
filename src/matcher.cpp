@@ -165,14 +165,30 @@ struct Entry {
   Finding finding;
 };
 
+/// Example topologies about which something is to be said, each of them once, and whether that is only true with N and P
+/// exchanged.
+class Mentions {
+ public:
+  void add(std::size_t topology, bool swapped) {
+    const auto it = list_.emplace(topology, swapped).first;
+    it->second = it->second && swapped;
+  }
+  bool empty() const { return list_.empty(); }
+  auto begin() const { return list_.begin(); }
+  auto end() const { return list_.end(); }
+
+ private:
+  std::map<std::size_t, bool> list_;
+};
+
 /// The result for a candidate topology.
 struct Wiring {
   std::vector<Entry> entries;
-  bool same = false;                   ///< the entries are proven to be the same circuit
-  std::vector<std::size_t> maybe_same;  ///< topologies for which the test for being the same ran out of its budget
-  std::vector<std::size_t> undecided;  ///< the same for the containment test
-  std::vector<std::size_t> common;     ///< topologies that are inside, but that is not worth listing
-  std::vector<std::size_t> too_large;  ///< topologies that were not scored
+  bool same = false;    ///< the entries are proven to be the same circuit
+  Mentions maybe_same;  ///< the test for being the same ran out of its budget
+  Mentions undecided;   ///< the same for the containment test
+  Mentions too_large;   ///< not scored
+  Mentions common;      ///< inside, but that is not worth listing
 };
 
 /// The examples that do the same as a candidate.
@@ -320,7 +336,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
       if (is_same[false][t]) continue;
       const Pattern& e = swapped ? *topologies[t].mirror : topologies[t].normal;
       const Answer same = prove_same(e.usual, c, finding, options.effort);
-      if (same == Answer::unknown && !swapped) out.maybe_same.push_back(t);
+      if (same == Answer::unknown) out.maybe_same.add(t, swapped);
       if (same != Answer::yes) continue;
       is_same[swapped][t] = 1;
       out.same = out.same || !swapped;
@@ -338,10 +354,11 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   const auto pattern = [&](const Pair& p) -> const Pattern& {
     return p.swapped ? *topologies[p.topology].mirror : topologies[p.topology].normal;
   };
-  std::vector<char> is_undecided(topologies.size(), 0), is_somewhere(topologies.size(), 0), is_common(topologies.size(), 0);
+  Mentions undecided;
+  std::vector<char> is_somewhere(topologies.size(), 0), is_common(topologies.size(), 0);
   const auto add = [&](Pair& p, const Version& e, const Version& there, Answer inside) {
     const std::size_t t = p.topology;
-    if (inside == Answer::unknown && !p.swapped) is_undecided[t] = 1;
+    if (inside == Answer::unknown) undecided.add(t, p.swapped);
     if (inside != Answer::yes) return;
     const bool contains = finding.verdict == Verdict::contains, loose = finding.loose;
     const bool is_listed = offer(t, p.swapped, std::move(finding));
@@ -414,7 +431,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     const Limit limit = contest.scoring->limit();
     if (!may_be_similar(limit) && !may_hold_variant(limit)) continue;
     if (e.circuit.units.size() * c.circuit.units.size() > options.max_devices * options.max_devices) {
-      if (!p.swapped) out.too_large.push_back(p.topology);
+      out.too_large.add(p.topology, p.swapped);
       continue;
     }
     contest.inside = may_hold_variant(limit) && contest.scoring->search_places(least, options.kicks);
@@ -451,9 +468,11 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     if (nearly_all && x.score() < options.accept) f.verdict = Verdict::contains_variant;
     offer(x.topology, x.swapped, std::move(f));
   }
+  for (const auto& [t, swapped] : undecided) {
+    if (!is_somewhere[t] && !(best[t] && is_proven(best[t]->finding.verdict))) out.undecided.add(t, swapped);
+  }
   for (std::size_t t = 0; t < topologies.size(); ++t) {
-    if (is_undecided[t] && !is_somewhere[t] && !(best[t] && is_proven(best[t]->finding.verdict))) out.undecided.push_back(t);
-    if (is_common[t] && !best[t]) out.common.push_back(t);
+    if (is_common[t] && !best[t]) out.common.add(t, false);
     if (best[t]) out.entries.push_back(std::move(*best[t]));
   }
   return out;
@@ -608,10 +627,12 @@ Result Matcher::State::report(const Circuit& candidate, const Versions& versions
   out.source = candidate.source;
   out.devices = count_devices(cleaned);
   out.notes = cleaned.notes;
-  const auto add_note = [&](const char* text, const std::vector<std::size_t>& about) {
+  const auto add_note = [&](const char* text, const Mentions& about) {
     if (about.empty()) return;
     std::vector<std::string> names;
-    for (const std::size_t t : about) names.push_back(examples[topologies[t].members[0]].source.name);
+    for (const auto& [t, swapped] : about) {
+      names.push_back(examples[topologies[t].members[0]].source.name + (swapped ? " with NMOS and PMOS exchanged" : ""));
+    }
     out.notes.push_back(text + list_of(names));
   };
   if (cleaned.units.empty()) out.notes.push_back("there is nothing in it to compare");

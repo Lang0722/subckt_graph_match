@@ -379,14 +379,56 @@ TEST("inside: what is listed, and what is only worth a note") {
   CHECK(std::string(verdict(r)) == "PART OF" && r.matches[0].score < 85, gist(r));
 }
 
+TEST("inside: what is listed of very small circuits, of chains, and with NMOS and PMOS exchanged") {
+  const auto verdict = [](const Result& r) { return r.matches.size() == 1 ? to_text(r.matches[0].verdict) : "none"; };
+
+  // A transistor with a resistor is worth a line if it is most of the other circuit, but not if NMOS and PMOS are exchanged.
+  const Matcher amplifier = matcher_for({drawn("amplifier", "out in fb vss", {"nmos out in vss", "res out fb"})});
+  Result r = amplifier.match(drawn("more", "out in fb x vss", {"nmos out in vss", "res out fb", "cap fb x"}));
+  CHECK(std::string(verdict(r)) == "CONTAINS" && r.matches[0].score == 80, gist(r));
+  r = amplifier.match(drawn("exchanged", "out in fb x vdd", {"pmos out in vdd", "res out fb", "cap fb x"}));
+  CHECK(r.matches.empty() && r.notes.empty(), gist(r));
+
+  // Two transistors that would be an inverter if their gates were connected are not a part of one.
+  const Matcher inverter = matcher_for({drawn("inverter", "a y vdd vss", {"pmos y a vdd", "nmos y a vss"})});
+  r = inverter.match(drawn("two gates", "a b y vdd vss", {"pmos y a vdd", "nmos y b vss"}));
+  CHECK(r.matches.empty(), gist(r));
+
+  // A chain is hardly ever a find, unless it is nearly the whole ring.
+  std::vector<std::string> boxes;
+  for (int k = 0; k < 12; ++k) {
+    const std::string number = std::to_string(k), next = std::to_string((k + 1) % 12);
+    boxes.push_back("box" + number + " n" + number + " n" + next + " u" + number);
+  }
+  const Matcher ring = matcher_for({drawn("ring", "n0", boxes)});
+  boxes.pop_back();
+  r = ring.match(drawn("chain", "n0 n11", boxes));
+  CHECK(std::string(verdict(r)) == "PART OF" && std::abs(r.matches[0].score - 50 * (1 + 10.0 / 12)) < 1e-9, gist(r));
+  boxes.resize(8);
+  r = ring.match(drawn("short chain", "n0 n8", boxes));
+  CHECK(r.matches.empty(), gist(r));
+
+  // The same circuit with NMOS and PMOS exchanged has a score of 90.
+  const Circuit latch = from_library("strongarm_sa");
+  Options options;
+  r = matcher_for({latch}, options).match(check::upside_down(latch));
+  CHECK(std::string(verdict(r)) == "IDENTICAL" && r.matches[0].swapped && r.matches[0].score == 90, gist(r));
+  options.min_score = 95;
+  r = matcher_for({latch}, options).match(check::upside_down(latch));
+  CHECK(r.matches.empty() && r.status == Status::no_match, gist(r));
+}
+
 TEST("inside: what does nothing in the bigger circuit is not mentioned") {
-  // In the candidate, the switch of the example is off, and so is a stack at the inner net m. The order of p and q differs.
+  // In the candidate, the switch of the example is off. The order of p and q differs. There is also a stack at the inner net m,
+  // which is off, on, or has a transistor of both kinds side by side.
   const Circuit example = drawn("small", "x y p q k", {"box1 x", "nmos x p i", "nmos i q m", "box2 p", "box3 m y u", "nmos x k y"});
   const std::vector<std::string> same{"box1 x", "nmos x q i", "nmos i p m", "box2 p", "box3 m y u", "nmos x vss y", "box4 z r"};
   Options options;
   options.min_score = options.evidence = 0;
-  for (const bool is_off : {true, false}) {
-    const Circuit big = drawn("big", "x y p q r s z vss", with(same, {is_off ? "nmos m vss j" : "nmos m s j", "nmos j r z"}));
+  const std::string off = "nmos m vss j", on = "nmos m s j", rest = "nmos j r z";
+  for (const std::vector<std::string>& stack : {std::vector<std::string>{off, rest}, {on, rest}, {on, off, rest}}) {
+    const bool is_off = stack[0] == off;
+    const Circuit big = drawn("big", "x y p q r s z vss", with(same, stack));
     const Result r = matcher_for({example}, options).match(big);
     CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains, gist(r));
     if (r.matches.empty()) continue;
@@ -394,7 +436,7 @@ TEST("inside: what does nothing in the bigger circuit is not mentioned") {
                                    "pins of the example are connected to a supply in the candidate: k = vss"};
     if (!is_off) notes.push_back("other devices are connected to inner nets of the example: m");
     CHECK(r.matches[0].notes == notes, gist(r));
-    CHECK(r.matches[0].extra.size() == (is_off ? 1 : 3), gist(r));
+    CHECK(r.matches[0].extra.size() == (is_off ? 1u : 3u), gist(r));
   }
 }
 
@@ -427,27 +469,35 @@ TEST("inside: a work limit leads to a note, never to a wrong answer") {
   const Circuit latch = from_library("strongarm_sa"), pump = from_library("pll_cp");
   Random random(8);
   const Circuit two = check::embedded(latch, tied(latch, "vss", "clk"), random);
-  // Three resistors at every net, so they all look the same from close up. But the first of these graphs has no symmetry
-  // at all (it is the one of Frucht), and the second one is a prism.
-  const auto cubic = [](const std::string& name, const std::vector<std::pair<int, int>>& chords, int ring) {
+  // Three resistors at every net, or three transistors with the same gate, so they all look the same from close up. But the
+  // first of these graphs has no symmetry at all (it is the one of Frucht), and the second one is a prism.
+  const auto cubic = [](const std::string& name, const std::vector<std::pair<int, int>>& chords, int ring, bool has_gates = false) {
     std::vector<std::string> list;
-    const auto add = [&](int a, int b) { list.push_back("res n" + std::to_string(a) + " n" + std::to_string(b)); };
+    const auto add = [&](int a, int b) {
+      const std::string from = " n" + std::to_string(a), to = " n" + std::to_string(b);
+      list.push_back(has_gates ? "nmos" + from + " g" + to : "res" + from + to);
+    };
     for (int k = 0; k < 12; ++k) add(k, k % ring == ring - 1 ? k + 1 - ring : k + 1);
     for (const auto& [a, b] : chords) add(a, b);
     return drawn(name, "n0 n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11", list);
   };
-  const Circuit frucht = cubic("frucht", {{0, 7}, {1, 11}, {2, 10}, {3, 5}, {4, 9}, {6, 8}}, 12);
-  const Circuit prism = cubic("prism", {{0, 6}, {1, 7}, {2, 8}, {3, 9}, {4, 10}, {5, 11}}, 6);
+  const std::vector<std::pair<int, int>> no_symmetry{{0, 7}, {1, 11}, {2, 10}, {3, 5}, {4, 9}, {6, 8}};
+  const std::vector<std::pair<int, int>> rungs{{0, 6}, {1, 7}, {2, 8}, {3, 9}, {4, 10}, {5, 11}};
+  const Circuit frucht = cubic("frucht", no_symmetry, 12), prism = cubic("prism", rungs, 6);
+  const Circuit switches = cubic("switches", no_symmetry, 12, true), others = cubic("others", rungs, 6, true);
   struct Case {
     Circuit example, candidate;
     Verdict want;
     Verdict also;  // is true, too, and found sooner
+    bool exchanged = false;
   };
   for (const Case& k : {Case{latch, two, Verdict::contains, Verdict::contains}, Case{two, latch, Verdict::part_of, Verdict::part_of},
                         Case{pump, tied(pump, "vss", "ibias"), Verdict::contains, Verdict::part_of},
                         Case{frucht, check::shuffled(frucht, random), Verdict::identical, Verdict::identical},
-                        Case{frucht, prism, Verdict::different, Verdict::different}}) {
-    int known = 0, maybe_same = 0, maybe_inside = 0;
+                        Case{frucht, prism, Verdict::different, Verdict::different},
+                        Case{latch, check::upside_down(two), Verdict::contains, Verdict::contains, true},
+                        Case{switches, check::upside_down(others), Verdict::different, Verdict::different, true}}) {
+    int known = 0, maybe_same = 0, maybe_inside = 0, only_exchanged = 0;
     Verdict last = Verdict::different;
     for (double effort = 1e-7; effort < 2; effort *= effort < 1e-3 ? 1.3 : 30) {
       Options options;
@@ -458,10 +508,12 @@ TEST("inside: a work limit leads to a note, never to a wrong answer") {
       const std::string about = k.example.name + " and " + k.candidate.name + ", " + std::to_string(effort) + ": " + gist(r);
       const auto has_note = [&](const std::string& question) {
         const std::string note = "the search budget did not suffice to tell whether " + question + ": " + k.example.name;
-        return std::find(r.notes.begin(), r.notes.end(), note) != r.notes.end();
+        const bool only = std::count(r.notes.begin(), r.notes.end(), note + " with NMOS and PMOS exchanged") == 1;
+        only_exchanged += only;
+        return only || std::count(r.notes.begin(), r.notes.end(), note) == 1;
       };
       const bool same = has_note("it is the same circuit"), inside = has_note("one contains the other");
-      const bool is_proof = r.matches.size() == 1 && is_proven(r.matches[0].verdict);
+      const bool is_proof = r.matches.size() == 1 && is_proven(r.matches[0].verdict) && r.matches[0].swapped == k.exchanged;
       last = is_proof ? r.matches[0].verdict : Verdict::different;
       CHECK(!is_proof || ((last == k.want || last == k.also) && !same && !inside), about);
       CHECK(is_proof || same || inside || k.want == Verdict::different, about);
@@ -475,6 +527,7 @@ TEST("inside: a work limit leads to a note, never to a wrong answer") {
     const std::string counts = std::to_string(known) + " " + std::to_string(maybe_same) + " " + std::to_string(maybe_inside);
     CHECK(known > 0 && (maybe_same > 0) == (k.want == Verdict::different), k.example.name + ": " + counts);
     CHECK((maybe_inside > 0) == (k.want != Verdict::identical), k.example.name + ": " + counts);
+    CHECK((only_exchanged > 0) == k.exchanged, k.example.name + ": " + std::to_string(only_exchanged));
   }
 }
 
@@ -530,6 +583,13 @@ TEST("inside: how much of the bigger circuit is explained, counted by hand") {
       {"two transistors that are one there",
        drawn("small", "x y k g h i vss", {"nmos x g b", "nmos b h t", "nmos t i vss", "nmos x k y", "box1 x", "box2 y"}),
        drawn("big", "x y h vdd vss", {"nmos x vdd b", "nmos b h t", "nmos t vdd vss", "nmos x vss y", "box1 x", "box2 y"}), 2.5, 3, 2.5},
+      // Here it is the other way round. The end of the stack at y is on the net of z there, and that is not explained.
+      {"one transistor that is two in the small one", drawn("small", "x y z g", {"nmos x g m", "nmos m g y", "box1 g", "box2 z g t"}),
+       drawn("big", "x z g", {"nmos x g z", "box1 g", "box2 z g t", "box3 z"}), 2, 4, 2},
+      // Again one gate for two of the small one, g and h. One half of the pin belongs to each of them, however many devices
+      // there are: h has one and a half pins then.
+      {"a transistor with two fingers", drawn("small", "x y g h", {"nmos x g m", "nmos m h y", "box1 h", "box2 x y"}),
+       drawn("big", "x y g", {"nmos x g m", "nmos m g y", "nmos m g y", "box1 g", "box2 x y", "box3 y"}), 2.5, 4, 2.5},
       // An inverter with its output on its input is no ordinary gate, so all 5 connections that it has with the first two
       // boxes and the supplies count. But in the small circuit, it is one, and only the boxes are evidence.
       {"a gate that is none there", drawn("small", "a b vdd vss", {"pmos b a vdd", "nmos b a vss", "box1 a", "box2 b"}),

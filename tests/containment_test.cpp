@@ -215,11 +215,11 @@ TEST("inside: as trying everything says, with every freedom") {
     for (std::size_t k = 0; k < kFreedoms; ++k) {
       want[k] = has_place(p, t, freedom(k));
       found += want[k];
-      for (const InsideEffort& effort : {InsideEffort::usual(t), InsideEffort{0, 10'000'000}}) {
+      for (const InsideEffort& effort : {InsideEffort{10'000'000, 0}, InsideEffort{0, 10'000'000}}) {  // each stage alone
         std::vector<Node> map;
         const Answer answer = find_inside(p, t, freedom(k), map, effort);
         const std::string about = "test " + std::to_string(test) + (folded ? ", folded," : ",") + to_text(freedom(k)) +
-                                  (effort.quick == 0 ? ", thorough" : "");
+                                  (effort.quick == 0 ? ", thorough" : ", quick");
         CHECK(answer == (want[k] ? Answer::yes : Answer::no), about);
         CHECK(answer != Answer::yes || is_place(p, t, freedom(k), map), about);
       }
@@ -446,6 +446,44 @@ TEST("inside: both stages agree on circuits that look the same everywhere") {
     found += quick == Answer::yes;
   }
   CHECK(tests > 1200 && found > 300 && found < tests - 300, std::to_string(found) + " of " + std::to_string(tests));
+}
+
+TEST("inside: a part of a stack does nothing if none of its transistors does anything") {
+  Random random(7);
+  const Options options;
+  const std::vector<Circuit> library = check::whole_library();
+  int groups = 0, idle = 0, mixed = 0;
+  for (int test = 0; test < 3000; ++test) {
+    const Circuit& origin = random.pick(library);
+    const auto is_ground = [](const Net& n) { return n.name == "vss"; };
+    const auto ground = std::find_if(origin.nets.begin(), origin.nets.end(), is_ground);
+    if (ground == origin.nets.end()) continue;
+    // Some transistors are switched off for good, and some get a second one next to them that is.
+    Circuit c = origin;
+    for (std::size_t i = 0; i < origin.devices.size(); ++i) {
+      if (origin.devices[i].type != "nmos" || random.chance(0.5)) continue;
+      const bool is_second = random.chance(0.8);
+      if (is_second) c.devices.push_back(origin.devices[i]);
+      Device& off = is_second ? c.devices.back() : c.devices[i];
+      off.name += "_off";
+      off.pins[1] = static_cast<std::uint32_t>(ground - origin.nets.begin());
+    }
+    const Cleaned all = clean_up(c, options, Keep::all_devices);
+    const ProofGraph g = proof_graph(all, find_trees(all));
+    for (Node v = g.nets; v < g.graph.size(); ++v) {
+      if (g.means[v] != kNone) continue;
+      int off = 0, on = 0;
+      for (const Link* i = g.links_begin(v); i != g.links_end(v); ++i) {
+        if (i->to > v) ++(g.idle[i->to] ? off : on);  // a group comes before its members
+      }
+      CHECK(off + on >= 2 && (g.idle[v] != 0) == (on == 0), c.name);
+      ++groups;
+      idle += on == 0;
+      mixed += on > 0 && off > 0;
+    }
+  }
+  CHECK(groups > 1000 && idle > 100 && mixed > 100,
+        std::to_string(groups) + " " + std::to_string(idle) + " " + std::to_string(mixed));
 }
 
 TEST("inside: an effort limit is never taken for an answer") {

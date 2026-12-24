@@ -274,7 +274,14 @@ class QuickSearch : private Rules {
       }
       return true;
     }
-    return narrow_pins(v, stuck);
+    if (!narrow_pins(v, stuck)) return false;
+    if (!has_room(u)) return true;
+    // Another part of the same group can be at u, too, but only if the group there has u that often.
+    for (std::size_t i = 0; i < size; ++i) {
+      const Node group = p[i].to;
+      if (!is_net(group) && place_[group] != kNone && !narrow_pins(group, stuck)) return false;
+    }
+    return true;
   }
 
   /// The nets (or parts) at the pins of a device that is placed: what is left for those that are not?
@@ -292,7 +299,7 @@ class QuickSearch : private Rules {
         };
         stuck = y;
         if (list_[y].exists()) {
-          if (!narrow(y, left)) return false;
+          if (!narrow(y, [&](Node z) { return left(z) && (is_net(y) || agrees(y, z)); })) return false;
           continue;
         }
         spend(last - first);

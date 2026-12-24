@@ -523,6 +523,21 @@ TEST("options: circuits that are too large to be scored") {
   const Result r = matcher.match(nearly);
   CHECK(r.status == Status::review);
   CHECK(!r.notes.empty() && r.notes.back() == "too large to be scored: chain30", gist(r));
+
+  // This one could only be similar with NMOS and PMOS exchanged. That is also said.
+  CircuitBuilder line("line");
+  for (int k = 0; k < 30; ++k) {
+    const std::string number = std::to_string(k), next = std::to_string(k + 1);
+    line.port("g" + number).device("nmos", "m" + number, {"n" + number, "g" + number, "n" + next});
+    line.device("cap", "c" + number, {"n" + number, "plate"});
+  }
+  const Circuit example = line.build();
+  Circuit other = check::upside_down(example);
+  std::swap(other.devices[20].pins[0], other.devices[20].pins[1]);
+  const Result exchanged = matcher_for({example}, options).match(other);
+  CHECK(exchanged.status == Status::review && exchanged.notes.size() == 1 &&
+            exchanged.notes[0] == "too large to be scored: line with NMOS and PMOS exchanged", gist(exchanged));
+
   options.max_devices = 100;
   CHECK(matcher_for({inverter_chain(8), inverter_chain(30)}, options).match(nearly).status == Status::likely);
 
