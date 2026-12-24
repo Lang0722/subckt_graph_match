@@ -133,11 +133,12 @@ class QuickSearch : private Rules {
     std::uint32_t first = 0, size = kNone;
     bool exists() const { return size != kNone; }
   };
+  using Levels = std::vector<std::uint64_t>;  // a set of levels, one bit for each. Empty until something is added
   struct Level {
     Node node;
-    std::uint32_t next;                // the next entry of its list that will be tried
-    std::uint32_t trail, pool;         // sizes before the current entry was placed
-    std::vector<std::uint64_t> blame;  // levels that have to do with the failure of the entries so far
+    std::uint32_t next;         // the next entry of its list that will be tried
+    std::uint32_t trail, pool;  // sizes before the current entry was placed
+    Levels blame;               // those that have to do with the failure of the entries so far
   };
 
   /// Is there a partner for each neighbour of this device?
@@ -337,8 +338,6 @@ class QuickSearch : private Rules {
     });
     return best;
   }
-
-  using Levels = std::vector<std::uint64_t>;  // a set of levels, one bit for each. Empty until something is added
 
   void blame(Levels& set, Node v) const {
     const std::uint32_t level = level_of_[v];
@@ -591,7 +590,8 @@ class ThoroughSearch : private Rules {
   bool can_match(const Link* first, const Link* last, const Link* from, const Link* to) {
     const auto size = static_cast<std::size_t>(last - first), all = static_cast<std::size_t>(to - from);
     if (all < size) return false;
-    // Who has at least as many choices as there are pins finds one in any case. Only the others can get into each other's way.
+    // Who has at least as many choices as there are pins finds one in any case. Only the others can get into each
+    // other's way.
     choices_.clear();
     rows_.clear();
     for (const Link* i = first; i != last; ++i) {

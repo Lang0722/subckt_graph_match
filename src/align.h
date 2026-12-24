@@ -17,8 +17,9 @@ namespace sgm {
 ///  3. The maps are polished: the best item pairs for the current nets, the best order of the transistors in each series,
 ///     then the best net pairs for the current items, until nothing improves. Each step consists of assignment problems
 ///     with an exact solution.
-///  4. 2 and 3 are repeated from other starting pairs ("starts"), then after forgetting a part of the best maps
-///     ("kicks"). The best result counts.
+///  4. 2 and 3 are repeated from other starting pairs ("starts"). The best result counts.
+///  5. Wherever two nets might do better with each other's partner, that is tried. Then a part of the best maps is
+///     forgotten and grown again, over and over ("kicks").
 ///
 /// That finds the best alignment nearly always if both circuits have about the same size. A small circuit inside a large
 /// one can be overlooked, because the starting pairs are too few. For that case there is search_places().
@@ -41,6 +42,8 @@ class Aligner {
   bool search_places(double least, std::size_t max_starts);
 
   const Alignment& best() const { return best_; }
+  /// Does the best alignment need transistors in series to come in another order than their partners do?
+  bool has_other_order();
   /// The two circuits in the order that belongs to the best alignment.
   const View& example() const { return e_; }
   const View& candidate() const { return c_; }
@@ -63,9 +66,11 @@ class Aligner {
   void spread_similarity();
   double similarity(const View::Item& a, const View::Item& b) const;
 
+  bool is_best_possible() const { return best_.kept >= bound_ - 1e-9; }
   bool start();
   void clear();
   void use_up();
+  void exchange(int tries);
   void kick();
   void grow(std::vector<Offer>& heap, bool jump);
   double certain_loss(std::uint32_t i, std::uint32_t j);

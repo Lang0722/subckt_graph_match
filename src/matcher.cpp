@@ -55,6 +55,7 @@ namespace {
 
 constexpr double kSwappedFactor = 0.9;  // a match that needs N and P exchanged is worth less
 constexpr double kLeastShare = 0.4;     // of Options::evidence. What has less in common is not worth a word
+constexpr int kMoreStarts = 10;         // times Options::starts, for what may be listed
 
 using Hash = std::pair<std::uint64_t, std::uint64_t>;
 
@@ -303,7 +304,6 @@ Wiring Matcher::State::compare_wiring(const Prepared& c) const {
   }
   // Then whatever may still get on the list is searched harder. Who is far behind hardly ever catches up.
   constexpr double kReach = 10;
-  constexpr int kMoreStarts = 10;
   const double in_reach = score_to_beat() - kReach;
   for (Contest& x : contests) {
     const bool may_win = x.score() >= in_reach;
@@ -356,7 +356,7 @@ std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Clean
       }
       if (!prepared) prepared = prepare(c);
       Scoring scoring(topologies[t].normal, *prepared);
-      scoring.search(options.starts, options.kicks);
+      scoring.search(kMoreStarts * options.starts, options.kicks);
       Entry entry{t, false, {}};
       if (scoring.score() > 0) entry.finding = scoring.finding();
       if (scoring.score() < options.min_score) entry.finding.verdict = Verdict::different;

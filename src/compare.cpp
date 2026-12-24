@@ -28,6 +28,8 @@ Prepared prepare(Cleaned circuit) {
 
 namespace {
 
+const char* const kOtherOrder = "the order inside at least one series stack differs";
+
 /// Fills in how much the two circuits have in common.
 void rate(Finding& out, const View& e, const View& c, const Alignment& map) {
   const Kept kept = count_kept(e, c, map);
@@ -120,7 +122,7 @@ Answer prove_same(const Prepared& e, const Prepared& c, Finding& out) {
       out.coverage = out.purity = 1;
       out.score = 100;
       out.shared = out.shared_c = e.views[0].outside;
-      if (folded) out.notes.push_back("the order inside at least one series stack differs");
+      if (folded) out.notes.push_back(kOtherOrder);
       if (supplies == 0) {
         out.notes.push_back("supplies were not recognised in the same way on both sides: check the net map");
       }
@@ -152,11 +154,14 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
       gave_up = gave_up || answer == Answer::unknown;
     }
     for (const Freedom& freedom : steps) {
+      Answer in_order = possible[0] ? Answer::unknown : Answer::no;
       for (const bool folded : {false, true}) {
         if (!possible[folded]) continue;
         const ProofGraph& a = (folded ? small.folded : small.plain)[1];
         const ProofGraph& b = (folded ? big.folded : big.plain)[1];
-        if (find_inside(a, b, freedom, map) != Answer::yes) continue;
+        const Answer answer = find_inside(a, b, freedom, map);
+        if (!folded) in_order = answer;
+        if (answer != Answer::yes) continue;
         out = Finding{};
         out.verdict = flip ? Verdict::part_of : Verdict::contains;
         out.numbering = folded ? Numbering::trees : Numbering::units;
@@ -166,6 +171,7 @@ Answer prove_inside(const Prepared& e, const Prepared& c, Finding& out) {
         for (Node v = 0; v < a.nets; ++v) {
           if (!a.open[v] && a.link_count(v) != b.link_count(map[v])) out.tapped.push_back(a.means[v]);
         }
+        if (in_order == Answer::no) out.notes.push_back(kOtherOrder);
         if (freedom.any_supply) out.notes.push_back("the shared part runs from a gated or local supply");
         return Answer::yes;
       }
@@ -242,6 +248,26 @@ bool Scoring::search_places(double share, int kicks) {
   return found;
 }
 
+namespace {
+
+/// Two stacks whose transistors have been paired: do they come in the same order, seen from the same end?
+bool have_same_order(const Chain& e, const Chain& c, const std::vector<NetId>& partner,
+                     std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs) {
+  std::sort(pairs.begin(), pairs.end());
+  const auto before = [](const auto& x, const auto& y) { return x.second < y.second; };
+  const bool down = std::is_sorted(pairs.begin(), pairs.end(), before);
+  const bool up = std::is_sorted(pairs.rbegin(), pairs.rend(), before);
+  const bool straight = partner[e.a] == c.a || partner[e.b] == c.b, turned = partner[e.a] == c.b || partner[e.b] == c.a;
+  return (down && (straight || !turned)) || (up && (turned || !straight));
+}
+
+/// The stack that begins with this part.
+const Chain& chain_at(const Chains& chains, std::uint32_t part) {
+  return *std::find_if(chains.list.begin(), chains.list.end(), [&](const Chain& c) { return c.first == part; });
+}
+
+}  // namespace
+
 Finding Scoring::finding() const {
   Finding out;
   out.verdict = Verdict::similar;
@@ -263,6 +289,7 @@ Finding Scoring::finding() const {
   }
   std::vector<char> used(b.items.size(), 0);
   const auto &parts_e = e_.chains.parts.list, &parts_c = c_.chains.parts.list;
+  bool other_order = best_ == 1 && aligner_[best_]->has_other_order();
   for (std::size_t i = 0; i < a.items.size(); ++i) {
     const View::Item& x = a.items[i];
     if (best.item[i] == kNone) {
@@ -273,6 +300,7 @@ Finding Scoring::finding() const {
     const View::Item& y = b.items[best.item[i]];
 
     // Within a stack, transistors with the same gate belong together. What is left has its gate somewhere else.
+    const auto first_pair = static_cast<std::ptrdiff_t>(out.parts.size());
     std::vector<std::uint32_t> left, right;
     for (std::uint32_t k = y.parts; k < y.parts_end; ++k) right.push_back(k);
     for (std::uint32_t k = x.parts; k < x.parts_end; ++k) {
@@ -296,6 +324,10 @@ Finding Scoring::finding() const {
         const NetId gate = parts_e[left[k]].gate, other = parts_c[right[k]].gate;
         if (other != kNone) out.rewired.push_back({left[k], right[k], true, {partner[gate]}, {other}});
       }
+    }
+    if (x.parts_end - x.parts > 1 && y.parts_end - y.parts > 1) {
+      other_order = other_order || !have_same_order(chain_at(e_.chains, x.parts), chain_at(c_.chains, y.parts), partner,
+                                                    {out.parts.begin() + first_pair, out.parts.end()});
     }
 
     // The other pins, one group of interchangeable ones after the other.
@@ -327,6 +359,7 @@ Finding Scoring::finding() const {
     if (used[j]) continue;
     for (std::uint32_t k = b.items[j].parts; k < b.items[j].parts_end; ++k) out.extra.push_back(k);
   }
+  if (other_order) out.notes.push_back(kOtherOrder);
   return out;
 }
 

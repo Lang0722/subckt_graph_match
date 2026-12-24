@@ -247,6 +247,87 @@ TEST("match: a circuit is found inside a bigger one, with pins tied together and
         std::to_string(tried) + " " + std::to_string(with_tie) + " " + std::to_string(with_tap));
 }
 
+TEST("match: another order in a series stack is no difference, but there is a note") {
+  // A ring of three gates, each with a stack of its own between its output and ground, or another net. A box at each of
+  // the other inputs tells which one it is.
+  const auto ring = [](const std::vector<std::vector<int>>& orders, const std::string& foot) {
+    CircuitBuilder c("ring");
+    c.port("vdd", Role::power).port("vss", Role::ground);
+    if (foot != "vss") c.device("res", "tail", {foot, "vss"}, 10);
+    for (std::size_t g = 0; g < orders.size(); ++g) {
+      const std::string own = std::to_string(g), out = "out" + own;
+      std::string above = out;
+      for (std::size_t k = 0; k < orders[g].size(); ++k) {
+        const std::string which = std::to_string(orders[g][k]);
+        const std::string gate = orders[g][k] == 0 ? "out" + std::to_string((g + 1) % orders.size()) : "in" + own + "_" + which;
+        const std::string below = k + 1 == orders[g].size() ? foot : "x" + own + "_" + std::to_string(k);
+        if (orders[g][k] != 0) c.device("box" + own + "_" + which, "b" + own + "_" + which, {gate});
+        c.device("nmos", "n" + own + "_" + which, {above, gate, below});
+        above = below;
+      }
+      c.device("pmos", "p" + own, {out, "out" + std::to_string((g + 1) % orders.size()), "vdd"});
+    }
+    return c;
+  };
+  Random random(37);
+  Options options;
+  options.compare_function = false;
+  int noted[6] = {};
+  for (int test = 0; test < 600; ++test) {
+    std::vector<std::vector<int>> orders;
+    for (const int size : {2, 3, 4}) {
+      orders.emplace_back();
+      for (int k = 0; k < size; ++k) orders.back().push_back(k);
+    }
+    std::vector<std::vector<int>> others = orders;
+    if (random.chance(0.6)) random.shuffle(others[random.below(3)]);
+    const std::string foot = random.chance(0.5) ? "vss" : "foot";
+    const Circuit example = ring(orders, foot).build();
+    // 0: the same, 1: some more devices, 2: some more and one less, 3: one less and a stack tapped, 4: with a gap in a
+    // stack, 5: with a gap in a stack and another one tapped
+    const std::size_t kind = random.below(6), more = kind == 1 || kind == 2 ? random.between(1, 3) : kind % 2;
+    if (kind >= 4) {
+      others[2].erase(std::find(others[2].begin(), others[2].end(), 1));
+      orders[2].erase(orders[2].begin() + 1);
+    }
+    CircuitBuilder other = ring(others, foot);
+    const std::string loaded = random.chance(0.5) ? foot : "out" + std::to_string(random.below(3));
+    for (std::size_t k = 0; k < more && kind < 3; ++k) {  // this can change which end of a stack comes first
+      other.device("load" + std::to_string(k), "more" + std::to_string(k), {loaded, "vdd"});
+    }
+    Circuit candidate = other.build();
+    const auto called = [](const std::string& name) { return [name](const auto& x) { return x.name == name; }; };
+    const auto device = [&](const std::string& name) {
+      return std::find_if(candidate.devices.begin(), candidate.devices.end(), called(name));
+    };
+    if (kind == 2 || kind == 3) candidate.devices.erase(device("p0"));
+    if (kind == 3 || kind == 5) {
+      const auto tap = std::find_if(candidate.nets.begin(), candidate.nets.end(), called(kind == 3 ? "x2_1" : "x1_1"));
+      const auto at = static_cast<std::uint32_t>(tap - candidate.nets.begin());
+      candidate.nets.push_back({"far", Role::signal, true});
+      const bool gate = random.chance(0.5);
+      const auto far = static_cast<std::uint32_t>(candidate.nets.size() - 1);
+      const char* const type = kind == 3 ? "nmos" : "pmos";  // not the one that is missing, or the two are a pair
+      candidate.devices.push_back({"tap", type, {far, gate ? at : far, gate ? far : at}});
+    }
+    const Result r = matcher_for({example}, options).match(check::shuffled(candidate, random));
+    const std::string about = "test " + std::to_string(test) + ": " + gist(r);
+    CHECK(!r.matches.empty(), about);
+    if (r.matches.empty()) continue;
+    const Match& m = r.matches[0];
+    const bool right_verdict = kind == 0 ? is_proof(m.verdict) : m.verdict == (kind == 1 ? Verdict::contains : Verdict::similar);
+    CHECK(right_verdict, about);
+    CHECK_EQUAL(std::count(m.notes.begin(), m.notes.end(), "the order inside at least one series stack differs"),
+                orders != others ? 1 : 0, about);
+    noted[kind] += orders != others;
+    const std::size_t missing = kind >= 4 ? 2 : kind > 1;  // a transistor and the box at its gate
+    CHECK(m.extra.size() == more && m.missing.size() == missing, about);
+    CHECK_EQUAL(m.rewired.size(), kind == 5 ? 1u : 0u, about);  // the nets on both sides of the gap have become one
+    for (const auto& [mine, theirs] : m.devices) CHECK_EQUAL(theirs.names[0], mine.names[0], about);
+  }
+  CHECK(*std::min_element(noted, noted + 6) > 30);
+}
+
 TEST("match: with NMOS and PMOS exchanged") {
   Random random(33);
   Options no_swap;

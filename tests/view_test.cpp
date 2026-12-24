@@ -6,6 +6,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -164,6 +165,63 @@ TEST("gates: what is none") {
     const std::string in_gates = gates_of(cell(name));
     CHECK(in_gates.empty(), std::string(name) + ": " + in_gates);
   }
+}
+
+// -- transistors in series --------------------------------------------------------------------------------------------
+
+TEST("series: another order moves the ends of the transistors, and nothing else") {
+  Random random(24);
+  int series = 0;
+  for (const char* file : {"examples", "variants", "others", "top"}) {
+    for (const Circuit& c : check::library(file)) {
+      const Prepared p = prepare(clean_up(c, {}));
+      View v = p.views[1];
+      for (std::size_t s = 0; s < v.series.size(); ++s) {
+        ++series;
+        std::vector<std::uint32_t> order = v.series[s].items;
+        random.shuffle(order);
+        put_in_series(v, s, order);
+        CHECK(v.series[s].items == order, c.name);
+        CHECK(v.series[s].nets == p.views[1].series[s].nets, c.name);
+      }
+      // Who is on which net? That is written down twice.
+      using Pin = std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, double>;  // net, slot, item ...
+      std::vector<Pin> by_item, by_net;
+      for (std::uint32_t i = 0; i < v.items.size(); ++i) {
+        const View::Item &now = v.items[i], &before = p.views[1].items[i];
+        std::vector<std::uint32_t> ends;
+        for (std::uint32_t k = now.contacts; k < now.contacts_end; ++k) {
+          const View::Contact &x = v.contacts[k], &y = p.views[1].contacts[before.contacts + k - now.contacts];
+          by_item.emplace_back(x.net, x.slot, i, x.count, x.weight);
+          CHECK(k == now.contacts || v.contacts[k - 1].slot <= x.slot, c.name);
+          if (v.slots[x.slot].label == kEnd) {
+            ends.push_back(x.net);
+          } else {
+            CHECK(x.net == y.net && x.slot == y.slot && x.count == y.count, c.name);
+          }
+        }
+        for (const View::Series& s : v.series) {
+          const auto at = std::find(s.items.begin(), s.items.end(), i);
+          if (at == s.items.end()) continue;
+          std::vector<std::uint32_t> want{s.nets[at - s.items.begin()], s.nets[at - s.items.begin() + 1]};
+          std::sort(want.begin(), want.end());
+          std::sort(ends.begin(), ends.end());
+          CHECK(ends == want, c.name);
+        }
+      }
+      for (std::uint32_t n = 0; n < v.net_count(); ++n) {
+        for (std::uint32_t slot = 0; slot < v.slots.size(); ++slot) {
+          for (const View::User* u = v.users_begin(n, slot); u != v.users_end(n, slot); ++u) {
+            by_net.emplace_back(n, slot, u->item, u->count, u->weight);
+          }
+        }
+      }
+      std::sort(by_item.begin(), by_item.end());
+      std::sort(by_net.begin(), by_net.end());
+      CHECK(by_item == by_net, c.name);
+    }
+  }
+  CHECK(series > 300, std::to_string(series));
 }
 
 // -- closed loops -----------------------------------------------------------------------------------------------------
