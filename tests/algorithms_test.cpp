@@ -8,10 +8,8 @@
 #include "assign.h"
 #include "check.h"
 #include "circuits.h"
-#include "containment.h"
 #include "graph.h"
 #include "isomorphism.h"
-#include "proof.h"
 
 using check::Random;
 using namespace sgm;
@@ -343,87 +341,4 @@ TEST("graphs: large ones with many equal parts take little time") {
           CHECK(canonical_order(a).hash == canonical_order(b).hash && canonical_order(a).hash.has_value());
         }) < 20);
   CHECK(keeps_everything(a, b, map));
-}
-
-TEST("graphs: one inside the other, as trying everything says") {
-  Random random(5);
-  const Options options;
-  int found = 0, tests = 0;
-  for (int test = 0; test < 6000; ++test) {
-    // Random circuits of transistors and resistors on a few nets. The target often starts as a copy of the pattern.
-    const auto random_devices = [&](CircuitBuilder& c, std::size_t count, std::size_t nets) {
-      const auto net = [&] { return "n" + std::to_string(random.below(nets)); };
-      for (std::size_t k = 0; k < count; ++k) {
-        if (random.chance(0.6)) {
-          c.device(random.chance(0.5) ? "nmos" : "pmos", "m", {net(), net(), net()});
-        } else {
-          c.device("nand", "x", {net(), net()});
-        }
-      }
-    };
-    std::vector<Circuit> pair;
-    const std::uint64_t seed = random.bits();
-    for (const bool target : {false, true}) {
-      Random again(seed);
-      std::swap(random, again);
-      CircuitBuilder c("c");
-      for (std::size_t n = 0; n < 3; ++n) {
-        if (random.chance(0.5)) c.port("n" + std::to_string(n), random.chance(0.2) ? Role::power : Role::signal);
-      }
-      random_devices(c, 2, 4);
-      std::swap(random, again);
-      if (target) random_devices(c, random.below(2), 5);
-      Circuit built = c.build();
-      if (target && random.chance(0.3)) built.devices[0].pins[random.below(2)] = 0;
-      pair.push_back(check::shuffled(built, random));
-    }
-    Cleaned cleaned[2];
-    ProofGraph graphs[2];
-    for (const int k : {0, 1}) {
-      Options keep = options;
-      keep.keep_dummies = true;
-      cleaned[k] = clean_up(pair[static_cast<std::size_t>(k)], keep);
-      graphs[k] = proof_graph(cleaned[k], single_parts(cleaned[k]), true);
-    }
-    const ProofGraph &p = graphs[0], &t = graphs[1];
-    if (p.graph.size() > t.graph.size() || t.graph.size() > 9) continue;
-    ++tests;
-    for (const bool any_supply : {false, true}) {
-      std::vector<Node> map(p.graph.size(), kNone);
-      std::vector<char> used(t.graph.size(), 0);
-      const std::function<bool(Node)> place = [&](Node v) {
-        if (v == p.graph.size()) return true;
-        const bool net = v < p.nets;
-        for (Node u = 0; u < t.graph.size(); ++u) {
-          if (used[u] || net != (u < t.nets)) continue;
-          if (net) {
-            const bool local_supply = any_supply && p.role[v] != Role::signal && t.role[u] == Role::signal;
-            if (p.role[v] != t.role[u] && !local_supply) continue;
-            if (!p.open[v] && p.graph.degree(v) != t.graph.degree(u)) continue;
-          } else if (p.graph.label[v] != t.graph.label[u] || p.graph.degree(v) != t.graph.degree(u)) {
-            continue;
-          }
-          bool fits = true;
-          for (const Graph::Arc* arc = p.graph.begin(v); arc != p.graph.end(v) && fits; ++arc) {
-            if (map[arc->to] == kNone) continue;
-            const Graph::Arc* const edge = t.graph.find(u, map[arc->to]);
-            fits = edge != nullptr && edge->label == arc->label;
-          }
-          if (!fits) continue;
-          map[v] = u;
-          used[u] = 1;
-          if (place(v + 1)) return true;
-          map[v] = kNone;
-          used[u] = 0;
-        }
-        return false;
-      };
-      const bool want = place(0);
-      found += want;
-      CHECK(find_inside(p, t, {false, false, any_supply, true}, map) == (want ? Answer::yes : Answer::no),
-            "test " + std::to_string(test) + (any_supply ? " with any supply" : ""));
-    }
-  }
-  CHECK(tests > 3000 && found > 1000 && found < 2 * tests - 1000,
-        std::to_string(found) + " of " + std::to_string(2 * tests));
 }

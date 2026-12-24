@@ -74,12 +74,18 @@ const std::map<std::string, std::vector<std::string>> kSupplies = {
     {"vss", {"vss", "gnd", "vssq", "dvss"}},
     {"vbb", {"vbb"}}};
 
+}  // namespace
+
+bool is_supply(const sgm::Net& net) { return net.port && kSupplies.count(net.name) != 0; }
+
+namespace {
+
 /// A circuit that is being worked on.
 class Editor {
  public:
   Editor(const Circuit& circuit, Random& random) : c(circuit), rng(random) {}
 
-  bool is_supply(NetId n) const { return c.nets[n].port && kSupplies.count(c.nets[n].name) != 0; }
+  bool is_supply(NetId n) const { return check::is_supply(c.nets[n]); }
   bool is_ground(NetId n) const { return is_supply(n) && (c.nets[n].name == "vss" || c.nets[n].name == "vbb"); }
   static bool is_mos(const Device& d) { return d.type == "nmos" || d.type == "pmos"; }
 
@@ -322,6 +328,46 @@ Circuit changed(const Circuit& circuit, Random& rng, int steps) {
     }
   }
   return e.c;
+}
+
+Circuit embedded(const Circuit& inner, const Circuit& around, Random& random, std::vector<NetId>* number) {
+  Circuit out = around;
+  out.name = inner.name + " in " + around.name;
+  const std::string prefix = "in" + std::to_string(around.devices.size()) + "_";
+  std::vector<NetId> free, place(inner.nets.size());
+  for (NetId n = 0; n < around.nets.size(); ++n) {
+    if (!is_supply(around.nets[n])) free.push_back(n);
+  }
+  random.shuffle(free);
+  for (NetId n = 0; n < inner.nets.size(); ++n) {
+    const sgm::Net& net = inner.nets[n];
+    const bool supply = is_supply(net);
+    const auto same = std::find_if(out.nets.begin(), out.nets.end(), [&](const sgm::Net& x) { return x.name == net.name; });
+    if (supply && same != out.nets.end()) {
+      place[n] = static_cast<NetId>(same - out.nets.begin());
+    } else if (net.port && !supply && !free.empty() && random.chance(0.7)) {
+      place[n] = free.back();
+      free.pop_back();
+    } else {
+      place[n] = static_cast<NetId>(out.nets.size());
+      out.nets.push_back({supply ? net.name : prefix + net.name, net.role, net.port});
+    }
+  }
+  for (Device d : inner.devices) {
+    d.name = prefix + d.name;
+    for (NetId& n : d.pins) n = place[n];
+    out.devices.push_back(std::move(d));
+  }
+  if (number != nullptr) *number = place;
+  return out;
+}
+
+Circuit hidden(const Circuit& inner, const std::vector<Circuit>& others, std::size_t devices, Random& random) {
+  Circuit around = random.pick(others);
+  while (around.devices.size() < devices) around = embedded(random.pick(others), around, random);
+  Circuit out = embedded(inner, around, random);
+  out.name = inner.name + " among others";
+  return out;
 }
 
 }  // namespace check

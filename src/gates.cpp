@@ -79,19 +79,14 @@ std::vector<std::uint32_t> ordinary_gates(const Cleaned& circuit) {
     int polarity;
   };
   std::vector<Input> inputs;
-  struct Output {
-    bool good = true, n = false, p = false;
-  };
-  std::vector<Output> outputs(circuit.nets.size());
+  std::vector<char> good(circuit.nets.size(), 1);  // of the gate with this output
   std::vector<std::uint32_t> gate(circuit.units.size(), kNone);
   for (std::uint32_t i = 0; i < circuit.units.size(); ++i) {
     if (!is_transistor(i)) continue;
     const Ends& e = ends[find(i)];
     if (!e.good || e.supply == kNone || e.output == kNone) continue;
     gate[i] = e.output;
-    const int polarity = circuit.units[i].type->polarity;
-    (polarity > 0 ? outputs[e.output].n : outputs[e.output].p) = true;
-    inputs.push_back({e.output, circuit.units[i].gate, polarity});
+    inputs.push_back({e.output, circuit.units[i].gate, circuit.units[i].type->polarity});
   }
   std::sort(inputs.begin(), inputs.end(),
             [](const Input& x, const Input& y) { return std::tie(x.output, x.net) < std::tie(y.output, y.net); });
@@ -99,11 +94,10 @@ std::vector<std::uint32_t> ordinary_gates(const Cleaned& circuit) {
     const Input at = inputs[i];
     int balance = 0;
     for (; i < inputs.size() && inputs[i].output == at.output && inputs[i].net == at.net; ++i) balance += inputs[i].polarity;
-    outputs[at.output].good =
-        outputs[at.output].good && balance == 0 && role(at.net) == Role::signal && at.net != at.output;
+    if (balance != 0 || at.net == at.output) good[at.output] = 0;
   }
   for (std::uint32_t& g : gate) {
-    if (g != kNone && !(outputs[g].good && outputs[g].n && outputs[g].p)) g = kNone;
+    if (g != kNone && good[g] == 0) g = kNone;
   }
   return gate;
 }

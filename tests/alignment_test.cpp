@@ -83,6 +83,7 @@ bool same_maps(const View& e, const View& c, const Alignment& a) {  // is every 
 TEST("alignment: finds the best one, as trying everything says") {
   Random random(11);
   int pairs = 0, optimal = 0;
+  int there = 0, found = 0, not_there = 0, proven = 0;  // places that keep at least a given share
   for (int test = 0; test < 4000; ++test) {
     std::vector<Circuit> circuits;
     const auto fill = [&](CircuitBuilder& c, std::size_t devices) {
@@ -126,8 +127,27 @@ TEST("alignment: finds the best one, as trying everything says") {
       CHECK(aligner.best().kept < best + 1e-9, about);
       ++pairs;
       optimal += aligner.best().kept > best - 1e-9;
+
+      // The anchored search: "no such place" is a proof.
+      for (const double share : {0.5, 0.75, 0.9}) {
+        const double least = share * x.total;
+        Aligner anchored(x, y);
+        const bool possible = anchored.search_places(least, 1000);
+        anchored.search(0, options.kicks);
+        CHECK(anchored.best().kept < best + 1e-9, about);
+        if (best >= least) {
+          CHECK(possible, about + ", at least " + std::to_string(least) + " of " + std::to_string(best));
+          ++there;
+          found += anchored.best().kept >= least - 1e-6;
+        } else {
+          ++not_there;
+          proven += !possible;
+        }
+      }
     }
   }
+  CHECK(found > 0.99 * there && there > 3000, std::to_string(found) + " of " + std::to_string(there) + " places found");
+  CHECK(proven > 0.5 * not_there, std::to_string(proven) + " of " + std::to_string(not_there) + " proven not to be there");
   CHECK(pairs > 4000, std::to_string(pairs));
   CHECK(optimal > 0.995 * pairs, std::to_string(optimal) + " of " + std::to_string(pairs) + " are the best ones");
 }
@@ -155,4 +175,35 @@ TEST("alignment: scores of real circuits are what their maps keep, and within th
       }
     }
   }
+}
+
+TEST("alignment: finds a changed example in a large circuit") {
+  Random random(12);
+  const Options options;
+  const std::vector<Circuit> others = check::library("others");
+  int tried = 0, found = 0;
+  std::string missed;
+  for (const Circuit& example : check::library("examples")) {
+    const Prepared e = prepare(clean_up(example, options));
+    for (int k = 0; k < 6; ++k) {
+      const Circuit other = check::changed(example, random, 1 + k % 2);
+      const Circuit large = check::shuffled(check::hidden(other, others, 400, random), random);
+      const Prepared alone = prepare(clean_up(other, options)), c = prepare(clean_up(large, options));
+      const View &x = e.views[0], &y = c.views[0];
+      const double least = 0.75 * x.total;
+      Aligner small(x, alone.views[0]);
+      small.search(10, 30);
+      // So much is there, at least. What is around it can change the role of a net or open a gate, which is worth less than
+      // one connection.
+      const double kept = small.best().kept - 0.5;
+      if (kept < least) continue;
+      ++tried;
+      Aligner aligner(x, y);
+      CHECK(aligner.search_places(least, 100'000), large.name);
+      const bool good = aligner.best().kept > kept - 1e-6;
+      found += good;
+      if (!good) missed += " " + example.name;
+    }
+  }
+  CHECK(tried > 80 && found > 0.98 * tried, std::to_string(found) + " of " + std::to_string(tried) + ", not" + missed);
 }

@@ -295,9 +295,8 @@ std::size_t count_loops(const View& e, const View& c, const Alignment& map, bool
     for (std::uint32_t x = a.contacts; x < a.contacts_end; ++x) {
       for (std::uint32_t y = b.contacts; y < b.contacts_end; ++y) {
         const View::Contact &p = e.contacts[x], &q = c.contacts[y];
-        if (e.role[p.net] != Role::signal || c.role[q.net] != Role::signal) continue;
         const std::uint32_t group = in_e.group[p.net], label = e.slots[p.slot].label;
-        if (partner[group] != in_c.group[q.net] || label != c.slots[q.slot].label) continue;
+        if (partner[group] != in_c.group[q.net] || label != c.slots[q.slot].label) continue;  // supplies have no partner
         touches.push_back({i, group, p.net, q.net, std::min(p.count, q.count), label == kEnd, gate});
       }
     }

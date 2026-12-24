@@ -53,4 +53,15 @@ sgm::Circuit disguised(const sgm::Circuit& circuit, Random& random, bool telling
 /// Another circuit: `steps` times, a random device is added, removed or connected to something else.
 sgm::Circuit changed(const sgm::Circuit& circuit, Random& random, int steps);
 
+/// Is it one of the supplies of the library?
+bool is_supply(const sgm::Net& net);
+
+/// Both circuits in one: supplies are joined, and most of the other pins of `inner` are connected to nets of `around`.
+/// `number`, if given, tells where the nets of `inner` went.
+sgm::Circuit embedded(const sgm::Circuit& inner, const sgm::Circuit& around, Random& random,
+                      std::vector<std::uint32_t>* number = nullptr);
+
+/// The circuit somewhere among random `others`, with at least this many devices around it.
+sgm::Circuit hidden(const sgm::Circuit& inner, const std::vector<sgm::Circuit>& others, std::size_t devices, Random& random);
+
 }  // namespace check

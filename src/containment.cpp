@@ -714,9 +714,9 @@ class ThoroughSearch : private Rules {
     return best;
   }
 
-  /// The nodes that a symmetry of the pattern exchanges for v, among them v. Only a symmetry that also keeps all sets of
-  /// possible places counts. Such a symmetry turns every place of the pattern into another one, so if v cannot be u, then
-  /// neither can any of these.
+  /// The nodes that a symmetry of the pattern exchanges for v, among them v. Only a symmetry that also keeps the possible
+  /// places of every node counts, and what may be tied together. It turns every place of the pattern into another one, so
+  /// if v cannot be u, then neither can any of these.
   std::vector<Node> interchangeable_with(Node v) {
     std::vector<Node> out{v};
     const auto same_places = [&](Node w) {
@@ -729,8 +729,7 @@ class ThoroughSearch : private Rules {
     if (alone) return out;
     Graph graph = p_.graph;
     for (Node w = 0; w < nodes_; ++w) {
-      std::uint64_t h = combine(graph.label[w], is_net(w) ? 2 + p_.open[w] : p_.in_gate[w]);
-      if (is_net(w)) h = combine(h, static_cast<std::uint64_t>(p_.role[w]));
+      std::uint64_t h = combine(graph.label[w], may_share(w, w));
       for (std::size_t k = 0; k < words_; ++k) h = combine(h, possible_[w * words_ + k]);
       graph.label[w] = h;
     }
@@ -764,8 +763,13 @@ class ThoroughSearch : private Rules {
 
 }  // namespace
 
+InsideEffort InsideEffort::usual(const ProofGraph& target) {
+  const std::size_t once = 20 * target.links.size();  // it takes about this much to look at every place at all
+  return {4'000'000 + once, 200'000'000 + once};
+}
+
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
-                   std::size_t max_work) {
+                   const InsideEffort& effort) {
   if (pattern.graph.size() - pattern.nets > target.graph.size() - target.nets ||
       !std::includes(target.labels.begin(), target.labels.end(), pattern.labels.begin(), pattern.labels.end())) {
     return Answer::no;
@@ -774,12 +778,11 @@ Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Fr
     map.clear();
     return Answer::yes;
   }
-  const std::size_t quick = max_work / 50;
   Node start = kNone;
   std::vector<Node> places;
-  const Answer answer = QuickSearch(pattern, target, freedom, quick).run(map, start, places);
+  const Answer answer = QuickSearch(pattern, target, freedom, effort.quick).run(map, start, places);
   if (answer != Answer::unknown) return answer;
-  return ThoroughSearch(pattern, target, freedom, max_work - quick).run(start, places, map);
+  return ThoroughSearch(pattern, target, freedom, effort.thorough).run(start, places, map);
 }
 
 }  // namespace sgm

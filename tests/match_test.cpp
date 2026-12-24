@@ -31,47 +31,6 @@ Matcher matcher_for(const std::vector<Circuit>& examples, const Options& options
 
 bool is_proof(Verdict v) { return v == Verdict::identical || v == Verdict::equivalent; }
 
-bool is_supply(const Net& net) {
-  static const std::set<std::string> names{"vdd", "vddl", "vddh", "vpp", "vss", "vbb"};
-  return names.count(net.name) != 0;
-}
-
-/// Both circuits in one. The pins of the first are connected to nets of the second, supplies to supplies. `number` tells
-/// where its nets went.
-Circuit embedded(const Circuit& inner, const Circuit& around, Random& random, std::vector<std::uint32_t>& number) {
-  Circuit out = around;
-  out.name = inner.name + " in " + around.name;
-  std::vector<std::uint32_t> free;
-  number.assign(inner.nets.size(), 0);
-  for (std::uint32_t n = 0; n < around.nets.size(); ++n) {
-    if (!is_supply(around.nets[n])) free.push_back(n);
-  }
-  random.shuffle(free);
-  for (std::uint32_t n = 0; n < inner.nets.size(); ++n) {
-    const Net& net = inner.nets[n];
-    const auto same = std::find_if(out.nets.begin(), out.nets.end(), [&](const Net& x) { return x.name == net.name; });
-    if (net.port && is_supply(net) && same != out.nets.end()) {
-      number[n] = static_cast<std::uint32_t>(same - out.nets.begin());
-    } else if (net.port && !is_supply(net) && !free.empty() && random.chance(0.7)) {
-      number[n] = free.back();
-      free.pop_back();
-    } else {
-      number[n] = static_cast<std::uint32_t>(out.nets.size());
-      out.nets.push_back({is_supply(net) ? net.name : "inner_" + net.name, net.role, net.port});
-    }
-  }
-  for (Device d : inner.devices) {
-    d.name = "inner_" + d.name;
-    for (std::uint32_t& n : d.pins) n = number[n];
-    out.devices.push_back(std::move(d));
-  }
-  return out;
-}
-Circuit embedded(const Circuit& inner, const Circuit& around, Random& random) {
-  std::vector<std::uint32_t> number;
-  return embedded(inner, around, random, number);
-}
-
 /// The same circuit with everything that is connected to net b moved to net a.
 Circuit with_nets_tied(const Circuit& circuit, std::uint32_t a, std::uint32_t b) {
   Circuit out = circuit;
@@ -209,7 +168,7 @@ TEST("match: a circuit is found inside a bigger one") {
   for (const Circuit& e : examples) {
     const Matcher matcher = matcher_for({e}, options);
     for (int k = 0; k < 12; ++k) {
-      const Circuit big = check::shuffled(embedded(e, random.pick(others), random), random);
+      const Circuit big = check::shuffled(check::embedded(e, random.pick(others), random), random);
       const Result r = matcher.match(big);
       ++tried;
       if (r.matches.empty() || r.matches[0].verdict != Verdict::contains) continue;
@@ -243,16 +202,16 @@ TEST("match: a circuit is found inside a bigger one, with pins tied together and
     std::vector<std::uint32_t> pins, inner, number;
     for (std::uint32_t n = 0; n < e.nets.size(); ++n) (e.nets[n].port ? pins : inner).push_back(n);
     const auto is_rail = [&](std::uint32_t n) {  // a net with wells is a supply, too
-      return is_supply(e.nets[n]) || std::any_of(e.devices.begin(), e.devices.end(),
+      return check::is_supply(e.nets[n]) || std::any_of(e.devices.begin(), e.devices.end(),
                                                  [&](const Device& d) { return d.pins.size() == 4 && d.pins[3] == n; });
     };
     for (int k = 0; k < 40; ++k) {
-      Circuit big = embedded(e, random.pick(others), random, number), tied = e;
+      Circuit big = check::embedded(e, random.pick(others), random, &number), tied = e;
       const bool tie = random.chance(0.6), tap = !inner.empty() && (!tie || random.chance(0.5));
       if (tie) {
         std::uint32_t a = random.pick(pins), b = random.pick(pins);
         if (a == b || (is_rail(a) && is_rail(b))) continue;
-        if (is_supply(e.nets[b])) std::swap(a, b);
+        if (check::is_supply(e.nets[b])) std::swap(a, b);
         tied = with_nets_tied(tied, a, b);
         big = with_nets_tied(big, number[a], number[b]);
         // Sometimes that changes the circuit: a transistor is always off or a capacitor now, or two have become one.

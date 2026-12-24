@@ -5,7 +5,7 @@ target_compile_definitions(sgm_check PRIVATE SGM_CIRCUITS="${CMAKE_CURRENT_SOURC
 target_link_libraries(sgm_check PUBLIC sgm_spice)
 
 # Each file is a program of its own. They may look into the internals of the libraries.
-foreach(name algorithms_test alignment_test clean_test function_test json_test match_test spice_test)
+foreach(name algorithms_test alignment_test clean_test containment_test function_test json_test match_test spice_test view_test)
   add_executable(${name} ${name}.cpp)
   sgm_settings(${name})
   target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/spice)

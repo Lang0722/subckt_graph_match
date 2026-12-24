@@ -33,9 +33,19 @@ struct Freedom {
   bool gates = false;       ///< a device that is not part of an ordinary gate may be part of one there
 };
 
-/// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin. `max_work` limits the
-/// effort, roughly the number of pins that are looked at.
+/// Limits for the two stages: roughly the number of pins that each of them looks at.
+struct InsideEffort {
+  std::size_t quick, thorough;
+  /// Enough for nearly every question, and a few seconds at most.
+  static InsideEffort usual(const ProofGraph& target);
+};
+
+/// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin.
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
-                   std::size_t max_work = 200'000'000);
+                   const InsideEffort& effort);
+inline Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom,
+                          std::vector<Node>& map) {
+  return find_inside(pattern, target, freedom, map, InsideEffort::usual(target));
+}
 
 }  // namespace sgm
