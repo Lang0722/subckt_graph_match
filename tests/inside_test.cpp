@@ -410,6 +410,97 @@ TEST("inside: what does nothing in the bigger circuit is not mentioned") {
   }
 }
 
+TEST("inside: a changed copy counts if nearly all of it is there") {
+  // Ten boxes on ten nets with three pins each, so there are 20 connections.
+  const auto ring = [](const std::string& net, std::size_t moved, const std::string& type = "") {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < 10; ++i) {
+      const auto at = [&](std::size_t k) { return " " + net + std::to_string(k % 10); };
+      // Four pins can go elsewhere. Each of them costs a connection.
+      const std::string first = i % 2 == 0 && i / 2 < moved ? " w" + std::to_string(i) : at(i);
+      out.push_back((type.empty() ? "box" + std::to_string(i) : type) + first + at(i + 1) + at(i + 3));
+    }
+    return out;
+  };
+  const auto inverters = [](int number) {
+    std::vector<std::string> out;
+    for (int k = 0; k < number; ++k) {
+      const std::string pins = " z" + std::to_string(k) + " a" + std::to_string(k);
+      out.push_back("pmos" + pins + " vdd");
+      out.push_back("nmos" + pins + " vss");
+    }
+    return out;
+  };
+  const std::vector<std::string> around = [] {  // the same boxes, wired in another way
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < 30; ++i) {
+      const auto at = [&](std::size_t k) { return " w" + std::to_string(k % 30); };
+      out.push_back("box" + std::to_string(i % 10) + at(i) + at(i + 4) + at(i + 11));
+    }
+    return out;
+  }();
+  const std::string pins = "n0 n5 w0 w1 w2 vdd vss";
+  const auto found = [&](const std::vector<std::string>& example, const std::vector<std::string>& copy, double evidence = 5) {
+    Options options;
+    options.evidence = evidence;
+    const Result r = matcher_for({drawn("ring", pins, example)}, options).match(drawn("bigger", pins, with(copy, around)));
+    if (r.matches.empty()) return std::string("none");
+    const Match& m = r.matches[0];
+    CHECK(r.status == Status::review && r.matches.size() == 1 && m.score < 65, gist(r));
+    return std::string(to_text(m.verdict)) + (m.swapped ? " swapped " : " ") + std::to_string(std::lround(1000 * m.coverage));
+  };
+  CHECK_EQUAL(found(ring("n", 0), ring("n", 0)), "CONTAINS 1000");
+  CHECK_EQUAL(found(ring("n", 0), ring("n", 2)), "CONTAINS VARIANT 900");
+  CHECK_EQUAL(found(ring("n", 0), ring("n", 2), 17), "CONTAINS VARIANT 900");
+  CHECK_EQUAL(found(ring("n", 0), ring("n", 2), 19), "none", "18 connections are too few");
+  CHECK_EQUAL(found(ring("n", 0), ring("n", 4)), "none");
+  // With NMOS and PMOS exchanged, it takes more.
+  CHECK_EQUAL(found(ring("n", 0, "nmos"), ring("n", 0, "pmos")), "CONTAINS swapped 1000");
+  CHECK_EQUAL(found(ring("n", 0, "nmos"), ring("n", 1, "pmos")), "CONTAINS VARIANT swapped 950");
+  CHECK_EQUAL(found(ring("n", 0, "nmos"), ring("n", 2, "pmos")), "none");
+  // Ordinary gates are no evidence, but the example is not there without them. An inverter makes 1.5 connections.
+  CHECK_EQUAL(found(with(ring("n", 0), inverters(1)), ring("n", 0)), "CONTAINS VARIANT 930");
+  CHECK_EQUAL(found(with(ring("n", 0), inverters(4)), ring("n", 0)), "none");
+  CHECK_EQUAL(found(with(ring("n", 0), inverters(10)), with(ring("n", 2), inverters(10))), "CONTAINS VARIANT 943");
+  CHECK_EQUAL(found(with(ring("n", 0), inverters(10)), with(ring("n", 4), inverters(10))), "none", "886, but the ring is not there");
+}
+
+TEST("inside: a changed copy is found piece by piece") {
+  // Four circuits that share nothing but supplies, or each is connected with the next one by a single net, which is cut in
+  // the copy. Either way, there is no path from one of them to the others.
+  Random random(41);
+  std::vector<Circuit> pool;
+  for (const char* file : {"examples", "others"}) {
+    for (Circuit& c : check::library(file)) {
+      if (c.devices.size() >= 12 && c.devices.size() <= 40) pool.push_back(std::move(c));
+    }
+  }
+  const std::vector<Circuit> around = check::library("variants");
+  for (const bool linked : {false, true}) {
+    int found = 0;
+    constexpr int kTries = 20;
+    for (int k = 0; k < kTries; ++k) {
+      std::vector<Circuit> parts;
+      for (int n = 0; n < 4; ++n) parts.push_back(random.pick(pool));
+      const Circuit apart = check::side_by_side(parts);
+      Circuit example = apart;
+      const auto pins_of = [&](int n) {
+        std::vector<std::uint32_t> out;
+        for (std::uint32_t i = 0; i < apart.nets.size(); ++i) {
+          const bool is_pin = apart.nets[i].port && !check::is_supply(apart.nets[i]);
+          if (is_pin && apart.nets[i].name.rfind("p" + std::to_string(n) + "_", 0) == 0) out.push_back(i);
+        }
+        return out;
+      };
+      for (int n = 1; linked && n < 4; ++n) example = with_nets_tied(example, random.pick(pins_of(n)), random.pick(pins_of(n + 1)));
+      const Circuit copy = linked ? apart : check::changed(apart, random, 2);
+      const Result r = matcher_for({example}).match(check::hidden(copy, around, 3 * copy.devices.size(), random));
+      found += !r.matches.empty() && r.matches[0].coverage >= 0.85;
+    }
+    CHECK(found >= kTries - 1, std::to_string(found) + (linked ? " of those that were linked" : " of those that share nothing"));
+  }
+}
+
 TEST("inside: a changed copy is found next to one that is switched off") {
   Circuit pump = from_library("pll_cp");
   const Circuit off = tied(tied(pump, "vdd", "upb"), "vss", "ibias");

@@ -407,6 +407,29 @@ Circuit embedded(const Circuit& inner, const Circuit& around, Random& random, st
   return out;
 }
 
+Circuit side_by_side(const std::vector<Circuit>& parts) {
+  Circuit out;
+  out.name = "side by side";
+  for (const Circuit& part : parts) {
+    const std::string prefix = "p" + std::to_string(&part - parts.data() + 1) + "_";
+    std::vector<NetId> place;
+    for (sgm::Net net : part.nets) {
+      const auto same = std::find_if(out.nets.begin(), out.nets.end(), [&](const sgm::Net& x) { return x.name == net.name; });
+      place.push_back(static_cast<NetId>(same - out.nets.begin()));
+      if (is_supply(net) && same != out.nets.end()) continue;
+      place.back() = static_cast<NetId>(out.nets.size());
+      if (!is_supply(net)) net.name = prefix + net.name;
+      out.nets.push_back(std::move(net));
+    }
+    for (Device d : part.devices) {
+      d.name = prefix + d.name;
+      for (NetId& n : d.pins) n = place[n];
+      out.devices.push_back(std::move(d));
+    }
+  }
+  return out;
+}
+
 Circuit hidden(const Circuit& inner, const std::vector<Circuit>& others, std::size_t devices, Random& random) {
   Circuit around = random.pick(others);
   while (around.devices.size() < devices) around = embedded(random.pick(others), around, random);

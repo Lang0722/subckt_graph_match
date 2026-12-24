@@ -2,6 +2,7 @@
 // let the matcher skip pairs really hold?
 #include <algorithm>
 #include <functional>
+#include <numeric>
 
 #include "check.h"
 #include "circuits.h"
@@ -162,14 +163,19 @@ TEST("alignment: finds the best one, as trying everything says") {
   Random random(11);
   int pairs = 0, optimal = 0, reordered = 0;
   int good_pairs = 0, optimal_good = 0;  // those that score enough to be listed
-  int other_orders = 0;
-  int there = 0, found = 0, not_there = 0, proven = 0;  // places that keep at least a given share
+  int other_orders = 0, two_weights = 0, rings = 0;
+  int there = 0, found = 0, not_there = 0, proven = 0, proven_apart = 0;  // places that keep at least a given share
   for (int test = 0; test < 4000; ++test) {
     std::vector<Circuit> circuits;
+    const bool apart = random.chance(0.1);  // two pieces that share nothing but supplies
     const auto fill = [&](CircuitBuilder& c, std::size_t devices) {
       const std::size_t nets = 3 + random.below(2);
-      const auto net = [&] { return "n" + std::to_string(random.below(nets)); };
       for (std::size_t k = 0; k < devices; ++k) {
+        const std::size_t piece = 2 + 2 * random.below(2);
+        const auto net = [&] {
+          const std::size_t n = !apart ? random.below(nets) : random.chance(0.3) ? random.below(2) : piece + random.below(2);
+          return "n" + std::to_string(n);
+        };
         const std::size_t kind = random.below(8);
         if (kind < 6) {
           c.device(kind < 4 ? "nmos" : "pmos", "m" + std::to_string(k), {net(), net(), net()});
@@ -178,12 +184,14 @@ TEST("alignment: finds the best one, as trying everything says") {
         }
       }
     };
+    const bool gates = !apart && random.chance(0.3);  // a pin counts less in an ordinary gate, so it can have two weights
     for (int k = 0; k < 2; ++k) {
       CircuitBuilder c("c");
-      c.port("n0", random.chance(0.7) ? Role::ground : Role::signal);
-      c.port("n1", random.chance(0.3) ? Role::power : Role::signal);
+      c.port("n0", gates || apart || random.chance(0.7) ? Role::ground : Role::signal);
+      c.port("n1", gates || apart || random.chance(0.3) ? Role::power : Role::signal);
       if (random.chance(0.5)) c.port("n2");
-      fill(c, 2 + random.below(3));
+      if (gates) c.device("nmos", "gn", {"n3", "n2", "n0"}).device("pmos", "gp", {"n3", "n2", "n1"});
+      fill(c, gates ? 1 + random.below(2) : apart ? 4 + random.below(2) : 2 + random.below(3));
       circuits.push_back(c.build());
     }
     if (random.chance(0.5)) {  // often the second one is a copy with one pin moved
@@ -191,7 +199,7 @@ TEST("alignment: finds the best one, as trying everything says") {
       Device& d = circuits[1].devices[random.below(circuits[1].devices.size())];
       d.pins[random.below(3)] = d.pins[random.below(3)];
     }
-    if (random.chance(0.4)) {  // and sometimes both have a series, with other gates or something else at an inner net
+    if (!apart && random.chance(0.4)) {  // and sometimes both have a series, with other gates or something else at an inner net
       const std::size_t length = random.chance(0.7) ? 2 : 3;
       for (Circuit& c : circuits) {
         const auto net = [&] { return static_cast<std::uint32_t>(random.below(3)); };
@@ -216,6 +224,16 @@ TEST("alignment: finds the best one, as trying everything says") {
     std::vector<Prepared> all_e, all_c;  // the order in a series says nothing, so the best one counts
     for (const Circuit& drawing : all_drawings(circuits[0], options)) all_e.push_back(prepare(clean_up(drawing, options)));
     for (const Circuit& drawing : all_drawings(circuits[1], options)) all_c.push_back(prepare(clean_up(drawing, options)));
+    // But in a ring that nothing else touches, it depends on the order what can be merged.
+    const auto same_totals = [](const std::vector<Prepared>& all) {
+      return std::all_of(all.begin(), all.end(), [&](const Prepared& p) {
+        return std::abs(p.views[0].total - all[0].views[0].total) + std::abs(p.views[1].total - all[0].views[1].total) < 1e-9;
+      });
+    };
+    if (!same_totals(all_e) || !same_totals(all_c)) {
+      ++rings;
+      continue;
+    }
     for (const int v : {0, 1}) {
       const View &x = e.views[v], &y = c.views[v];
       if (x.total <= 0 || y.total <= 0) continue;
@@ -223,13 +241,13 @@ TEST("alignment: finds the best one, as trying everything says") {
       const auto best_of_all = [&](const Count& count) {
         double best = 0;
         for (const Prepared& e2 : all_e) {
-          CHECK(std::abs(e2.views[v].total - x.total) < 1e-9);
           for (const Prepared& c2 : all_c) best = std::max(best, best_possible(e2.views[v], c2.views[v], count));
         }
         return best;
       };
       const Scale fair = fair_scale(x, y);
       const double best = best_of_all(on(fair)), best_e = best_of_all(on(kAsInE)), most_outside = best_possible(x, y, outside);
+      two_weights += std::abs(best_e - best) > 1e-9;
       reordered += best > best_possible(x, y, on(fair)) + 1e-9;
       CHECK(quick_bound(x, y, fair) > best - 1e-9 && close_bound(x, y, fair) > best - 1e-9, about);
       CHECK(quick_bound(x, y, kAsInE) > best_e - 1e-9 && close_bound(x, y, kAsInE) > best_e - 1e-9, about);
@@ -274,14 +292,18 @@ TEST("alignment: finds the best one, as trying everything says") {
         } else {
           ++not_there;
           proven += !possible;
+          proven_apart += !possible && apart;
         }
       }
     }
   }
   CHECK(found > 0.995 * there && there > 3000, std::to_string(found) + " of " + std::to_string(there) + " places found");
   CHECK(proven > 0.5 * not_there, std::to_string(proven) + " of " + std::to_string(not_there) + " proven not to be there");
-  CHECK(pairs > 4000 && reordered > 100 && other_orders > 100,
-        std::to_string(pairs) + " " + std::to_string(reordered) + " " + std::to_string(other_orders));
+  CHECK(proven_apart > 100, std::to_string(proven_apart));
+  CHECK(pairs > 4000 && reordered > 100 && other_orders > 100 && two_weights > 500,
+        std::to_string(pairs) + " " + std::to_string(reordered) + " " + std::to_string(other_orders) + " " +
+            std::to_string(two_weights));
+  CHECK(rings < 100, std::to_string(rings));
   CHECK(optimal > 0.995 * pairs, std::to_string(optimal) + " of " + std::to_string(pairs) + " are the best ones");
   CHECK(optimal_good > 0.997 * good_pairs && good_pairs > 1000,
         std::to_string(optimal_good) + " of " + std::to_string(good_pairs) + " good ones are the best ones");
@@ -341,6 +363,7 @@ TEST("alignment: scores of real circuits are what their maps keep, and within th
   for (const Prepared& e : examples) {
     for (const Prepared& c : others) {
       const std::string about = e.circuit.source->name + " and " + c.circuit.source->name;
+      double score = 0;
       for (const int v : {0, 1}) {
         const View &x = e.views[v], &y = c.views[v];
         const Scale fair = fair_scale(x, y), in_c{0, 1};
@@ -356,9 +379,64 @@ TEST("alignment: scores of real circuits are what their maps keep, and within th
         CHECK(a.kept <= std::min(quick_bound(x, y, fair), close_bound(x, y, fair)) + 1e-9, about);
         CHECK(a.kept_e <= std::min(quick_bound(x, y, kAsInE), close_bound(x, y, kAsInE)) + 1e-9, about);
         CHECK(there.outside <= std::min(quick_outside_bound(x, y), close_outside_bound(x, y)) + 1e-9, about);
+        score = std::max(score, 50 * there.all_e / x.total + 50 * there.all_c / y.total);
+      }
+      Scoring scoring(e, c);
+      scoring.search(2, 2);
+      CHECK(std::abs(scoring.score() - score) < 1e-9, about);
+      if (score == 0) continue;
+      const Limit limit = scoring.limit(), quick = quick_limit(e, c);
+      const Finding finding = scoring.finding();
+      for (const Limit& most : {limit, quick}) {
+        CHECK(score <= most.score + 1e-9 && finding.coverage <= most.coverage + 1e-9, about);
+        CHECK(finding.shared <= most.shared + 1e-9, about);
       }
     }
   }
+}
+
+TEST("alignment: the bound for groups of equal nets is the one for all nets one by one") {
+  Random random(5);
+  // Gates and single transistors on a few nets, with two supplies of each kind. A pin counts less in a gate, so two nets
+  // can have as many pins with other weights, or other pins with the same weight.
+  const auto mixture = [&] {
+    CircuitBuilder c("c");
+    for (const char* name : {"vdd", "vddh"}) c.port(name, Role::power);
+    for (const char* name : {"vss", "vssl"}) c.port(name, Role::ground);
+    for (std::size_t k = 5 + random.below(10); k > 0; --k) {
+      const auto net = [&] { return "n" + std::to_string(random.below(6)); };
+      const std::string id = std::to_string(k), power = random.chance(0.5) ? "vdd" : "vddh", ground = random.chance(0.5) ? "vss" : "vssl";
+      const std::string a = net(), b = net(), z = "z" + id;
+      if (random.chance(0.4)) {
+        c.device(random.chance(0.5) ? "nmos" : "pmos", "m" + id, {random.chance(0.4) ? ground : net(), a, random.chance(0.4) ? power : z});
+      } else if (random.chance(0.5) || a == b) {
+        c.device("pmos", "mp" + id, {z, a, power}).device("nmos", "mn" + id, {z, a, ground});
+      } else {
+        c.device("pmos", "mp" + id, {z, a, power}).device("pmos", "mq" + id, {z, b, power});
+        c.device("nmos", "mn" + id, {z, a, "i" + id}).device("nmos", "mo" + id, {"i" + id, b, ground});
+      }
+    }
+    return prepare(clean_up(c.build(), Options()));
+  };
+  int fewer_groups = 0;
+  for (int test = 0; test < 400; ++test) {
+    const Prepared e = mixture(), c = mixture();
+    const View &x = e.views[1], &y = c.views[1];  // without stacks, so nets are all there is
+    if (x.total <= 0 || y.total <= 0) continue;
+    fewer_groups += x.profiles.size() < x.net_count();
+    for (const Scale& scale : {fair_scale(x, y), kAsInE}) {
+      const std::vector<double> most = bound_per_net(x, y, scale);
+      std::vector<double> best_e(x.net_count(), 0), best_c(y.net_count(), 0);
+      for (std::size_t at = 0; at < most.size(); ++at) {
+        double &row = best_e[at / y.net_count()], &column = best_c[at % y.net_count()];
+        row = std::max(row, most[at]);
+        column = std::max(column, most[at]);
+      }
+      const auto sum = [](const std::vector<double>& v) { return std::accumulate(v.begin(), v.end(), 0.0); };
+      CHECK(std::abs(close_bound(x, y, scale) - std::min(sum(best_e), sum(best_c))) < 1e-9, "test " + std::to_string(test));
+    }
+  }
+  CHECK(fewer_groups > 200);
 }
 
 TEST("alignment: finds a changed example in a large circuit") {
@@ -384,7 +462,8 @@ TEST("alignment: finds a changed example in a large circuit") {
       ++tried;
       Aligner aligner(x, y, fair_scale(x, y));
       CHECK(aligner.search_places(least, 100'000), large.name);
-      const bool good = aligner.best().kept_e > kept - 1e-6;
+      Scoring scoring(e, c);
+      const bool good = aligner.best().kept_e > kept - 1e-6 && scoring.search_places(least / x.total, 30);
       found += good;
       if (!good) missed += " " + example.name;
     }

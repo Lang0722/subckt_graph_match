@@ -71,6 +71,10 @@ bool is_supply(const sgm::Net& net);
 sgm::Circuit embedded(const sgm::Circuit& inner, const sgm::Circuit& around, Random& random,
                       std::vector<std::uint32_t>* number = nullptr);
 
+/// Several circuits in one that share nothing but the supplies. The names of the first one's nets and devices begin with
+/// "p1_", and so on.
+sgm::Circuit side_by_side(const std::vector<sgm::Circuit>& parts);
+
 /// The circuit somewhere among random `others`, with at least this many devices around it.
 sgm::Circuit hidden(const sgm::Circuit& inner, const std::vector<sgm::Circuit>& others, std::size_t devices, Random& random);
 

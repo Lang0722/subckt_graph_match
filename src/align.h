@@ -41,6 +41,10 @@ class Aligner {
   /// anchor can be, for all that its pins say, is a start, after the most promising places of all other items. So whatever
   /// keeps that much has at least one pair of items in common with a start. Returns false if there is no such place. That is
   /// a proof.
+  ///
+  /// From a start, the maps only grow along the wiring. An example can consist of circuits that share nothing but supplies,
+  /// or the only net between two parts of it is cut in the copy. So if no place keeps enough, the search goes on elsewhere
+  /// from the best ones.
   bool search_places(double least, std::size_t max_starts);
 
   const Alignment& best() const { return best_; }

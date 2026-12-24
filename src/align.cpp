@@ -866,7 +866,7 @@ bool Aligner::search_places(double least, std::size_t max_starts) {
       ++added;
     }
   }
-  std::vector<Offer> heap;
+  std::vector<Offer> heap, found;
   for (const Place& place : starts) {
     if (max_starts == 0 || is_best_possible()) break;
     if (seed_used_[place.i * items_c_ + place.j]) continue;
@@ -877,7 +877,21 @@ bool Aligner::search_places(double least, std::size_t max_starts) {
     grow(heap, false);
     pair_series();
     count_votes();
-    if (kept().in_e >= least - kReach * e_.total && polish().in_e >= least - kRound) use_up();
+    found.push_back({kept().in_e, place.i, place.j});
+    if (found.back().value >= least - kReach * e_.total && polish().in_e >= least - kRound) use_up();
+  }
+
+  // What hangs together only by supplies, or by a net that is cut in the copy, is not reached along the wiring. So grow
+  // again from the best places, and then go on elsewhere.
+  if (best_.kept_e < least - kRound) {
+    std::sort(found.begin(), found.end(), [](const Offer& x, const Offer& y) { return y < x; });
+    if (found.size() > kBest) found.erase(found.begin() + kBest, found.end());
+    for (const Offer& place : found) {
+      clear();
+      heap.assign(1, {promise(place.i, place.j, nullptr), place.i, place.j});
+      grow(heap, true);
+      polish();
+    }
   }
   put_in_order(best_order_);
   return true;

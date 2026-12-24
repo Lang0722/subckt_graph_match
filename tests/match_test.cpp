@@ -313,6 +313,20 @@ TEST("rating: likenesses, counted by hand") {
   }
 }
 
+TEST("rating: a small likeness has to be a clear one") {
+  // Three of four connections, in a ring.
+  const Circuit example = drawn("example", "a", {"box1 a b", "box2 b c", "box3 c a", "box4 a"});
+  const Circuit candidate = drawn("candidate", "a", {"box1 a b", "box2 b c", "box3 c a", "box5 b"});
+  for (const auto& [evidence, listed] : {std::pair(5.0, true), std::pair(7.4, true), std::pair(7.6, false)}) {
+    Options options;
+    options.evidence = evidence;
+    const Result r = matcher_for({example}, options).match(candidate);
+    const std::string about = std::to_string(evidence) + ": " + gist(r);
+    CHECK(r.status == (listed ? Status::review : Status::no_match) && r.matches.size() == (listed ? 1u : 0u), about);
+    for (const Match& m : r.matches) CHECK(m.verdict == Verdict::similar && m.score == 75 && m.shared == 3, about);
+  }
+}
+
 TEST("rating: a gate is recognised whichever transistor it lacks") {
   struct Gate {
     std::string name, pins;
@@ -678,6 +692,15 @@ TEST("function: a note says so if two inputs have to be opposite") {
   CHECK_EQUAL(note(matcher_for({two_pins}).match(one_pin)), "inputs of the example are always opposite: s and t");
   CHECK_EQUAL(note(matcher_for({one_pin}).match(drawn("other names", "a t b s z vdd vss", gates))),
               "inputs of the candidate are always opposite: t and s");
+
+  // Two of them in a row, for four inputs. The second pair has its names the other way round.
+  const std::vector<std::string> row{"nmos a s0 m", "pmos a s0b m", "nmos b s0b m", "pmos b s0 m", "nmos m s1 n", "pmos m s1b n",
+                                     "nmos c s1b n", "pmos c s1 n", "pmos z n vdd", "nmos z n vss"};
+  more = row;
+  more.insert(more.end(), {"pmos s0b s0 vdd", "nmos s0b s0 vss", "pmos s1b s1 vdd", "nmos s1b s1 vss"});
+  CHECK_EQUAL(note(matcher_for({drawn("two pins", "a b c s0 s1 z vdd vss", more)})
+                       .match(drawn("four pins", "a b c s1b s0b s0 s1 z vdd vss", row))),
+              "inputs of the candidate are always opposite: s1b and s1, s0b and s0");
 
   // Without one of its transistors, the output of this gate floats if only b is high. If a and c are opposite, that never
   // happens. Then it is a NOR of b and c.
