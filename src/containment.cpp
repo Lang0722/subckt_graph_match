@@ -1,75 +1,26 @@
 #include "containment.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <utility>
+
+#include "hash.h"
 
 namespace sgm {
 namespace {
 
 using Link = ProofGraph::Link;
 
-class InsideSearch {
+/// What a place of the pattern has to look like.
+class Rules {
  public:
-  InsideSearch(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::size_t max_work)
-      : p_(pattern),
-        t_(target),
-        free_(freedom),
-        nodes_(static_cast<Node>(pattern.graph.size())),
-        work_left_(max_work),
-        place_(nodes_, kNone),
-        level_of_(nodes_, kNone),
-        owner_(target.graph.size(), kNone),
-        list_(nodes_),
-        weight_(nodes_, 1) {}
+  Rules(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom)
+      : p_(pattern), t_(target), free_(freedom), nodes_(static_cast<Node>(pattern.graph.size())) {}
 
-  Answer run(std::vector<Node>& map) {
-    // The start is the device with the fewest places.
-    Node start = kNone;
-    std::vector<Node> places;
-    for (Node v = p_.nets; v < nodes_; ++v) {
-      std::vector<Node> now;
-      const auto [first, last] = t_.with_label(p_.graph.label[v]);
-      for (const Node* u = first; u != last; ++u) {
-        if (fits(v, *u) && surroundings_fit(v, *u)) now.push_back(*u);
-      }
-      if (now.empty()) return Answer::no;
-      if (start != kNone && now.size() >= places.size()) continue;
-      start = v;
-      places = std::move(now);
-    }
-    // Most places are ruled out within a few steps, but some take long. The rest does not wait for these.
-    for (std::size_t limit = 50 * nodes_;; limit *= 8) {
-      std::vector<Node> undecided;
-      for (const Node u : places) {
-        const Answer answer = search(start, u, std::min(limit, work_left_));
-        if (answer == Answer::yes) {
-          map = place_;
-          return is_correct() ? Answer::yes : Answer::unknown;  // it always is
-        }
-        if (answer == Answer::unknown) undecided.push_back(u);
-      }
-      if (undecided.empty()) return Answer::no;
-      if (work_left_ == 0) return Answer::unknown;
-      places = std::move(undecided);
-    }
-  }
-
- private:
-  /// The places that are left for a node: a range of pool_. Only nodes next to something that is placed have a list.
-  struct List {
-    std::uint32_t first = 0, size = kNone;
-    bool exists() const { return size != kNone; }
-  };
-  struct Level {
-    Node node;
-    std::uint32_t next;                // the next entry of its list that will be tried
-    std::uint32_t trail, pool;         // sizes before the current entry was placed
-    std::vector<std::uint64_t> blame;  // levels that have to do with the failure of the entries so far
-  };
-
+ protected:
   bool is_net(Node v) const { return v < p_.nets; }
 
-  // -- what a single node says ------------------------------------------------------------------------------------------
-
+  /// Can v be u, for all that these two nodes alone tell?
   bool fits(Node v, Node u) const {
     if (!is_net(v)) {
       if (p_.graph.label[v] != t_.graph.label[u] || p_.link_count(v) != t_.link_count(u)) return false;
@@ -92,6 +43,102 @@ class InsideSearch {
     }
     return true;
   }
+
+  /// May both nodes be in the same place?
+  bool may_share(Node v, Node w) const { return free_.ties && is_net(v) && is_net(w) && p_.open[v] && p_.open[w]; }
+
+  bool is_correct(const std::vector<Node>& place) const {
+    std::vector<Node> user(t_.graph.size(), kNone);
+    for (Node v = 0; v < nodes_; ++v) {
+      const Node u = place[v];
+      if (u == kNone || !fits(v, u)) return false;
+      if (user[u] != kNone && !may_share(v, user[u])) return false;
+      user[u] = v;
+      if (is_net(v)) continue;
+      const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
+      std::vector<std::pair<std::uint64_t, Node>> want, have;
+      for (std::size_t i = 0; i < p_.link_count(v); ++i) {
+        want.emplace_back(p[i].key, place[p[i].to]);
+        have.emplace_back(t[i].key, t[i].to);
+      }
+      std::sort(want.begin(), want.end());
+      std::sort(have.begin(), have.end());
+      if (want != have) return false;
+    }
+    return true;
+  }
+
+  static std::pair<const Link*, const Link*> with_key(const Link* first, const Link* last, std::uint64_t key) {
+    struct Less {
+      bool operator()(const Link& x, std::uint64_t k) const { return x.key < k; }
+      bool operator()(std::uint64_t k, const Link& x) const { return k < x.key; }
+    };
+    return std::equal_range(first, last, key, Less());
+  }
+
+  const ProofGraph& p_;
+  const ProofGraph& t_;
+  const Freedom free_;
+  const Node nodes_;
+};
+
+// -- the quick search -------------------------------------------------------------------------------------------------
+
+class QuickSearch : private Rules {
+ public:
+  QuickSearch(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::size_t max_work)
+      : Rules(pattern, target, freedom),
+        work_left_(max_work),
+        place_(nodes_, kNone),
+        level_of_(nodes_, kNone),
+        owner_(target.graph.size(), kNone),
+        list_(nodes_),
+        weight_(nodes_, 1) {}
+
+  /// If the answer is `unknown`, `start` has one of these places or none.
+  Answer run(std::vector<Node>& map, Node& start, std::vector<Node>& places) {
+    // The start is the device with the fewest places.
+    start = kNone;
+    for (Node v = p_.nets; v < nodes_; ++v) {
+      std::vector<Node> now;
+      const auto [first, last] = t_.with_label(p_.graph.label[v]);
+      for (const Node* u = first; u != last; ++u) {
+        if (fits(v, *u) && surroundings_fit(v, *u)) now.push_back(*u);
+      }
+      if (now.empty()) return Answer::no;
+      if (start != kNone && now.size() >= places.size()) continue;
+      start = v;
+      places = std::move(now);
+    }
+    // Most places are ruled out within a few steps, but some take long. The rest does not wait for these.
+    for (std::size_t limit = 50 * nodes_;; limit *= 8) {
+      std::vector<Node> undecided;
+      for (const Node u : places) {
+        const Answer answer = search(start, u, std::min(limit, work_left_));
+        if (answer == Answer::yes) {
+          map = place_;
+          return is_correct(map) ? Answer::yes : Answer::unknown;  // it always is
+        }
+        if (answer == Answer::unknown) undecided.push_back(u);
+      }
+      if (undecided.empty()) return Answer::no;
+      places = std::move(undecided);
+      if (work_left_ == 0) return Answer::unknown;
+    }
+  }
+
+ private:
+  /// The places that are left for a node: a range of pool_. Only nodes next to something that is placed have a list.
+  struct List {
+    std::uint32_t first = 0, size = kNone;
+    bool exists() const { return size != kNone; }
+  };
+  struct Level {
+    Node node;
+    std::uint32_t next;                // the next entry of its list that will be tried
+    std::uint32_t trail, pool;         // sizes before the current entry was placed
+    std::vector<std::uint64_t> blame;  // levels that have to do with the failure of the entries so far
+  };
 
   /// Is there a partner for each neighbour of this device?
   bool surroundings_fit(Node v, Node u) const {
@@ -221,14 +268,6 @@ class InsideSearch {
       }
     }
     return true;
-  }
-
-  static std::pair<const Link*, const Link*> with_key(const Link* first, const Link* last, std::uint64_t key) {
-    struct Less {
-      bool operator()(const Link& x, std::uint64_t k) const { return x.key < k; }
-      bool operator()(std::uint64_t k, const Link& x) const { return k < x.key; }
-    };
-    return std::equal_range(first, last, key, Less());
   }
 
   void add_devices(Node d, const Link* first, const Link* last) {
@@ -362,7 +401,7 @@ class InsideSearch {
         spend(1);
         const Node u = pool_[list_[v].first + level.next++];
         const Node other = owner_[u];
-        if (other != kNone && !(free_.ties && is_net(v) && p_.open[v] && p_.open[other])) {
+        if (other != kNone && !may_share(v, other)) {
           blame(level.blame, other);
           continue;
         }
@@ -398,34 +437,8 @@ class InsideSearch {
     }
   }
 
-  bool is_correct() const {
-    std::vector<Node> user(t_.graph.size(), kNone);
-    for (Node v = 0; v < nodes_; ++v) {
-      const Node u = place_[v];
-      if (u == kNone || !fits(v, u)) return false;
-      const bool shared = free_.ties && is_net(v) && p_.open[v];
-      if (user[u] != kNone && !(shared && p_.open[user[u]])) return false;
-      user[u] = v;
-      if (is_net(v)) continue;
-      const Link *const p = p_.links_begin(v), *const t = t_.links_begin(u);
-      std::vector<std::pair<std::uint64_t, Node>> want, have;
-      for (std::size_t i = 0; i < p_.link_count(v); ++i) {
-        want.emplace_back(p[i].key, place_[p[i].to]);
-        have.emplace_back(t[i].key, t[i].to);
-      }
-      std::sort(want.begin(), want.end());
-      std::sort(have.begin(), have.end());
-      if (want != have) return false;
-    }
-    return true;
-  }
-
   static constexpr std::ptrdiff_t kFew = 64;
 
-  const ProofGraph& p_;
-  const ProofGraph& t_;
-  const Freedom free_;
-  const Node nodes_;
   std::size_t work_left_, limit_ = 0;
 
   std::vector<Node> place_;               // node of the pattern -> node of the target
@@ -440,6 +453,315 @@ class InsideSearch {
   std::size_t depth_ = 0;
 };
 
+// -- the thorough search ----------------------------------------------------------------------------------------------
+
+class ThoroughSearch : private Rules {
+ public:
+  ThoroughSearch(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::size_t max_work)
+      : Rules(pattern, target, freedom),
+        words_((target.graph.size() + 63) / 64),
+        work_left_(max_work),
+        size_(nodes_, 0),
+        weight_(nodes_, 1),
+        is_late_(nodes_, 0) {}
+
+  /// It is known that `start` has one of the given places, if there is an answer at all.
+  Answer run(Node start, const std::vector<Node>& places, std::vector<Node>& map) {
+    if (nodes_ * words_ > kMostMemory) return Answer::unknown;
+    possible_.assign(nodes_ * words_, 0);
+    for (Node v = 0; v < nodes_; ++v) {
+      const auto [first, last] = t_.with_label(p_.graph.label[v]);
+      if (v == start) {
+        for (const Node u : places) allow(v, u);
+      } else if (is_net(v)) {
+        for (Node u = 0; u < t_.nets; ++u) allow(v, u);
+      } else {
+        for (const Node* u = first; u != last; ++u) allow(v, *u);
+      }
+      if (size_[v] == 0) return Answer::no;
+      if (size_[v] == 1) single_.push_back(v);
+    }
+    std::size_t most = 0;
+    for (Node u = 0; u < t_.graph.size(); ++u) most = std::max(most, t_.link_count(u));
+    taken_by_.assign(most, kNone);
+    seen_.assign(most, 0);
+    for (Node v = 0; v < nodes_; ++v) look_around(v);
+
+    struct Level {
+      Node node, place;
+      std::size_t trail;
+    };
+    std::vector<Level> levels;
+    bool good = propagate();
+    for (;;) {
+      if (work_left_ == 0) return Answer::unknown;
+      if (!good) {  // the latest decision was wrong, and it would be for every node that looks the same
+        if (levels.empty()) return Answer::no;
+        const Level wrong = levels.back();
+        levels.pop_back();
+        undo(wrong.trail);
+        for (const Node v : interchangeable_with(wrong.node)) {
+          if (has(v, wrong.place)) remove(v, wrong.place);
+        }
+      } else {
+        const Node v = choose();
+        if (v == kNone) break;
+        const Node u = first_place(v);
+        levels.push_back({v, u, trail_.size()});
+        for_each_place(v, [&](Node x) {
+          if (x != u) remove(v, x);
+        });
+      }
+      good = propagate();
+    }
+    map.resize(nodes_);
+    for (Node v = 0; v < nodes_; ++v) map[v] = first_place(v);
+    return is_correct(map) ? Answer::yes : Answer::unknown;  // it always is
+  }
+
+ private:
+  using Word = std::uint64_t;
+
+  // -- the sets of possible places --------------------------------------------------------------------------------------
+
+  bool has(Node v, Node u) const { return (possible_[v * words_ + u / 64] >> (u % 64) & 1) != 0; }
+  void allow(Node v, Node u) {
+    if (!fits(v, u)) return;
+    possible_[v * words_ + u / 64] |= Word{1} << (u % 64);
+    ++size_[v];
+  }
+  void remove(Node v, Node u) {
+    possible_[v * words_ + u / 64] &= ~(Word{1} << (u % 64));
+    trail_.emplace_back(v, u);
+    if (--size_[v] == 1) single_.push_back(v);
+    if (size_[v] > 0) return;
+    stuck_ = true;
+    ++weight_[v];
+  }
+  void undo(std::size_t trail) {
+    for (; trail_.size() > trail; trail_.pop_back()) {
+      const auto [v, u] = trail_.back();
+      possible_[v * words_ + u / 64] |= Word{1} << (u % 64);
+      ++size_[v];
+    }
+    news_ = trail;
+  }
+  /// f may remove places.
+  template <class F>
+  void for_each_place(Node v, F&& f) const {
+    for (std::size_t w = 0; w < words_; ++w) {
+      const auto first = static_cast<Node>(w * 64);
+      Word left = possible_[v * words_ + w];
+      for (Node u = first; left != 0; ++u, left >>= 1) {
+        if ((left & 0xff) == 0) {
+          left >>= 7;
+          u += 7;
+        } else if ((left & 1) != 0) {
+          f(u);
+        }
+      }
+    }
+  }
+  Node first_place(Node v) const {
+    std::size_t w = 0;
+    while (possible_[v * words_ + w] == 0) ++w;
+    auto u = static_cast<Node>(w * 64);
+    while (!has(v, u)) ++u;
+    return u;
+  }
+
+  // -- what follows from them -------------------------------------------------------------------------------------------
+
+  void spend(std::size_t work) { work_left_ -= std::min(work_left_, work); }
+
+  /// Can all pins of v be matched with pins of u, each with one of its own, so that the neighbours are possible?
+  bool is_supported(Node v, Node u) {
+    const Link *i = p_.links_begin(v), *const i_end = p_.links_end(v);
+    const Link *j = t_.links_begin(u), *const j_end = t_.links_end(u);
+    while (i != i_end) {
+      const Link* const first = i;
+      while (i != i_end && i->key == first->key) ++i;
+      const auto [from, to] = with_key(j, j_end, first->key);
+      if (!can_match(first, i, from, to)) return false;
+      j = to;
+    }
+    return true;
+  }
+
+  bool can_match(const Link* first, const Link* last, const Link* from, const Link* to) {
+    const auto size = static_cast<std::size_t>(last - first), all = static_cast<std::size_t>(to - from);
+    if (all < size) return false;
+    // Who has at least as many choices as there are pins finds one in any case. Only the others can get into each other's way.
+    choices_.clear();
+    rows_.clear();
+    for (const Link* i = first; i != last; ++i) {
+      const std::size_t begin = choices_.size();
+      const auto add = [&](const Link* j) { choices_.push_back(static_cast<std::uint32_t>(j - from)); };
+      if (all <= words_) {
+        const Link* j = from;
+        for (; j != to && choices_.size() < begin + size; ++j) {
+          if (has(i->to, j->to)) add(j);
+        }
+        spend(static_cast<std::size_t>(j - from));
+      } else {
+        spend(words_ + size_[i->to]);
+        for_each_place(i->to, [&](Node u) {
+          if (choices_.size() >= begin + size) return;
+          const Link* j = std::lower_bound(from, to, u, [](const Link& x, Node node) { return x.to < node; });
+          for (; j != to && j->to == u; ++j) add(j);
+        });
+      }
+      const std::size_t found = choices_.size() - begin;
+      if (found == 0) return false;
+      if (found >= size) {
+        choices_.resize(begin);
+      } else {
+        rows_.emplace_back(static_cast<std::uint32_t>(begin), static_cast<std::uint32_t>(choices_.size()));
+      }
+    }
+    bool good = true;
+    for (std::uint32_t row = 0; good && row < rows_.size(); ++row) {
+      ++round_;
+      good = settle(row);
+    }
+    for (const std::uint32_t c : choices_) taken_by_[c] = kNone;
+    return good;
+  }
+
+  /// Finds a pin for this row. Rows that have one already may have to move to another one.
+  bool settle(std::uint32_t row) {
+    for (std::uint32_t k = rows_[row].first; k < rows_[row].second; ++k) {
+      const std::uint32_t c = choices_[k];
+      spend(1);
+      if (seen_[c] == round_) continue;
+      seen_[c] = round_;
+      if (taken_by_[c] != kNone && !settle(taken_by_[c])) continue;
+      taken_by_[c] = row;
+      return true;
+    }
+    return false;
+  }
+
+  void look_around(Node v) {
+    for_each_place(v, [&](Node u) {
+      if (!is_supported(v, u)) remove(v, u);
+    });
+  }
+
+  /// Takes away what has become impossible, until nothing changes. False if a node has no place left.
+  bool propagate() {
+    while (!stuck_ && work_left_ > 0) {
+      if (!single_.empty()) {
+        const Node v = single_.back();
+        single_.pop_back();
+        if (size_[v] != 1) continue;
+        const Node u = first_place(v);
+        spend(nodes_);
+        for (Node w = is_net(v) ? 0 : p_.nets; w < (is_net(v) ? p_.nets : nodes_); ++w) {
+          if (w != v && has(w, u) && !may_share(v, w)) remove(w, u);
+        }
+      } else if (news_ < trail_.size()) {
+        const auto [v, u] = trail_[news_++];
+        ask_neighbours(v, u);
+      } else if (!late_.empty()) {
+        const Node v = late_.back();
+        late_.pop_back();
+        is_late_[v] = 0;
+        look_around(v);
+      } else {
+        return true;
+      }
+    }
+    const bool good = !stuck_;
+    stuck_ = false;
+    single_.clear();
+    for (const Node v : late_) is_late_[v] = 0;
+    late_.clear();
+    return good;
+  }
+
+  /// v cannot be u any more. Who relied on that?
+  void ask_neighbours(Node v, Node u) {
+    const Link* const begin = p_.links_begin(v);
+    for (const Link* i = begin; i != p_.links_end(v); ++i) {
+      const Node w = i->to;
+      if (i != begin && i[-1].to == w && i[-1].key == i->key) continue;
+      if (is_net(w) && p_.link_count(w) > kMany) {  // so many neighbours that it is better to wait for all the news
+        if (!is_late_[w]) late_.push_back(w);
+        is_late_[w] = 1;
+        continue;
+      }
+      const auto [from, to] = with_key(t_.links_begin(u), t_.links_end(u), i->key);
+      spend(static_cast<std::size_t>(to - from));
+      for (const Link* j = from; j != to; ++j) {
+        if (has(w, j->to) && !is_supported(w, j->to)) remove(w, j->to);
+      }
+    }
+  }
+
+  // -- decisions --------------------------------------------------------------------------------------------------------
+
+  Node choose() const {
+    Node best = kNone;
+    double least = 0;
+    for (Node v = 0; v < nodes_; ++v) {
+      if (size_[v] < 2) continue;
+      const double now = size_[v] / weight_[v];
+      if (best != kNone && now >= least) continue;
+      best = v;
+      least = now;
+    }
+    return best;
+  }
+
+  /// The nodes that a symmetry of the pattern exchanges for v, among them v. Only a symmetry that also keeps all sets of
+  /// possible places counts. Such a symmetry turns every place of the pattern into another one, so if v cannot be u, then
+  /// neither can any of these.
+  std::vector<Node> interchangeable_with(Node v) {
+    std::vector<Node> out{v};
+    const auto same_places = [&](Node w) {
+      const auto at = [&](Node x) { return possible_.begin() + static_cast<std::ptrdiff_t>(x * words_); };
+      return size_[v] == size_[w] && std::equal(at(v), at(v + 1), at(w));
+    };
+    bool alone = true;
+    for (Node w = 0; w < nodes_ && alone; ++w) alone = w == v || p_.graph.label[w] != p_.graph.label[v] || !same_places(w);
+    spend(nodes_);
+    if (alone) return out;
+    Graph graph = p_.graph;
+    for (Node w = 0; w < nodes_; ++w) {
+      std::uint64_t h = combine(graph.label[w], is_net(w) ? 2 + p_.open[w] : p_.in_gate[w]);
+      if (is_net(w)) h = combine(h, static_cast<std::uint64_t>(p_.role[w]));
+      for (std::size_t k = 0; k < words_; ++k) h = combine(h, possible_[w * words_ + k]);
+      graph.label[w] = h;
+    }
+    spend(nodes_ * words_ + graph.arcs.size());
+    const CanonicalOrder found = canonical_order(graph, {}, 100 * (graph.arcs.size() + nodes_));
+    for (Node w = 0; found.hash && w < nodes_; ++w) {
+      if (w != v && found.orbit[w] == found.orbit[v]) out.push_back(w);
+    }
+    return out;
+  }
+
+  static constexpr std::size_t kMostMemory = std::size_t{1} << 23;  // words
+  static constexpr std::size_t kMany = 12;
+
+  const std::size_t words_;
+  std::size_t work_left_;
+  std::vector<Word> possible_;               // [v * words_ ...] a bit for each node of the target
+  std::vector<std::uint32_t> size_;          // of each of these sets
+  std::vector<std::pair<Node, Node>> trail_;  // what was removed, in this order
+  std::size_t news_ = 0;                     // the first entry of trail_ that nobody has looked at
+  std::vector<Node> single_, late_;          // nodes that have one place left, and nodes that have to look around
+  std::vector<double> weight_;               // how often this node was the one without a place
+  std::vector<char> is_late_;
+  bool stuck_ = false;
+  // scratch for the matching
+  std::vector<std::uint32_t> choices_, taken_by_;
+  std::vector<std::pair<std::uint32_t, std::uint32_t>> rows_;  // of choices_
+  std::vector<std::size_t> seen_;
+  std::size_t round_ = 0;
+};
+
 }  // namespace
 
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
@@ -452,7 +774,12 @@ Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Fr
     map.clear();
     return Answer::yes;
   }
-  return InsideSearch(pattern, target, freedom, max_work).run(map);
+  const std::size_t quick = max_work / 50;
+  Node start = kNone;
+  std::vector<Node> places;
+  const Answer answer = QuickSearch(pattern, target, freedom, quick).run(map, start, places);
+  if (answer != Answer::unknown) return answer;
+  return ThoroughSearch(pattern, target, freedom, max_work - quick).run(start, places, map);
 }
 
 }  // namespace sgm

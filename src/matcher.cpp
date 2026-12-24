@@ -382,6 +382,56 @@ double size_agreement(const Finding& f, const Parts& e, const Parts& c) {
   return known > 0 ? sum / known : -1;
 }
 
+/// "a", "a, b" or "a, b, c, d and 3 more"
+std::string list_of(const std::vector<std::string>& names) {
+  constexpr std::size_t kMost = 4;
+  std::string text;
+  for (std::size_t i = 0; i < std::min(names.size(), kMost); ++i) text += (i > 0 ? ", " : "") + names[i];
+  return names.size() > kMost ? text + " and " + std::to_string(names.size() - kMost) + " more" : text;
+}
+
+/// Pins before internal nets, each in the order of the original circuit.
+std::uint32_t original_order(const Cleaned& circuit, NetId n) {
+  const CleanNet& net = circuit.nets[n];
+  return net.source + (net.port ? 0 : static_cast<std::uint32_t>(circuit.source->nets.size()));
+}
+
+/// If one circuit is inside the other: what is different there from a clean copy?
+std::vector<std::string> notes_about_place(const Finding& f, const Cleaned& e, const Cleaned& c) {
+  const bool flip = f.verdict == Verdict::part_of;
+  if (!flip && f.verdict != Verdict::contains) return {};
+  const Cleaned &small = flip ? c : e, &big = flip ? e : c;
+  const std::string of_small = flip ? "of the candidate" : "of the example", in_big = flip ? "in the example" : "in the candidate";
+  const auto earlier = [&](NetId x, NetId y) { return original_order(small, x) < original_order(small, y); };
+
+  std::map<NetId, std::vector<NetId>> placed;  // net of the big one -> nets of the small one
+  for (const auto& [x, y] : f.nets) placed[flip ? x : y].push_back(flip ? y : x);
+  using Remarks = std::vector<std::pair<NetId, std::string>>;
+  Remarks tied, at_supply, tapped;
+  for (auto& [there, nets] : placed) {
+    std::sort(nets.begin(), nets.end(), earlier);
+    std::string text = small.net_name(nets[0]);
+    for (std::size_t k = 1; k < nets.size(); ++k) text += " = " + small.net_name(nets[k]);
+    if (nets.size() > 1) tied.emplace_back(nets[0], text);
+    const bool all_signals = std::all_of(nets.begin(), nets.end(), [&](NetId n) { return small.nets[n].role == Role::signal; });
+    if (all_signals && big.nets[there].role != Role::signal) at_supply.emplace_back(nets[0], text + " = " + big.net_name(there));
+  }
+  for (const NetId n : f.tapped) tapped.emplace_back(n, small.net_name(n));
+
+  std::vector<std::string> out;
+  const auto add = [&](const std::string& what, Remarks& remarks) {
+    if (remarks.empty()) return;
+    std::sort(remarks.begin(), remarks.end(), [&](const auto& x, const auto& y) { return earlier(x.first, y.first); });
+    std::vector<std::string> texts;
+    for (const auto& [net, text] : remarks) texts.push_back(text);
+    out.push_back(what + ": " + list_of(texts));
+  };
+  add("pins " + of_small + " are tied together " + in_big, tied);
+  add("pins " + of_small + " are connected to a supply " + in_big, at_supply);
+  add("other devices are connected to inner nets " + of_small, tapped);
+  return out;
+}
+
 /// A list sorted by a number that belongs to each item.
 template <class T, class Key>
 std::vector<T> sorted_by(const std::vector<T>& list, Key&& key) {
@@ -487,10 +537,7 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
     m.shared = evidence(*r.entry);
     m.size_agreement = r.sizes;
     // Everything is listed in the order of the original circuit, pins before internal nets.
-    const auto net_e = [&](NetId n) {
-      const CleanNet& net = example.nets[n];
-      return net.source + (net.port ? 0 : static_cast<std::uint32_t>(example.source->nets.size()));
-    };
+    const auto net_e = [&](NetId n) { return original_order(example, n); };
     const auto device_e = [&](std::uint32_t part) { return devices_of(example, parts_e, part).front(); };
     const auto device_c = [&](std::uint32_t part) { return devices_of(cleaned, parts_c, part).front(); };
     if (r.twin != nullptr) {
@@ -521,6 +568,7 @@ Result Matcher::State::report(const Circuit& candidate, const Cleaned& cleaned, 
                           (w.gate ? ", the example would put it on " : ", the example would give ") + nets(w.want));
     }
     m.notes.insert(m.notes.end(), f.notes.begin(), f.notes.end());
+    for (std::string& note : notes_about_place(f, example, cleaned)) m.notes.push_back(std::move(note));
     out.matches.push_back(std::move(m));
   }
   return out;

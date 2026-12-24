@@ -4,10 +4,18 @@
 // of its own, so that all pins agree. That is what an instance of the pattern looks like after its hierarchy is gone.
 //
 // The problem has no known algorithm that is fast for every pair of graphs, so this is a search. It is complete: `no`
-// means that there is no place. It starts at the device of the pattern that has the fewest candidates and follows the
-// wiring, so that everything it looks at next is next to something that is already placed. When it gets stuck, it works
-// out which decisions are to blame and goes back to the latest of these. Everything decided since then had nothing to do
-// with it and is not tried again in other combinations (conflict-directed backjumping).
+// means that there is no place. There are two stages.
+//
+// The quick search answers nearly every question. It starts at the device of the pattern that has the fewest candidates
+// and follows the wiring, so that everything it looks at next is next to something that is already placed. When it gets
+// stuck, it works out which decisions are to blame and goes back to the latest of these. Everything decided since then had
+// nothing to do with it and is not tried again in other combinations (conflict-directed backjumping).
+//
+// What it cannot answer soon are questions of number, such as eight equal branches that share their nets, in a circuit
+// that has only seven of them, or an array with holes. It would try them in every order. The thorough search keeps the set
+// of possible places of every node instead. A place is only possible as long as all pins there can be matched with pins of
+// possible neighbours, each with one of its own. And what is refuted for one node is refuted for all nodes that a symmetry
+// of the pattern exchanges for it.
 #pragma once
 
 #include <cstddef>
@@ -26,8 +34,8 @@ struct Freedom {
 };
 
 /// Looks for a place of the pattern. On `yes`, map[v] is the partner of node v, checked pin by pin. `max_work` limits the
-/// number of candidates that are looked at.
+/// effort, roughly the number of pins that are looked at.
 Answer find_inside(const ProofGraph& pattern, const ProofGraph& target, const Freedom& freedom, std::vector<Node>& map,
-                   std::size_t max_work = 20'000'000);
+                   std::size_t max_work = 200'000'000);
 
 }  // namespace sgm
