@@ -202,6 +202,26 @@ TEST("clean-up: where accessories are the circuit, they stay") {
   CHECK_EQUAL(left_of(c.build()), "diode pad vdd size 1; diode vss pad size 1");
 }
 
+TEST("clean-up: a stack that never conducts goes as a whole or stays as a whole, however it is drawn") {
+  Nets gates{"a", "b", "vss"};
+  do {
+    const auto with_stack = [&](CircuitBuilder c) {
+      c.device("nmos", "s1", {"z", gates[0], "x"}).device("nmos", "s2", {"x", gates[1], "y"});
+      return c.device("nmos", "s3", {"y", gates[2], "vss"}).build();
+    };
+    CHECK_EQUAL(left_of(with_stack(with_inverter())), kInverter);
+    CircuitBuilder alone("stack");
+    alone.port("a").port("b").port("z").port("vss");
+    CHECK_EQUAL(left_of(with_stack(alone)),
+                "nmos vss-y gate " + gates[2] + "; nmos x-y gate " + gates[1] + "; nmos x-z gate " + gates[0]);
+    alone = CircuitBuilder("stack");  // what is left of it does not work without it, either
+    alone.port("a").port("b").port("z").port("vss").port("far").device("nmos", "m", {"far", "a", "z"});
+    const Circuit circuit = with_stack(alone);
+    const Cleaned clean = clean_up(circuit, Options{});
+    CHECK(clean.units.size() == 4 && clean.removed.empty() && clean.is_literal);
+  } while (std::next_permutation(gates.begin(), gates.end()));
+}
+
 TEST("clean-up: supplies by name, by well, by declaration") {
   const auto inverter = [](const char* power, const char* ground, bool wells) {
     CircuitBuilder c("inv");

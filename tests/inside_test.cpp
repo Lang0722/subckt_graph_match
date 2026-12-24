@@ -414,7 +414,15 @@ TEST("inside: a changed copy is found next to one that is switched off") {
   Circuit pump = from_library("pll_cp");
   const Circuit off = tied(tied(pump, "vdd", "upb"), "vss", "ibias");
   const Matcher matcher = matcher_for({pump});
-  Result r = matcher.match(off);
+  Result r = matcher.match(off);  // on its own, it is the circuit
+  CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains && r.matches[0].coverage == 1, gist(r));
+  Circuit next = off;  // next to something that works, it is not worth more than a note
+  const auto in = static_cast<std::uint32_t>(next.nets.size()), out = in + 1;
+  next.nets.push_back({"in", Role::signal, true});
+  next.nets.push_back({"out", Role::signal, true});
+  next.devices.push_back({"mn", "nmos", {out, in, net(off, "vss")}, 1});
+  next.devices.push_back({"mp", "pmos", {out, in, net(off, "vdd")}, 1});
+  r = matcher.match(next);
   CHECK(r.matches.empty() && !r.notes.empty() && r.notes.back() == "inside it, but too small or too common to be a match: pll_cp", gist(r));
 
   // The other one has a diode in place of a current mirror. It shares nothing with the first one but the supplies.

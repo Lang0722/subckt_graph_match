@@ -325,20 +325,16 @@ class Cleaner {
 
   void drop_dummies() {
     drop_dead_devices();
-    // Tied-off transistors, decaps and clamp diodes are accessories, but only next to a working circuit. In an ESD clamp
-    // or a decap cell they are the circuit.
-    std::vector<const char*> why(units_.size());
-    int working = 0;
-    for (std::size_t i = 0; i < units_.size(); ++i) {
-      why[i] = accessory(units_[i]);
-      const bool active = units_[i].behaviour == Behaviour::transistor || units_[i].pins.size() >= 3;
-      working += why[i] == nullptr && active;
-    }
-    if (working < 2 || std::all_of(why.begin(), why.end(), [](const char* w) { return w == nullptr; })) return;
+    // Tied-off transistors, decaps and clamp diodes are accessories, but only next to a circuit that works without them.
+    // In an ESD clamp or a decap cell they are the circuit.
+    if (std::none_of(units_.begin(), units_.end(), [&](const Raw& u) { return accessory(u) != nullptr; })) return;
+    const std::vector<Raw> all = units_;
+    const std::vector<std::pair<std::string, int>> before = out_.removed;
+    const bool was_literal = out_.is_literal;
     std::size_t kept = 0;
     for (std::size_t i = 0; i < units_.size(); ++i) {
-      if (why[i] != nullptr) {
-        removed(why[i]);
+      if (const char* const why = accessory(units_[i]); why != nullptr) {
+        removed(why);
       } else {
         if (kept != i) units_[kept] = std::move(units_[i]);
         ++kept;
@@ -346,6 +342,11 @@ class Cleaner {
     }
     units_.resize(kept);
     drop_dead_devices();
+    const auto works = [](const Raw& u) { return u.behaviour == Behaviour::transistor || u.pins.size() >= 3; };
+    if (std::count_if(units_.begin(), units_.end(), works) >= 2) return;
+    units_ = all;
+    out_.removed = before;
+    out_.is_literal = was_literal;
   }
 
   const char* accessory(const Unit& u) const {
