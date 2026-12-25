@@ -101,7 +101,7 @@ build/subckt_match --examples my_blocks.sp --candidates top.sp --only same same-
 ```
 
 lists the cells that are the same as an example, do the same, or contain it, and nothing else. All other candidates are
-left out, on the screen and in all files.
+left out, on the screen and in all files. Only those that could not be decided are kept, as REVIEW with a note.
 
 | Type | What it stands for | In a complete CSV or JSON file |
 |---|---|---|
@@ -113,9 +113,10 @@ left out, on the screen and in all files.
 | `similar` | a likeness | `verdict` is SIMILAR |
 | `swapped` | any of these ways to be wired, but with NMOS and PMOS exchanged. It counts as none of the others | `np_swapped` is yes, or true |
 
-`--except` takes all types but the ones that follow. The matches are always the same as in a complete run. So an example
-that is a mere gate, such as an inverter, is not listed for the cells that contain it, because nearly all of them do. If
-you leave out the last three types, it takes less time, because then no likenesses are searched for.
+`--except` takes all types but the ones that follow. The matches are always the same as in a complete run. Only `status`
+and `rank` can differ, because they tell about the matches that are listed. An example that is a mere gate, such as an
+inverter, is not listed for the cells that contain it, because nearly all of them do. If you leave out the last three
+types, it takes less time, because then no likenesses are searched for.
 
 In C++, set `options.only`, or tell the matches of a complete result apart with `is()`:
 
