@@ -143,11 +143,13 @@ Arguments parse_arguments(const std::vector<std::string>& words) {
   single["--effort"] = number(out.options.effort, 0, 1e6);
   single["--threads"] = number(out.options.threads, 0, 1024);
   std::vector<sgm::MatchType> only, except;
-  for (const auto& [name, list] : {std::pair("--only", &only), std::pair("--except", &except)}) {
-    several[name] = [list = list](const Values& items) {
-      for (const std::string& item : items) read_types(item, *list);
+  const auto types = [](std::vector<sgm::MatchType>& list) {
+    return [&list](const Values& items) {
+      for (const std::string& item : items) read_types(item, list);
     };
-  }
+  };
+  several["--only"] = types(only);
+  several["--except"] = types(except);
   single["--csv"] = text(out.csv);
   single["--json"] = text(out.json);
   single["--html"] = text(out.html);
