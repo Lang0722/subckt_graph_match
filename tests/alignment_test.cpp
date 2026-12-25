@@ -439,17 +439,68 @@ TEST("alignment: the bound for groups of equal nets is the one for all nets one 
   CHECK(fewer_groups > 200);
 }
 
+TEST("alignment: the best offers alone lead to the same maps as all offers") {
+  Random random(21);
+  const std::vector<Circuit> examples = check::library("examples"), library = check::whole_library();
+  int tried = 0, regular = 0;
+  for (int test = 0; test < 900; ++test) {
+    const Circuit& example = random.pick(examples);
+    const Circuit other = check::changed(random.chance(0.7) ? example : random.pick(library), random, 1 + test % 4);
+    Circuit candidate;
+    switch (test % 3) {
+      case 0: candidate = other; break;
+      case 1: candidate = check::hidden(other, library, random.between(30, 120), random); break;
+      default: {  // copies of one circuit, with a few nets in common
+        candidate = check::side_by_side(std::vector<Circuit>(random.between(2, 8), other));
+        for (std::size_t k = random.below(6); k > 0; --k) {
+          const auto net = [&] { return static_cast<std::uint32_t>(random.below(candidate.nets.size())); };
+          const std::uint32_t a = net(), b = net();
+          if (a == b || check::is_supply(candidate.nets[a]) || check::is_supply(candidate.nets[b])) continue;
+          candidate = check::with_nets_tied(candidate, a, b);
+        }
+      }
+    }
+    const Prepared e = prepare(clean_up(example, Options())), c = prepare(clean_up(candidate, Options()));
+    const std::size_t v = random.below(2);
+    const View &x = e.views[v], &y = c.views[v];
+    const auto has_several = [](const View& view, Role role) {
+      return std::count(view.role.begin(), view.role.end(), role) > 1;
+    };
+    if (x.items.empty() || y.items.empty() || has_several(x, Role::power) || has_several(x, Role::ground) ||
+        has_several(y, Role::power) || has_several(y, Role::ground)) {
+      continue;
+    }
+    ++tried;
+    regular += test % 3 == 2;
+    Aligner all(x, y, fair_scale(x, y), x.items.size() * y.items.size()), best(x, y, fair_scale(x, y), 0);
+    for (Aligner* const a : {&all, &best}) {
+      if (test % 2 == 0) a->search_places(0.4 * x.total, 20);
+      a->search(3, 20);
+    }
+    CHECK(all.best().net == best.best().net && all.best().item == best.best().item && all.best().kept == best.best().kept,
+          "test " + std::to_string(test) + ": " + std::to_string(all.best().kept) + " and " + std::to_string(best.best().kept));
+  }
+  CHECK(tried > 300 && regular > 100, std::to_string(tried) + " " + std::to_string(regular));
+}
+
 TEST("alignment: finds a changed example in a large circuit") {
   Random random(12);
   const Options options;
   const std::vector<Circuit> others = check::library("others");
-  int tried = 0, found = 0;
+  int tried = 0, found = 0, large_tables = 0;
   std::string missed;
   for (const Circuit& example : check::library("examples")) {
     const Prepared e = prepare(clean_up(example, options));
     for (int k = 0; k < 6; ++k) {
       const Circuit other = check::changed(example, random, 1 + k % 2);
-      const Circuit large = check::shuffled(check::hidden(other, others, 400, random), random);
+      Circuit large;
+      if (k < 3) {
+        large = check::hidden(other, others, 400, random);
+      } else {  // in a regular block, where nearly everything looks the same
+        const Circuit& cell = random.pick(others);
+        large = check::embedded(other, check::side_by_side(std::vector<Circuit>(1000 / cell.devices.size(), cell)), random);
+      }
+      large = check::shuffled(large, random);
       const Prepared alone = prepare(clean_up(other, options)), c = prepare(clean_up(large, options));
       const View &x = e.views[0], &y = c.views[0];
       const double least = 0.75 * x.total;
@@ -460,6 +511,7 @@ TEST("alignment: finds a changed example in a large circuit") {
       const double kept = small.best().kept - 0.5;
       if (kept < least) continue;
       ++tried;
+      large_tables += x.items.size() * y.items.size() > 10'000;
       Aligner aligner(x, y, fair_scale(x, y));
       CHECK(aligner.search_places(least, 100'000), large.name);
       Scoring scoring(e, c);
@@ -469,4 +521,5 @@ TEST("alignment: finds a changed example in a large circuit") {
     }
   }
   CHECK(tried > 80 && found > 0.98 * tried, std::to_string(found) + " of " + std::to_string(tried) + ", not" + missed);
+  CHECK(large_tables > 30, std::to_string(large_tables));
 }

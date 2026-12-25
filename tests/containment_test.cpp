@@ -209,6 +209,16 @@ class Graphs {
   std::deque<Cleaned> cleaned_;
 };
 
+/// The same graph, but no two devices are of one type.
+ProofGraph without_types(ProofGraph g) {
+  g.types.clear();
+  for (const Node v : g.by_kind) {
+    g.type[v - g.nets] = static_cast<std::uint32_t>(g.types.size());
+    g.types.push_back({v, 1});
+  }
+  return g;
+}
+
 std::string to_text(const Freedom& f) {
   return std::string(f.ties ? " ties" : "") + (f.taps ? " taps" : "") + (f.any_supply ? " any_supply" : "") +
          (f.gates ? " gates" : "");
@@ -224,7 +234,7 @@ TEST("inside: as trying everything says, with every freedom") {
   int tests = 0, found_untied = 0, lost_untied = 0;
   int merged = 0, repeated = 0;  // stacks with fewer different gates than in the pattern, with and without merged transistors
   std::array<int, 4> needed{};  // how often a freedom made the difference
-  int found = 0, only_shared = 0;
+  int found = 0, only_shared = 0, same_type = 0;
   for (int test = 0; test < 5000; ++test) {
     // Circuits of nothing but resistors are full of symmetries, and in stacks transistors merge if their gates are tied.
     const bool plain = random.chance(0.4), stacks = !plain && random.chance(0.3);
@@ -317,6 +327,9 @@ TEST("inside: as trying everything says, with every freedom") {
     ProofGraph t = graphs.make(check::shuffled(big, random), folded, keep);
     if (p.count == p.nets || p.count - p.nets > 5 || t.count - t.nets > 8) continue;
     ++tests;
+    const ProofGraph plain_t = without_types(t);
+    CHECK(t.types.size() <= plain_t.types.size());
+    same_type += t.types.size() < plain_t.types.size();
     std::array<bool, kFreedoms> want{};
     for (std::size_t k = 0; k < kFreedoms; ++k) {
       want[k] = has_place(p, t, freedom(k));
@@ -328,6 +341,8 @@ TEST("inside: as trying everything says, with every freedom") {
                                   (effort.quick == 0 ? ", thorough" : ", quick");
         CHECK(answer == (want[k] ? Answer::yes : Answer::no), about);
         CHECK(answer != Answer::yes || is_place(p, t, freedom(k), map), about);
+        std::vector<Node> again;
+        CHECK(find_inside(p, plain_t, freedom(k), again, effort) == answer && again == map, about + ", without types");
         for (Node v = p.nets; v < p.count && answer == Answer::yes; ++v) {
           if (p.stack(v) == nullptr || p.link_count(v) == t.link_count(map[v])) continue;
           const bool same_shape = p.stack(v)->shape == t.stack(map[v])->shape;
@@ -359,9 +374,67 @@ TEST("inside: as trying everything says, with every freedom") {
   CHECK(tests > 3000, std::to_string(tests));
   CHECK(found > 4 * tests && found < 12 * tests, std::to_string(found) + " of " + std::to_string(kFreedoms * tests));
   CHECK(only_shared > 200, "devices had to share a place only " + std::to_string(only_shared) + " times");
+  CHECK(same_type > 500, std::to_string(same_type));
   for (std::size_t f = 0; f < needed.size(); ++f) {
     CHECK(needed[f] > 200, "only " + std::to_string(needed[f]) + " with and not without" + to_text(freedom(std::size_t{1} << f)));
   }
+}
+
+TEST("inside: devices of one type answer every question alike") {
+  Random random(17);
+  const std::vector<Circuit> library = check::whole_library();
+  const std::vector<Circuit> stacks{  // that have the same pins on the same nets
+      check::drawn("abc", "z a b c vss", {"nmos z a s", "nmos s b t", "nmos t c vss"}),
+      check::drawn("a(b+c)", "z a b c vss", {"nmos z a s", "nmos s b vss", "nmos s c vss"}),
+      check::drawn("ab+c", "z a b c vss", {"nmos z a s", "nmos s b vss", "nmos z c vss"})};
+  int tests = 0, found = 0, lost = 0;
+  double devices = 0, types = 0;
+  for (int test = 0; test < 1500; ++test) {
+    Graphs graphs;
+    // Copies of a few circuits, each with another small change, so that many devices are nearly the same.
+    std::vector<Circuit> parts;
+    const std::vector<Circuit>& source = random.chance(0.25) ? stacks : library;
+    const Circuit &one = random.pick(source), &two = random.pick(source);
+    for (std::size_t k = random.between(4, 10); k > 0; --k) {
+      parts.push_back(check::changed(random.chance(0.8) ? one : two, random, static_cast<int>(random.below(3))));
+    }
+    Circuit big = check::side_by_side(parts);
+    for (std::size_t k = random.below(1 + big.devices.size() / 3); k > 0; --k) {  // in parallel to others
+      big.devices.push_back(random.pick(big.devices));
+      big.devices.back().name = "again" + std::to_string(k);
+    }
+    const bool folded = random.chance(0.6);
+    const Keep keep = random.pick(std::vector<Keep>{Keep::what_works, Keep::all_devices, Keep::as_written});
+    const ProofGraph t = graphs.make(big, folded, keep), plain = without_types(t);
+    devices += static_cast<double>(plain.types.size());
+    types += static_cast<double>(t.types.size());
+
+    // What to look for: a few devices of such a circuit that are next to each other.
+    for (int k = 0; k < 12; ++k) {
+      Circuit small = check::changed(random.chance(0.8) ? one : two, random, static_cast<int>(random.below(2)));
+      const Device first = random.pick(small.devices);
+      const auto is_near = [&](const Device& d) {
+        return d.name == first.name || (random.chance(0.5) && std::any_of(d.pins.begin(), d.pins.end(), [&](std::uint32_t n) {
+          return !check::is_supply(small.nets[n]) && std::count(first.pins.begin(), first.pins.end(), n) > 0;
+        }));
+      };
+      std::vector<Device> near;
+      std::copy_if(small.devices.begin(), small.devices.end(), std::back_inserter(near), is_near);
+      small.devices = std::move(near);
+      for (Net& n : small.nets) n.port = n.port || random.chance(0.7);
+      const ProofGraph p = graphs.make(small, folded, Keep::as_written);
+      if (p.count == p.nets) continue;
+      const Freedom may{random.chance(0.4), random.chance(0.4), random.chance(0.3), random.chance(0.3)};
+      std::vector<Node> map, again;
+      const Answer answer = find_inside(p, t, may, map), wanted = find_inside(p, plain, may, again);
+      CHECK(answer == wanted && map == again, "test " + std::to_string(test) + (folded ? ", folded," : ",") + to_text(may));
+      ++tests;
+      found += wanted == Answer::yes;
+      lost += wanted == Answer::no;
+    }
+  }
+  CHECK(tests > 10000 && found > 2000 && lost > 2000, std::to_string(found) + " " + std::to_string(lost));
+  CHECK(types < 0.7 * devices, std::to_string(types) + " of " + std::to_string(devices));
 }
 
 TEST("inside: one transistor of a stack can take the place of another") {

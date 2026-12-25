@@ -99,7 +99,8 @@ Versions make_versions(const Circuit& circuit, const Options& options) {
   for (const Keep keep : kAllVersions) {
     if (keep == Keep::as_transistors && !out.usual().has_mos_capacitors) continue;
     Cleaned c = clean_up(circuit, options, keep);
-    const auto hash = put_in_canonical_order(c);
+    // If one version took too much effort, the others would, too. And they are of no use for a hash then.
+    const auto hash = put_in_canonical_order(c, is_known ? kUsualWork : 0);
     if (keep == Keep::what_works) out.hash_of_usual = hash;
     out.literal = keep;
     if (hash) {

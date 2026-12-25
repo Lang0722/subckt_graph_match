@@ -56,6 +56,16 @@ class Partition {
   /// With other labels on the nodes. The first classes are in the order of the labels.
   Partition(const Graph& graph, const std::vector<std::uint64_t>& label);
 
+  /// A partition as it was, in little memory.
+  struct Snapshot {
+    std::vector<Node> order;
+    std::vector<std::uint32_t> classes;  ///< where they begin
+    std::size_t open, work;
+    std::uint64_t trace;
+  };
+  Snapshot snapshot() const;
+  Partition(const Graph& graph, const Snapshot& snapshot);
+
   /// Tells one node apart from the rest of its class and refines again. Splitting until every class has one node takes
   /// O(E log V) in total.
   void single_out(Node v);

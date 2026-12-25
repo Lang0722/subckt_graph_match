@@ -133,13 +133,13 @@ class Solver {
  public:
   explicit Solver(std::size_t max_work) : work_left_(max_work) {}
 
-  /// Fills in the canonical form of the graph after the nodes in `path` have been singled out one after the other.
-  /// Interchangeable nodes are ordered by `rank`. Returns false if the effort limit was reached.
-  bool solve(const Graph& g, std::vector<Node>& path, const std::vector<std::uint32_t>& rank, Form& out) {
+  /// Fills in the canonical form of the graph after the nodes in `path` have been singled out one after the other, which
+  /// is how `p` came about. Interchangeable nodes are ordered by `rank`. Returns false if the effort limit was reached.
+  bool solve(const Graph& g, Partition p, std::vector<Node>& path, const std::vector<std::uint32_t>& rank, Form& out) {
     constexpr int kDeepest = 1000;
     if (depth_ == kDeepest) return false;
     ++depth_;
-    const bool done = solve_parts(g, path, rank, out);
+    const bool done = solve_parts(g, std::move(p), path, rank, out);
     --depth_;
     return done;
   }
@@ -171,17 +171,11 @@ class Solver {
     return work_left_ > 0;
   }
 
-  Partition refined(const Graph& g, const std::vector<Node>& path) {
-    Partition p(g);
-    for (const Node v : path) p.single_out(v);
+  bool solve_parts(const Graph& g, Partition p, std::vector<Node>& path, const std::vector<std::uint32_t>& rank, Form& out) {
+    // The effort is counted as if the partition was made from scratch each time.
     spend(p.work() + g.size());
-    return p;
-  }
-
-  bool solve_parts(const Graph& g, std::vector<Node>& path, const std::vector<std::uint32_t>& rank, Form& out) {
-    std::optional<Partition> p = refined(g, path);
     if (!spend(g.size() + g.arcs.size())) return false;
-    std::vector<std::vector<Node>> parts = independent_parts(g, *p);
+    std::vector<std::vector<Node>> parts = independent_parts(g, p);
     const auto alone = [](const std::vector<Node>& part) { return part.size() == 1; };
     std::size_t largest = 0, open = 0;
     for (const std::vector<Node>& part : parts) {
@@ -193,7 +187,7 @@ class Solver {
       std::vector<char> inside(g.size(), 0);
       for (const Node v : *part) inside[v] = 1;
       parts.clear();
-      return try_nodes(g, path, p, inside, rank, out);
+      return try_nodes(g, std::move(p), path, inside, rank, out);
     }
 
     // First the nodes that need no further look, class by class. Nodes of one class are interchangeable there.
@@ -203,14 +197,14 @@ class Solver {
     for (const std::vector<Node>& part : parts) {
       if (alone(part)) single[part[0]] = 1;
     }
-    for (const Node v : p->order()) {
+    for (const Node v : p.order()) {
       if (single[v]) out.order.push_back(v);
     }
     std::sort(out.order.begin(), out.order.end(), [&](Node v, Node w) {
-      return std::tuple(p->class_of(v), rank[v]) < std::tuple(p->class_of(w), rank[w]);
+      return std::tuple(p.class_of(v), rank[v]) < std::tuple(p.class_of(w), rank[w]);
     });
     for (std::size_t i = 1; i < out.order.size(); ++i) {
-      if (p->class_of(out.order[i]) == p->class_of(out.order[i - 1])) out.orbits.join(out.order[i], out.order[i - 1]);
+      if (p.class_of(out.order[i]) == p.class_of(out.order[i - 1])) out.orbits.join(out.order[i], out.order[i - 1]);
     }
 
     // Then the parts, equal ones next to each other.
@@ -228,7 +222,7 @@ class Solver {
       for (Node i = 0; i < part.size(); ++i) place[part[i]] = i;
       h.first.push_back(0);
       for (const Node v : part) {
-        h.label.push_back(p->class_of(v));
+        h.label.push_back(p.class_of(v));
         ranks.push_back(rank[v]);
         for (const Graph::Arc* arc = g.begin(v); arc != g.end(v); ++arc) {
           if (place[arc->to] != kNone) h.arcs.push_back({place[arc->to], arc->label});
@@ -238,7 +232,7 @@ class Solver {
       for (const Node v : part) place[v] = kNone;
       Form form;
       std::vector<Node> nothing;
-      if (!solve(h, nothing, ranks, form)) return false;
+      if (!solve(h, Partition(h), nothing, ranks, form)) return false;
       Piece piece{form.hash, {}, {}};
       for (const Node i : form.order) {
         piece.order.push_back(part[i]);
@@ -261,28 +255,38 @@ class Solver {
   }
 
   /// Tries the nodes of one class that lies `inside` of the only part.
-  bool try_nodes(const Graph& g, std::vector<Node>& path, std::optional<Partition>& p, const std::vector<char>& inside,
+  bool try_nodes(const Graph& g, Partition p, std::vector<Node>& path, const std::vector<char>& inside,
                  const std::vector<std::uint32_t>& rank, Form& out) {
     std::uint32_t first = kNone;
-    for (std::uint32_t c = 0; c < g.size(); c += p->class_size(c)) {
-      if (p->class_size(c) > 1 && inside[p->order()[c]] && (first == kNone || p->class_size(c) < p->class_size(first))) {
-        first = c;
-      }
+    for (std::uint32_t c = 0; c < g.size(); c += p.class_size(c)) {
+      if (p.class_size(c) > 1 && inside[p.order()[c]] && (first == kNone || p.class_size(c) < p.class_size(first))) first = c;
     }
-    const std::vector<std::uint32_t> finer = finer_ranks(g, *p, rank);
-    std::vector<Node> nodes(p->order().begin() + first, p->order().begin() + first + p->class_size(first));
+    const std::vector<std::uint32_t> finer = finer_ranks(g, p, rank);
+    std::vector<Node> nodes(p.order().begin() + first, p.order().begin() + first + p.class_size(first));
     std::sort(nodes.begin(), nodes.end(), [&](Node v, Node w) { return finer[v] < finer[w]; });
 
-    // The first one also shows which of the others are interchangeable. Its path can be long, so nothing is kept
-    // meanwhile that can be computed again.
-    p.reset();
+    // The first one also shows which of the others are interchangeable. Its path can be long. So if there is not enough
+    // memory to remember this partition meanwhile, it is made again.
+    constexpr std::size_t kMostKept = 32'000'000;  // nodes
+    std::optional<Partition::Snapshot> here;
+    if (kept_ + g.size() <= kMostKept) here = p.snapshot();
+    kept_ += here ? g.size() : 0;
+    p.single_out(nodes[0]);
     path.push_back(nodes[0]);
-    if (!solve(g, path, finer, out)) return false;
+    if (!solve(g, std::move(p), path, finer, out)) return false;
     path.pop_back();
-    p = refined(g, path);
-    Partition best = *p;
+    kept_ -= here ? g.size() : 0;
+    if (here) {
+      p = Partition(g, *here);
+    } else {
+      p = Partition(g);
+      for (const Node v : path) p.single_out(v);
+    }
+    here.reset();
+    spend(p.work() + g.size());
+    Partition best = p;
     best.single_out(nodes[0]);
-    if (!spend(best.work() - p->work() + g.size())) return false;
+    if (!spend(best.work() - p.work() + g.size())) return false;
 
     std::vector<Node> tried{nodes[0]};
     std::vector<Node> map;
@@ -290,9 +294,9 @@ class Solver {
       const Node v = nodes[i];
       const Node orbit = out.orbits.find(v);
       if (std::any_of(tried.begin(), tried.end(), [&](Node w) { return out.orbits.find(w) == orbit; })) continue;
-      Partition next = *p;
+      Partition next = p;
       next.single_out(v);
-      if (!spend(next.work() - p->work() + g.size())) return false;
+      if (!spend(next.work() - p.work() + g.size())) return false;
       // In a graph without symmetry, the short way fails every time.
       if (next.trace() == best.trace() && misses_ <= hits_ + 10) {
         const bool found = pair_up(g, g, best, next, map);
@@ -306,7 +310,7 @@ class Solver {
       if (next.trace() > best.trace()) continue;
       Form form;
       path.push_back(v);
-      if (!solve(g, path, finer, form)) return false;
+      if (!solve(g, next, path, finer, form)) return false;
       path.pop_back();
       for (Node x = 0; x < g.size(); ++x) out.orbits.join(x, form.orbits.find(x));
       if (next.trace() == best.trace()) {
@@ -339,6 +343,7 @@ class Solver {
   }
 
   std::size_t work_left_;
+  std::size_t kept_ = 0;  // nodes of all snapshots
   int depth_ = 0;
   int hits_ = 0, misses_ = 0;  // of pair_up() within one graph
 };
@@ -357,7 +362,8 @@ CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& si
   }
   Form form;
   std::vector<Node> path;
-  if (Solver(max_work).solve(graph, path, rank, form)) {
+  const Partition plain(graph);
+  if (max_work > 0 && Solver(max_work).solve(graph, plain, path, rank, form)) {
     out.order = std::move(form.order);
     out.hash = form.hash;
     out.orbit.resize(graph.size());
@@ -366,9 +372,7 @@ CanonicalOrder canonical_order(const Graph& graph, const std::vector<double>& si
   }
   // Some order that depends as little as possible on how the graph was numbered.
   std::vector<std::uint64_t> label(graph.size());
-  for (Node v = 0; v < graph.size(); ++v) label[v] = rank[v];
-  const Partition plain(graph);
-  for (Node v = 0; v < graph.size(); ++v) label[v] |= std::uint64_t{plain.class_of(v)} << 32;
+  for (Node v = 0; v < graph.size(); ++v) label[v] = std::uint64_t{plain.class_of(v)} << 32 | rank[v];
   Partition p(graph, label);
   while (!p.discrete()) p.single_out(p.order()[p.open_class().first]);
   out.order = p.order();
@@ -383,9 +387,9 @@ Answer find_isomorphism(const Graph& a, const Graph& b, std::vector<Node>& map, 
   const std::vector<std::uint32_t> rank(a.size(), 0);
   Form form[2];
   std::vector<Node> path;
-  if (!Solver(max_work).solve(a, path, rank, form[0])) return Answer::unknown;
+  if (!Solver(max_work).solve(a, p, path, rank, form[0])) return Answer::unknown;
   path.clear();
-  if (!Solver(max_work).solve(b, path, rank, form[1])) return Answer::unknown;
+  if (!Solver(max_work).solve(b, q, path, rank, form[1])) return Answer::unknown;
   if (form[0].hash != form[1].hash) return Answer::no;
   map.resize(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) map[form[0].order[i]] = form[1].order[i];

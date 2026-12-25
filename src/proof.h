@@ -18,7 +18,8 @@ namespace sgm {
 /// Renumbers nets and units so that the result does not depend on how the circuit was written down. Returns a hash that
 /// only equal circuits share (their sizes and names may differ), or nothing if the effort limit was reached. In equal
 /// circuits with equal sizes, units of the same number have the same size, even if the circuit is symmetric.
-std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cleaned& circuit);
+std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cleaned& circuit,
+                                                                              std::size_t max_work = kUsualWork);
 
 /// There are two ways to draw it: with every device as a node, or with every series stack as one ("folded"). Then the inside
 /// of the stacks is there, too, but only in `graph`, and with nodes of its own after all others. Everything else is about
@@ -45,6 +46,14 @@ struct ProofGraph {
   std::vector<Node> by_kind;          ///< all devices and stacks, sorted by kind
   std::vector<std::uint32_t> first_link;  ///< the links of node v are links[first_link[v]] .. links[first_link[v + 1] - 1]
   std::vector<Link> links;                ///< sorted by key and node within each node
+  /// Devices and stacks of one type are the same, for all that they, their nets and the pins there tell. So whether they
+  /// could be a certain device of another graph is asked once for all of them. Large circuits have few types.
+  struct Type {
+    Node one;            ///< the first of them
+    std::uint32_t size;  ///< how many there are
+  };
+  std::vector<Type> types;                ///< sorted by kind
+  std::vector<std::uint32_t> type;        ///< of each device or stack, [node - nets]
   // Only if stacks are folded:
   std::shared_ptr<const Trees> trees;
   std::vector<std::uint32_t> root;  ///< node -> index into Trees::roots, or kNone if it is no stack. One transistor is one, too
@@ -72,12 +81,18 @@ struct ProofGraph {
     const auto [first, last] = std::equal_range(by_kind.begin(), by_kind.end(), wanted, KindOrder{kind});
     return {by_kind.data() + (first - by_kind.begin()), by_kind.data() + (last - by_kind.begin())};
   }
+  std::pair<const Type*, const Type*> types_of_kind(std::uint64_t wanted) const {
+    const auto [first, last] = std::equal_range(types.begin(), types.end(), wanted, KindOrder{kind});
+    return {types.data() + (first - types.begin()), types.data() + (last - types.begin())};
+  }
 
  private:
   struct KindOrder {
     const std::vector<std::uint64_t>& kind;
     bool operator()(Node v, std::uint64_t wanted) const { return kind[v] < wanted; }
     bool operator()(std::uint64_t wanted, Node v) const { return wanted < kind[v]; }
+    bool operator()(const Type& t, std::uint64_t wanted) const { return kind[t.one] < wanted; }
+    bool operator()(std::uint64_t wanted, const Type& t) const { return wanted < kind[t.one]; }
   };
 };
 

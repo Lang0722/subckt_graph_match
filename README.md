@@ -301,8 +301,8 @@ Measured with 4 threads on 4 cores of a 2.1 GHz Xeon. The circuits in the first 
 | 27 examples, all candidates different | about 80 candidates per second |
 | 200 examples, all candidates different | about 20 candidates per second |
 | 27 examples, candidates are renamed copies of 124 circuits | about 30,000 candidates per second |
-| 19 examples in a DRAM bank, whose largest block has 528,000 devices | 12 s, 1.7 GB of memory |
-| 19 examples in a test chip with 659 cells and 7.7 million devices | 8 min 20 s, 4 GB of memory |
+| 19 examples in a DRAM bank, whose largest block has 528,000 devices | 7 s, 1.7 GB of memory |
+| 19 examples in a test chip with 659 cells and 7.7 million devices | 1 min 25 s, 3.6 GB of memory |
 
 Large cells take most of the time and memory: about 2 kB per device while a cell is compared, and each thread has its
 own. With fewer `--threads`, it needs less. 20,000 different small candidates needed 44 MB.

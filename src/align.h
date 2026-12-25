@@ -2,6 +2,8 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
+#include <unordered_map>
 #include <vector>
 
 #include "assign.h"
@@ -26,12 +28,15 @@ namespace sgm {
 /// one can be overlooked, because the starting pairs are too few. For that case there is search_places().
 ///
 /// How transistors in series are ordered is a matter of taste, so the best order counts (View::series). The aligner has
-/// its own copies of the views for that.
+/// its own copies of the views for that. Both views must outlive it.
 ///
 /// The same input always gives the same result.
 class Aligner {
  public:
-  Aligner(const View& example, const View& candidate, const Scale& scale);
+  /// Up to `all_pairs` pairs of items, all offers are looked at while the maps grow. Beyond that, only the best one for each
+  /// item is. That takes much less time in large circuits and leads to the same maps, unless there are several supplies of
+  /// one kind: then it can take another way.
+  Aligner(const View& example, const View& candidate, const Scale& scale, std::size_t all_pairs = 10'000);
 
   /// Can be called again to search on. Stops early once the upper bound is reached.
   void search(int starts, int kicks);
@@ -55,7 +60,8 @@ class Aligner {
   const View& candidate() const { return c_; }
 
  private:
-  using Order = std::vector<std::vector<std::uint32_t>>;  // the items of all series, first those of the example
+  /// The items of each series that is not as it was drawn, by its number. The series of the example come first.
+  using Order = std::map<std::uint32_t, std::vector<std::uint32_t>>;
   enum class Pins : std::uint8_t { all, ends, others };
   struct Tie {
     std::uint32_t p, q;  ///< net of the example, net of the candidate
@@ -83,9 +89,17 @@ class Aligner {
   void exchange(int tries);
   void kick();
   void grow(std::vector<Offer>& heap, bool jump);
+  void find_alike();
+  const std::vector<std::uint32_t>& ranking(std::uint32_t i);
+  void look_around();
+  void touch(std::uint32_t j);
+  void touch_users(std::uint32_t q);
+  Offer best_offer(std::uint32_t i);
   double certain_loss(std::uint32_t i, std::uint32_t j);
   double pin_value(std::uint32_t p, std::uint32_t q) const;
-  double promise(std::uint32_t i, std::uint32_t j, std::vector<Tie>* ties);
+  template <class Value, class Use>
+  double promise(std::uint32_t i, const View& c, std::uint32_t j, Value&& value, Use&& use) const;
+  double promise(std::uint32_t i, std::uint32_t j) const;
   void offer_neighbours(std::uint32_t p, std::uint32_t q, std::vector<Offer>& heap);
 
   template <class A, class B>
@@ -103,28 +117,45 @@ class Aligner {
   std::uint64_t random();
   bool chance(double p) { return static_cast<double>(random() >> 11) * 0x1p-53 < p; }
 
-  Order order() const;
+  const std::vector<std::uint32_t>& items_of(std::uint32_t series) const { return items_of(series, e_, c_); }
+  const std::vector<std::uint32_t>& as_drawn(std::uint32_t series) const { return items_of(series, drawn_e_, drawn_c_); }
+  static const std::vector<std::uint32_t>& items_of(std::uint32_t series, const View& e, const View& c);
+  void arrange(std::uint32_t series, const std::vector<std::uint32_t>& items);
   void put_in_order(const Order& order);
-  void shuffle(View& v, std::size_t series);
+  void shuffle(std::uint32_t series);
 
+  const View &drawn_e_, &drawn_c_;
   View e_, c_;
   Translation to_c_;
   const Scale scale_;
   std::size_t nets_c_, items_c_;
+  const bool look_at_all_;
   double bound_;
   std::vector<float> value_;       // [p * nets_c_ + q] value of a shared pin of weight 1 on these two nets, 0 = impossible
   std::vector<float> best_value_;  // [p] largest value in the row
   std::vector<double> most_;       // [p * nets_c_ + q] no alignment keeps more connections on this pair of nets
   std::vector<double> most_in_e_;  // [p * nets_c_ + q] the same as they count in the example. Only search_places() needs it
   std::vector<double> wiring_;     // [p] all connections of a net of the example
-  std::vector<std::uint32_t> series_e_, series_c_;  // [item] number of its series, or kNone
+  std::vector<std::uint32_t> series_e_, series_c_;  // [item] number of its series, or kNone. See Order
+  std::vector<Tie> supplies_;      // with one supply on each side there is no choice
+  std::vector<std::uint32_t> supply_nets_;  // of the candidate
   std::vector<float> net_sim_;     // [p * nets_c_ + q] similarity 0..1
   std::vector<float> item_sim_;    // [i * items_c_ + j] similarity 0..1, only within a kind
   std::vector<char> seed_used_;    // [i * items_c_ + j]
   std::uint64_t random_state_ = 1;
 
+  // Items of the candidate that look the same to every item of the example, as long as their signal nets have no partner,
+  // are in one group. So it is enough to look at one of them.
+  std::vector<std::uint32_t> alike_;        // all items, group by group
+  std::vector<std::uint32_t> alike_first_;  // where each group begins
+  std::vector<std::uint32_t> alike_kind_;   // [kind] its first group
+  std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> rankings_;
+  std::vector<std::uint32_t> touched_;     // items that may look different now
+  std::vector<std::uint32_t> touched_in_;  // [item] the round in which it came on this list
+  std::uint32_t round_ = 0;
+
   Alignment best_;
-  Order as_drawn_, best_order_;
+  Order order_, best_order_;
   // the maps that are being worked on, and their reverse
   std::vector<std::uint32_t> net_, net_back_, item_, item_back_;
   std::vector<Worth> votes_;          // [p * nets_c_ + q] weight of the paired items' pins that would sit on these two nets

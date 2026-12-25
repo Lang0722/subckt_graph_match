@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 #include <utility>
 
 #include "hash.h"
@@ -221,7 +222,6 @@ class QuickSearch : private Rules {
         work_left_(max_work),
         place_(nodes_, kNone),
         level_of_(nodes_, kNone),
-        owner_(target.count, kNone),
         list_(nodes_),
         weight_(nodes_, 1) {}
 
@@ -229,17 +229,19 @@ class QuickSearch : private Rules {
   Answer run(std::vector<Node>& map, Node& start, std::vector<Node>& places) {
     // The start is the device with the fewest places.
     start = kNone;
+    std::size_t fewest = 0;
+    std::vector<char> is_good, good_now;  // by type
     for (Node v = p_.nets; v < nodes_; ++v) {
-      std::vector<Node> now;
-      const auto [first, last] = t_.of_kind(p_.kind[v]);
-      for (const Node* u = first; u != last; ++u) {
-        if (fits(v, *u) && surroundings_fit(v, *u)) now.push_back(*u);
-      }
-      if (now.empty()) return Answer::no;
-      if (start != kNone && now.size() >= places.size()) continue;
+      const std::size_t now = find_types(v, [&](Node u) { return fits(v, u) && surroundings_fit(v, u); }, good_now);
+      if (now == 0) return Answer::no;
+      if (start != kNone && now >= fewest) continue;
       start = v;
-      places = std::move(now);
+      fewest = now;
+      is_good.swap(good_now);
     }
+    places.clear();
+    add_all(start, is_good, places);
+    owner_.assign(t_.count, kNone);
     // Most places are ruled out within a few steps, but some take long. The rest does not wait for these.
     for (std::size_t limit = 50 * nodes_;; limit *= 8) {
       std::vector<Node> undecided;
@@ -281,6 +283,25 @@ class QuickSearch : private Rules {
       }
       return true;
     });
+  }
+
+  /// Asks for one device of each type whether it can be v. Returns for how many devices the answer is yes.
+  template <class Test>
+  std::size_t find_types(Node v, Test&& test, std::vector<char>& is_good) const {
+    std::size_t n = 0;
+    is_good.assign(t_.types.size(), 0);
+    const auto [first, last] = t_.types_of_kind(p_.kind[v]);
+    for (const ProofGraph::Type* type = first; type != last; ++type) {
+      if (!test(type->one)) continue;
+      is_good[static_cast<std::size_t>(type - t_.types.data())] = 1;
+      n += type->size;
+    }
+    return n;
+  }
+  /// All devices of these types that are of the same kind as v, in rising order.
+  void add_all(Node v, const std::vector<char>& is_good, std::vector<Node>& out) const {
+    const auto [first, last] = t_.of_kind(p_.kind[v]);
+    std::copy_if(first, last, std::back_inserter(out), [&](Node u) { return is_good[t_.type[u - t_.nets]] != 0; });
   }
 
   // -- how it fits to what is placed ------------------------------------------------------------------------------------
@@ -459,9 +480,9 @@ class QuickSearch : private Rules {
     new_list(best, [&] {
       const auto [first, last] = t_.of_kind(p_.kind[best]);
       spend(static_cast<std::size_t>(last - first));
-      for (const Node* u = first; u != last; ++u) {
-        if (fits(best, *u)) pool_.push_back(*u);
-      }
+      std::vector<char> is_good;
+      find_types(best, [&](Node u) { return fits(best, u); }, is_good);
+      add_all(best, is_good, pool_);
     });
     return best;
   }

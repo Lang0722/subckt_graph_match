@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <numeric>
 #include <tuple>
+#include <unordered_map>
 
 #include "gates.h"
 #include "hash.h"
@@ -17,7 +18,7 @@ std::uint64_t net_label(Role role) { return combine(kNetLabel, static_cast<std::
 
 }  // namespace
 
-std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cleaned& c) {
+std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cleaned& c, std::size_t max_work) {
   GraphBuilder builder;
   std::vector<double> size(c.nets.size(), 0);
   for (const CleanNet& n : c.nets) builder.node(combine(net_label(n.role), n.port));
@@ -31,7 +32,7 @@ std::optional<std::pair<std::uint64_t, std::uint64_t>> put_in_canonical_order(Cl
     }
     for (const Pin& p : u.pins) builder.edge(v, p.net, p.label);
   }
-  const CanonicalOrder found = canonical_order(builder.build(), size);
+  const CanonicalOrder found = canonical_order(builder.build(), size, max_work);
 
   std::vector<NetId> number(c.nets.size());
   std::vector<CleanNet> nets;
@@ -251,6 +252,31 @@ class ProofBuilder {
   ProofGraph out_;
 };
 
+/// Fills in the types. What makes them has to include everything that the search for one graph in another asks about a
+/// single node, except for the rivals.
+void find_types(ProofGraph& g) {
+  std::vector<std::uint64_t> look(g.nets);
+  for (Node v = 0; v < g.nets; ++v) {
+    look[v] = combine(static_cast<std::uint64_t>(g.role[v]), g.pieces[v]);
+    for (const ProofGraph::Link* i = g.links_begin(v); i != g.links_end(v); ++i) {
+      look[v] = combine(combine(look[v], i->key), g.pieces[i->to]);
+    }
+  }
+  g.type.resize(g.count - g.nets);
+  std::unordered_map<std::uint64_t, std::uint32_t> number;
+  for (const Node v : g.by_kind) {
+    std::uint64_t h = combine(combine(g.kind[v], g.pieces[v]), g.in_gate[v] != 0);
+    if (const Trees::Root* const stack = g.stack(v)) h = combine(combine(h, stack->shape), stack->repeats_gates);
+    for (const ProofGraph::Link* i = g.links_begin(v); i != g.links_end(v); ++i) {
+      h = combine(combine(h, i->key), look[i->to]);
+    }
+    const auto [it, is_new] = number.try_emplace(h, static_cast<std::uint32_t>(g.types.size()));
+    if (is_new) g.types.push_back({v, 0});
+    g.type[v - g.nets] = it->second;
+    ++g.types[it->second].size;
+  }
+}
+
 }  // namespace
 
 std::vector<std::uint64_t> ProofGraph::labels_without_supplies() const {
@@ -264,7 +290,9 @@ ProofGraph proof_graph(const Cleaned& circuit, const Parts& units) {
   for (NetId n = 0; n < circuit.nets.size(); ++n) b.use(n);
   b.number_nets();
   for (std::uint32_t i = 0; i < units.list.size(); ++i) b.device(i);
-  return b.build();
+  ProofGraph out = b.build();
+  find_types(out);
+  return out;
 }
 
 ProofGraph proof_graph(const Cleaned& circuit, std::shared_ptr<const Trees> trees) {
@@ -297,6 +325,7 @@ ProofGraph proof_graph(const Cleaned& circuit, std::shared_ptr<const Trees> tree
   }
   ProofGraph out = b.build();
   out.trees = std::move(trees);
+  find_types(out);
   return out;
 }
 

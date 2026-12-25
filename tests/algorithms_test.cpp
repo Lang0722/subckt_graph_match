@@ -277,6 +277,42 @@ TEST("graphs: those that cannot be told apart by looking at neighbours") {
   }
 }
 
+TEST("graphs: a partition goes on from a snapshot as if nothing had happened") {
+  Random random(4);
+  int split = 0;
+  for (int test = 0; test < 3000; ++test) {
+    const std::size_t n = 2 + random.below(30);
+    const auto node = [&] { return static_cast<Node>(random.below(n)); };
+    std::vector<Edge> edges(random.below(2 * n));
+    for (Edge& e : edges) {
+      e = {node(), node(), 1 + random.below(2)};
+      if (e.a == e.b) e.b = (e.a + 1) % static_cast<Node>(n);
+    }
+    const Graph g = make_graph(std::vector<std::uint64_t>(n, 7), edges, numbers(n));
+    const auto any_open = [&](Partition& p) {
+      const auto [first, last] = p.open_class();
+      return p.order()[first + random.below(last - first)];
+    };
+    Partition p(g);
+    for (std::size_t steps = random.below(4); steps > 0 && !p.discrete(); --steps) p.single_out(any_open(p));
+    Partition q(g, p.snapshot());
+    for (;;) {
+      bool same = p.order() == q.order() && p.trace() == q.trace() && p.work() == q.work() && p.classes() == q.classes();
+      for (Node v = 0; v < n && same; ++v) {
+        same = p.class_of(v) == q.class_of(v) && p.class_size(p.class_of(v)) == q.class_size(q.class_of(v));
+      }
+      CHECK(same, "test " + std::to_string(test));
+      if (!same || p.discrete()) break;
+      CHECK(p.open_class() == q.open_class());
+      const Node v = any_open(p);
+      p.single_out(v);
+      q.single_out(v);
+      ++split;
+    }
+  }
+  CHECK(split > 3000, std::to_string(split));
+}
+
 TEST("graphs: an effort limit is never taken for an answer") {
   // Without symmetry, and yet all nodes look the same: every node has to be tried.
   Random random(8);

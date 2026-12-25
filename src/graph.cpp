@@ -71,6 +71,37 @@ Partition::Partition(const Graph& graph, const std::vector<std::uint64_t>& label
   refine();
 }
 
+Partition::Partition(const Graph& graph, const Snapshot& snapshot)
+    : graph_(&graph),
+      order_(snapshot.order),
+      place_(graph.size()),
+      class_(graph.size()),
+      length_(graph.size(), 0),
+      touched_(graph.size(), 0),
+      gain_(graph.size(), 0),
+      queued_(graph.size(), 0),
+      classes_(snapshot.classes.size()),
+      open_(snapshot.open),
+      work_(snapshot.work),
+      trace_(snapshot.trace) {
+  for (std::size_t c = 0; c < classes_; ++c) {
+    const std::uint32_t start = snapshot.classes[c];
+    const auto end = c + 1 < classes_ ? snapshot.classes[c + 1] : static_cast<std::uint32_t>(order_.size());
+    length_[start] = end - start;
+    for (std::uint32_t i = start; i < end; ++i) {
+      place_[order_[i]] = i;
+      class_[order_[i]] = start;
+    }
+  }
+}
+
+Partition::Snapshot Partition::snapshot() const {
+  Snapshot out{order_, {}, open_, work_, trace_};
+  out.classes.reserve(classes_);
+  for (std::uint32_t start = 0; start < order_.size(); start += length_[start]) out.classes.push_back(start);
+  return out;
+}
+
 void Partition::enqueue(std::uint32_t start) {
   if (queued_[start]) return;
   queued_[start] = 1;

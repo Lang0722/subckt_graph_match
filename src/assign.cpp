@@ -11,11 +11,16 @@ constexpr double kFar = std::numeric_limits<double>::infinity();
 }
 
 void Assignment::clear(std::size_t columns) {
+  for (const Entry& e : entries_) {  // only these columns can have been used
+    row_of_[e.column] = kNone;
+    column_price_[e.column] = 0;
+  }
   first_.assign(1, 0);
   entries_.clear();
-  row_of_.assign(columns, kNone);
-  column_price_.assign(columns, 0);
-  distance_.assign(columns, kFar);
+  if (columns <= row_of_.size()) return;
+  row_of_.resize(columns, kNone);
+  column_price_.resize(columns, 0);
+  distance_.resize(columns, kFar);
   previous_.resize(columns);
 }
 
