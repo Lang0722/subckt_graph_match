@@ -40,9 +40,9 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <ul class="key">
 <li><b class="s same">19 SAME</b> &nbsp;proven to be the same circuit as an example</li>
 <li><b class="s function">6 SAME FUNCTION</b> &nbsp;wired differently, but it does the same as an example</li>
-<li><b class="s likely">31 LIKELY</b> &nbsp;a variant of an example: high score and a clear lead over the other examples</li>
-<li><b class="s review">23 REVIEW</b> &nbsp;similar, too small to be sure, or an example inside a bigger block: look at the differences</li>
-<li><b class="s none">9 NO MATCH</b> &nbsp;nothing in the example set is close</li>
+<li><b class="s likely">29 LIKELY</b> &nbsp;a variant of an example: high score and a clear lead over the other examples</li>
+<li><b class="s review">17 REVIEW</b> &nbsp;similar, too small to be sure, or an example inside a bigger block: look at the differences</li>
+<li><b class="s none">17 NO MATCH</b> &nbsp;nothing in the example set is close</li>
 </ul>
 <h2>Best candidates for each example</h2><p class="dim">Score 100 means the same circuit. It is the average of two shares: how much of the example's wiring is found in the candidate, and how much of the candidate's wiring the example explains. Open a row for the evidence.</p>
 <section class="ex"><h3>bandgap <small>14 devices</small></h3>
@@ -52,8 +52,9 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>va = sig310</span><span>pg = sig238</span><span>vb = sig47</span><span>vc = sig129</span><span>vd = sig204</span><span>tl = sig64</span><span>x = sig299</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm12</span><span>mp2 = xm3</span><span>mp3 = xm11 (+1 merged)</span><span>q1 = q5</span><span>q2 = q1</span><span>q3 = q13</span><span>r1 = xr6</span><span>r2 = xr19</span><span>mta = xi0.xm14</span><span>mi1 = xm16</span><span>mi2 = xm8</span><span>mn1 = xm10 (+1 merged)</span><span>mn2 = xi0.xm17</span><span>cc = xi0.xc9</span></div>
 </div></details>
-<details><summary><span class="v">90.2</span><code>blk_025</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">3 extra</span></summary><div class="body">
+<details><summary><span class="v">90.2</span><code>blk_025</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">3 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 80% of the candidate explained, device sizes agree to 37%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: pg</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos xm24 (gate x322_i)</li><li>pmos xm25 (gate dvss)</li><li>nmos xm26 (gate x229_i)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>vbg = x322_i</span><span>vdd = vdd</span><span>vss = dvss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>va = x246_i</span><span>pg = x53_i</span><span>vb = x292_i</span><span>vc = x313_i</span><span>vd = x64_i</span><span>tl = x277_i</span><span>x = x280_i</span></div>
@@ -83,8 +84,9 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>n1 = net0241</span><span>n2 = net0297</span><span>ns = net0164</span><span>st = net0295</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mpa = m20 (+1 merged)</span><span>mpb = m3 (+1 merged)</span><span>mna = m11 (+2 merged)</span><span>mnb = m6</span><span>rs = r9</span><span>ms1 = m14 (+2 merged)</span><span>ms2 = m15</span><span>ms3 = xi0.m12</span><span>mpo = m2</span></div>
 </div></details>
-<details><summary><span class="v">81.8</span><code>blk_036</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">3 missing</span></summary><div class="body">
+<details><summary><span class="v">81.8</span><code>blk_036</code><span class="t"><b class="s review">REVIEW</b> PART OF</span><span class="d dim">3 missing</span></summary><div class="body">
 <p class="dim">64% of the example found, 100% of the candidate explained, device sizes agree to 34%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the candidate: net68, net270</li></ul>
 <h4>Missing in the candidate</h4><ul><li>nmos ms1 (gate n1)</li><li>pmos ms2 (gate vss)</li><li>nmos ms3 (gate st)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>iout = net205</span><span>vdd = vperi</span><span>vss = vssq</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>n1 = net68</span><span>n2 = net270</span><span>ns = net265</span></div>
@@ -94,43 +96,27 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <section class="ex"><h3>clk_nonoverlap <small>22 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_038</code><span class="t"><b class="s same">SAME</b> EQUIVALENT</span><span class="d dim">same circuit</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 43%</p>
-<h4>Notes</h4><ul><li>the order inside at least one series stack differs</li></ul>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net139</span><span>ph1 = net346</span><span>ph2 = net36</span><span>vdd = vperi</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>cb = net331</span><span>g1 = net181</span><span>f2 = net385</span><span>g2 = net206</span><span>f1 = net161</span><span>h1 = net330</span><span>h2 = net180</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = xm8</span><span>mi0p = xm24</span><span>ma1n = xi2.xm6 (+1 merged)</span><span>ma2n = xm10 (+1 merged)</span><span>ma1p = xi0.xm30 (+1 merged)</span><span>ma2p = xm31</span><span>mb1n = xi2.xm2</span><span>mb2n = xi0.xm32 (+1 merged)</span><span>mb1p = xi2.xm5 (+3 merged)</span><span>mb2p = xi2.xm16 (+2 merged)</span><span>mc1n = xi0.xm12</span><span>mc1p = xi1.xm35</span><span>mc2n = xi2.xm27 (+2 merged)</span><span>mc2p = xm13</span><span>md1n = xm17</span><span>md1p = xi0.xm7</span><span>md2n = xm23 (+2 merged)</span><span>md2p = xm26</span><span>me1n = xi1.xm20</span><span>me1p = xi1.xm29</span><span>me2n = xi2.xm1 (+2 merged)</span><span>me2p = xm28</span></div>
 </div></details>
-<details><summary><span class="v">83.1</span><code>blk_068</code><span class="t"><b class="s review">REVIEW</b> CONTAINS (N/P swapped)</span><span class="d dim">4 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 85% of the candidate explained, device sizes agree to 43%</p>
-<h4>Notes</h4><ul><li>matches with NMOS and PMOS exchanged</li></ul>
+<details><summary><span class="v">83.0</span><code>blk_068</code><span class="t"><b class="s review">REVIEW</b> CONTAINS (N/P swapped)</span><span class="d dim">4 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 84% of the candidate explained, device sizes agree to 43%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li><li>matches with NMOS and PMOS exchanged</li></ul>
 <h4>Extra in the candidate</h4><ul><li>pmos m39 (gate net213)</li><li>nmos m15 (+1 merged) (gate net213)</li><li>pmos m24 (gate net376)</li><li>nmos m26 (gate net376)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net154</span><span>ph1 = net213</span><span>ph2 = net376</span><span>vdd = vssq</span><span>vss = vdd_core</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>cb = net318</span><span>g1 = net49</span><span>f2 = net151</span><span>g2 = net249</span><span>f1 = net147</span><span>h1 = net300</span><span>h2 = net266</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = m7</span><span>mi0p = m27</span><span>ma1n = m14 (+1 merged)</span><span>ma2n = m33 (+1 merged)</span><span>ma1p = m31</span><span>ma2p = m12</span><span>mb1n = m25 (+1 merged)</span><span>mb2n = m29</span><span>mb1p = m3</span><span>mb2p = m20 (+3 merged)</span><span>mc1n = m32</span><span>mc1p = m30 (+1 merged)</span><span>mc2n = m11</span><span>mc2p = m8</span><span>md1n = m2</span><span>md1p = m19</span><span>md2n = m1</span><span>md2p = m13</span><span>me1n = m21</span><span>me1p = m16</span><span>me2n = m18 (+3 merged)</span><span>me2p = m22</span></div>
 </div></details>
-<details><summary><span class="v">79.7</span><code>blk_064</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">6 missing, 2 rewired</span></summary><div class="body">
-<p class="dim">66% of the example found, 94% of the candidate explained, device sizes agree to 30%</p>
-<h4>Missing in the candidate</h4><ul><li>nmos ma1n (gate clk)</li><li>pmos ma1p (gate clk)</li><li>nmos mb2n (gate f1)</li><li>nmos mc1n (gate g1)</li><li>pmos mc1p (gate g1)</li><li>pmos mc2p (gate g2)</li></ul>
-<h4>Connected differently</h4><ul><li>mb2p = m8: connects net0294 - vperi, the example would give net0131 - vperi</li><li>mc2n = m18: its gate is net0205, the example would put it on net0131</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net064</span><span>ph2 = net0294</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>cb = net0130</span><span>g1 = net0373</span><span>f2 = net0388</span><span>g2 = net0131</span><span>f1 = net0205</span><span>h1 = net0279</span><span>h2 = net070</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = m31</span><span>mi0p = xi0.m23 (+2 merged)</span><span>ma2n = m30</span><span>ma2p = xi0.m5</span><span>mb1n = xi1.m20</span><span>mb1p = m28 (+3 merged)</span><span>mb2p = m8</span><span>mc2n = m18</span><span>md1n = m16 (+2 merged)</span><span>md1p = m6 (+1 merged)</span><span>md2n = m24 (+3 merged)</span><span>md2p = m7</span><span>me1n = m25</span><span>me1p = xi0.m15</span><span>me2n = m26 (+2 merged)</span><span>me2p = m11 (+2 merged)</span></div>
-</div></details>
-<details><summary><span class="v">73.1</span><code>BLK_035</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">6 extra, 8 rewired</span></summary><div class="body">
-<p class="dim">82% of the example found, 64% of the candidate explained, device sizes agree to 51%</p>
-<h4>Extra in the candidate</h4><ul><li>nmos m14 (+3 merged) (gate net54)</li><li>nmos m19 (+1 merged) (gate net216)</li><li>pmos m41 (gate net291)</li><li>pmos m26 (gate net216)</li><li>pmos m22 (gate net54)</li><li>nmos m8 (gate net291)</li></ul>
-<h4>Connected differently</h4><ul><li>mb2n = m32: its gate is net54, the example would put it on net37</li><li>mb2p = m36: its gate is net54, the example would put it on net37</li><li>md1n = m2: its gate is net54, the example would put it on net388</li><li>md1p = m16: its gate is net54, the example would put it on net388</li><li>me1n = m37 (+3 merged): its gate is net17, the example would put it on net74</li><li>me1p = xi0.m43: its gate is net17, the example would put it on net74</li><li>me2n = m31: connects net249 - dvss, the example would give net17 - dvss</li><li>me2p = m3: connects net249 - vddq, the example would give net17 - vddq</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net216</span><span>ph1 = net55</span><span>ph2 = net179</span><span>vdd = vddq</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>cb = net291</span><span>g1 = net388</span><span>f2 = net17</span><span>g2 = net74</span><span>f1 = net37</span><span>h1 = net262</span><span>h2 = net246</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = m1 (+3 merged)</span><span>mi0p = m18</span><span>ma1n = m5</span><span>ma2n = m17</span><span>ma1p = m33 (+2 merged)</span><span>ma2p = m24</span><span>mb1n = xi0.m11</span><span>mb2n = m32</span><span>mb1p = xi0.m42</span><span>mb2p = m36</span><span>mc1n = m38</span><span>mc1p = xi0.m29</span><span>mc2n = m13 (+1 merged)</span><span>mc2p = m40</span><span>md1n = m2</span><span>md1p = m16</span><span>md2n = m21 (+1 merged)</span><span>md2p = m28 (+1 merged)</span><span>me1n = m37 (+3 merged)</span><span>me1p = xi0.m43</span><span>me2n = m31</span><span>me2p = m3</span></div>
-</div></details>
-<details><summary><span class="v">71.4</span><code>blk_042</code><span class="t">SIMILAR</span><span class="d dim">2 extra, 6 missing, 4 rewired; closer to dff_tg</span></summary><div class="body">
-<p class="dim">65% of the example found, 78% of the candidate explained, device sizes agree to 28%</p>
-<h4>Extra in the candidate</h4><ul><li>pmos xm12 (+4 merged) (gate net129)</li><li>nmos xm24 (gate net83)</li></ul>
-<h4>Missing in the candidate</h4><ul><li>nmos mc2n (gate g2)</li><li>pmos mc2p (gate g2)</li><li>nmos md1n (gate g1)</li><li>pmos md1p (gate g1)</li><li>nmos md2n (gate h1)</li><li>pmos md2p (gate h1)</li></ul>
-<h4>Connected differently</h4><ul><li>mb1n = xm29: its gate is net204, the example would put it on net83</li><li>mb2n = xm10: its gate is net129, the example would put it on (no counterpart)</li><li>mb2p = xm20 (+3 merged): its gate is net204, the example would put it on (no counterpart)</li><li>mb2p = xm20 (+3 merged): connects net299 - net162, the example would give net299 - vperi</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net204</span><span>ph1 = net205</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>cb = net83</span><span>g1 = net175</span><span>f2 = net181</span><span>g2 = net299</span><span>h2 = net129</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = xm25</span><span>mi0p = xm7</span><span>ma1n = xm19</span><span>ma2n = xm17</span><span>ma1p = xm11</span><span>ma2p = xm4</span><span>mb1n = xm29</span><span>mb2n = xm10</span><span>mb1p = xm32 (+4 merged)</span><span>mb2p = xm20 (+3 merged)</span><span>mc1n = xm31</span><span>mc1p = xm27</span><span>me1n = xm8</span><span>me1p = xm9</span><span>me2n = xm18</span><span>me2p = xm26 (+1 merged)</span></div>
+<details><summary><span class="v">70.3</span><code>blk_062</code><span class="t">SIMILAR</span><span class="d dim">8 missing, 4 rewired; closer to ls_dcvs</span></summary><div class="body">
+<p class="dim">54% of the example found, 86% of the candidate explained, device sizes agree to 42%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
+<h4>Missing in the candidate</h4><ul><li>nmos ma2n (gate f2)</li><li>pmos ma2p (gate f2)</li><li>nmos mb2n (gate f1)</li><li>pmos mb2p (gate f1)</li><li>nmos md2n (gate h1)</li><li>pmos md2p (gate h1)</li><li>nmos me2n (gate h2)</li><li>pmos me2p (gate h2)</li></ul>
+<h4>Connected differently</h4><ul><li>md1n = xm12 (+1 merged): connects net198 - dvss, the example would give dvss - (no counterpart)</li><li>md1p = xm14: connects net395 - vddq, the example would give vddq - (no counterpart)</li><li>me1n = xm4: connects net207 - dvss, the example would give dvss - (no counterpart)</li><li>me1p = xm3: connects net206 - vddq, the example would give vddq - (no counterpart)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net396</span><span>ph1 = net359</span><span>ph2 = net191</span><span>vdd = vddq</span><span>vss = dvss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>cb = net161</span><span>g1 = net206</span><span>k1 = net207</span><span>g2 = net395</span><span>k2 = net198</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi0n = xm2</span><span>mi0p = xm11 (+1 merged)</span><span>ma1n = xm6</span><span>ma1p = xm8 (+1 merged)</span><span>mb1n = xm20 (+1 merged)</span><span>mb1p = xm16</span><span>mc1n = xm7</span><span>mc1p = xm5</span><span>mc2n = xm22</span><span>mc2p = xm9 (+2 merged)</span><span>md1n = xm12 (+1 merged)</span><span>md1p = xm14</span><span>me1n = xm4</span><span>me1p = xm3</span></div>
 </div></details>
 </section>
 <section class="ex"><h3>cp_doubler <small>6 devices</small></h3>
@@ -140,72 +126,66 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>b = x254_i</span><span>a = x219_i</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xm2</span><span>mn2 = xm5</span><span>mp1 = xm4</span><span>mp2 = xm9 (+1 merged)</span><span>c1 = xc1 (+2 merged)</span><span>c2 = xc3</span></div>
 </div></details>
-<details><summary><span class="v">76.3</span><code>blk_043</code><span class="t"><b class="s review">REVIEW</b> CONTAINS</span><span class="d dim">4 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 53% of the candidate explained, device sizes agree to 51%</p>
+<details><summary><span class="v">79.7</span><code>blk_043</code><span class="t"><b class="s review">REVIEW</b> CONTAINS</span><span class="d dim">4 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 59% of the candidate explained, device sizes agree to 51%</p>
 <h4>Notes</h4><ul><li>the shared part runs from a gated or local supply</li></ul>
 <h4>Extra in the candidate</h4><ul><li>pmos m7 (gate sig224)</li><li>pmos m4 (gate sig256)</li><li>nmos m5 (gate sig256)</li><li>nmos m9 (gate sig224)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vin = sig98</span><span>vout = sig129</span><span>ck = sig92</span><span>ckb = sig224</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>b = sig44</span><span>a = sig39</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m1</span><span>mn2 = m6</span><span>mp1 = m10</span><span>mp2 = m11</span><span>c1 = c13</span><span>c2 = c3 (+3 merged)</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>vin = sig98</span><span>vout = sig129</span><span>ck = sig224</span><span>ckb = sig92</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>b = sig39</span><span>a = sig44</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m6</span><span>mn2 = m1</span><span>mp1 = m11</span><span>mp2 = m10</span><span>c1 = c3 (+3 merged)</span><span>c2 = c13</span></div>
 </div></details>
 <details><summary><span class="v">71.7</span><code>blk_048</code><span class="t"><b class="s review">REVIEW</b> CONTAINS</span><span class="d dim">6 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 43% of the candidate explained, device sizes agree to 70%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos m14 (+1 merged) (gate sig324)</li><li>cap xi0.c8</li><li>cap c2</li><li>nmos m10 (gate sig104)</li><li>pmos m12 (gate sig104)</li><li>pmos m11 (gate sig324)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vin = sig102</span><span>vout = sig331</span><span>ck = sig158</span><span>ckb = sig27</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>b = sig373</span><span>a = sig292</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m5</span><span>mn2 = m7</span><span>mp1 = m3</span><span>mp2 = m9</span><span>c1 = c13</span><span>c2 = c4</span></div>
-</div></details>
-<details><summary><span class="v">65.3</span><code>blk_026</code><span class="t">SIMILAR</span><span class="d dim">4 extra, 2 missing; closer to sram_6t</span></summary><div class="body">
-<p class="dim">75% of the example found, 56% of the candidate explained, device sizes agree to 37%</p>
-<h4>Extra in the candidate</h4><ul><li>nmos xm15 (+3 merged) (gate net41)</li><li>nmos xm8 (gate net167)</li><li>nmos xm1 (gate net254)</li><li>nmos xm13 (+2 merged) (gate net254)</li></ul>
-<h4>Missing in the candidate</h4><ul><li>cap c1</li><li>cap c2</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vin = gnd</span><span>vout = vperi</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>b = net167</span><span>a = net161</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xm4 (+1 merged)</span><span>mn2 = xm2</span><span>mp1 = xm16 (+3 merged)</span><span>mp2 = xm17</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>vin = sig102</span><span>vout = sig331</span><span>ck = sig27</span><span>ckb = sig158</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>b = sig292</span><span>a = sig373</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m7</span><span>mn2 = m5</span><span>mp1 = m9</span><span>mp2 = m3</span><span>c1 = c4</span><span>c2 = c13</span></div>
 </div></details>
 </section>
 <section class="ex"><h3>dff_tg <small>24 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_074</code><span class="t"><b class="s same">SAME</b> EQUIVALENT</span><span class="d dim">same circuit</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 24%</p>
-<h4>Notes</h4><ul><li>the order inside at least one series stack differs</li></ul>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net074</span><span>clk = net051</span><span>q = net0267</span><span>vdd = vcc</span><span>vss = dvss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>ckb = net082</span><span>cki = net0183</span><span>db = net084</span><span>m = net0134</span><span>mb = net0338</span><span>s = net0248</span><span>sb = net054</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm20</span><span>mi1p = xm23 (+1 merged)</span><span>mi2n = xm22</span><span>mi2p = xm27 (+2 merged)</span><span>mi3n = xm34</span><span>mi3p = xm7 (+3 merged)</span><span>mt1n = xm33 (+1 merged)</span><span>mt1p = xm25 (+1 merged)</span><span>mi4n = xm11</span><span>mi4p = xm28</span><span>mf1n = xm29</span><span>mf2n = xm39</span><span>mf1p = xm42</span><span>mf2p = xm19</span><span>mt2n = xm2 (+2 merged)</span><span>mt2p = xm30 (+3 merged)</span><span>mi5n = xm15 (+2 merged)</span><span>mi5p = xm41</span><span>mf3n = xm17</span><span>mf4n = xm16</span><span>mf3p = xm1 (+1 merged)</span><span>mf4p = xm5</span><span>mi6n = xm13</span><span>mi6p = xm18</span></div>
 </div></details>
-<details><summary><span class="v">94.2</span><code>blk_078</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">4 rewired</span></summary><div class="body">
-<p class="dim">96% of the example found, 92% of the candidate explained, device sizes agree to 28%</p>
+<details><summary><span class="v">93.2</span><code>blk_078</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">4 rewired</span></summary><div class="body">
+<p class="dim">95% of the example found, 91% of the candidate explained, device sizes agree to 28%</p>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = net88</span><span>clk = net203</span><span>q = net349</span></div>
 <h4>Connected differently</h4><ul><li>mf1n = xm33 (+2 merged): connects net126 - vss, the example would give vss - (no counterpart)</li><li>mf2n = xi0.xm31: connects net126 - net322, the example would give net322 - (no counterpart)</li><li>mf3p = xm35: connects net103 - vperi, the example would give vperi - (no counterpart)</li><li>mf4p = xm28: connects net103 - net365, the example would give net365 - (no counterpart)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net88</span><span>clk = net203</span><span>q = net349</span><span>vdd = vperi</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>ckb = net303</span><span>cki = net34</span><span>db = net364</span><span>m = net322</span><span>mb = net395</span><span>p1 = net126</span><span>s = net365</span><span>sb = net54</span><span>n2 = net103</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm16 (+2 merged)</span><span>mi1p = xm19 (+1 merged)</span><span>mi2n = xi0.xm29</span><span>mi2p = xi0.xm4</span><span>mi3n = xm14 (+1 merged)</span><span>mi3p = xm13</span><span>mt1n = xm11</span><span>mt1p = xm8 (+1 merged)</span><span>mi4n = xm5 (+2 merged)</span><span>mi4p = xm39</span><span>mf1n = xm33 (+2 merged)</span><span>mf2n = xi0.xm31</span><span>mf1p = xm45 (+2 merged)</span><span>mf2p = xi0.xm25</span><span>mt2n = xm36 (+3 merged)</span><span>mt2p = xm32 (+1 merged)</span><span>mi5n = xi0.xm22</span><span>mi5p = xm10 (+3 merged)</span><span>mf3n = xm34 (+1 merged)</span><span>mf4n = xm42</span><span>mf3p = xm35</span><span>mf4p = xm28</span><span>mi6n = xm23 (+1 merged)</span><span>mi6p = xm41 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">91.0</span><code>BLK_027</code><span class="t"><b class="s function">SAME FUNCTION</b> PART OF</span><span class="d dim">4 missing</span></summary><div class="body">
-<p class="dim">82% of the example found, 100% of the candidate explained, device sizes agree to 28%</p>
+<details><summary><span class="v">92.7</span><code>BLK_027</code><span class="t"><b class="s function">SAME FUNCTION</b> PART OF</span><span class="d dim">4 missing</span></summary><div class="body">
+<p class="dim">85% of the example found, 100% of the candidate explained, device sizes agree to 28%</p>
+<h4>Notes</h4><ul><li>the same function only if these inputs of the candidate are always opposite: net287 and net370</li><li>at least one series stack has another order, or is split in another way</li><li>pins of the candidate are not connected with anything in the example: net295</li></ul>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = net312</span><span>clk = net370</span><span>q = net159</span></div>
 <h4>Missing in the candidate</h4><ul><li>nmos mi1n (gate clk)</li><li>pmos mi1p (gate clk)</li><li>nmos mi2n (gate ckb)</li><li>pmos mi2p (gate ckb)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net312</span><span>q = net159</span><span>vdd = vdd_core</span><span>vss = dvss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>ckb = net287</span><span>cki = net370</span><span>db = net90</span><span>m = net142</span><span>mb = net253</span><span>s = net85</span><span>sb = net295</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi3n = m5</span><span>mi3p = m18</span><span>mt1n = m29</span><span>mt1p = m12</span><span>mi4n = xi0.m7</span><span>mi4p = m27</span><span>mf1n = m9 (+2 merged)</span><span>mf2n = m24 (+3 merged)</span><span>mf1p = m8</span><span>mf2p = m13</span><span>mt2n = m2 (+1 merged)</span><span>mt2p = m10</span><span>mi5n = m4 (+1 merged)</span><span>mi5p = m16</span><span>mf3n = m23</span><span>mf4n = m14</span><span>mf3p = m26</span><span>mf4p = m6</span><span>mi6n = m11</span><span>mi6p = m28</span></div>
 </div></details>
-<details><summary><span class="v">53.6</span><code>blk_065</code><span class="t">DIFFERENT</span><span class="d dim">same function, 1 extra, 16 missing, 1 rewired; closer to dff_tspc</span></summary><div class="body">
-<p class="dim">26% of the example found, 81% of the candidate explained, device sizes agree to 16%</p>
-<h4>Notes</h4><ul><li>its output sig98 is inverted</li></ul>
+<details><summary><span class="v">54.7</span><code>blk_065</code><span class="t">DIFFERENT</span><span class="d dim">same function, 15 missing, 3 rewired; closer to dff_tspc</span></summary><div class="body">
+<p class="dim">25% of the example found, 84% of the candidate explained, device sizes agree to 31%</p>
+<h4>Notes</h4><ul><li>its output sig98 is inverted</li><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = sig286</span><span>clk = sig170</span><span>q = sig98</span></div>
-<h4>Extra in the candidate</h4><ul><li>nmos xm6 (gate sig256)</li></ul>
-<h4>Missing in the candidate</h4><ul><li>nmos mi1n (gate clk)</li><li>pmos mi1p (gate clk)</li><li>nmos mi3n (gate d)</li><li>pmos mi3p (gate d)</li><li>nmos mt1n (gate ckb)</li><li>pmos mt1p (gate cki)</li><li>nmos mi4n (gate m)</li><li>pmos mi4p (gate m)</li><li>nmos mf2n (gate cki)</li><li>nmos mt2n (gate cki)</li><li>pmos mt2p (gate ckb)</li><li>nmos mi5n (gate s)</li><li>pmos mi5p (gate s)</li><li>pmos mf3p (gate sb)</li><li>nmos mi6n (gate sb)</li><li>pmos mi6p (gate sb)</li></ul>
-<h4>Connected differently</h4><ul><li>mf3n = xm13 (+4 merged): its gate is sig359, the example would put it on (no counterpart)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vdd = pin90</span><span>vss = pin91</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>ckb = sig170</span><span>cki = sig359</span><span>m = sig256</span><span>mb = sig286</span><span>s = sig98</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi2n = xm9</span><span>mi2p = xm10</span><span>mf1n = xm15</span><span>mf1p = xm17</span><span>mf2p = xm2</span><span>mf3n = xm13 (+4 merged)</span><span>mf4n = xm7 (+4 merged)</span><span>mf4p = xm14</span></div>
+<h4>Missing in the candidate</h4><ul><li>nmos mi1n (gate clk)</li><li>pmos mi1p (gate clk)</li><li>nmos mi2n (gate ckb)</li><li>pmos mi2p (gate ckb)</li><li>nmos mt1n (gate ckb)</li><li>pmos mi4p (gate m)</li><li>nmos mf1n (gate mb)</li><li>pmos mf1p (gate mb)</li><li>pmos mf2p (gate ckb)</li><li>pmos mt2p (gate ckb)</li><li>nmos mf3n (gate sb)</li><li>nmos mf4n (gate ckb)</li><li>pmos mf3p (gate sb)</li><li>nmos mi6n (gate sb)</li><li>pmos mi6p (gate sb)</li></ul>
+<h4>Connected differently</h4><ul><li>mi3n = xm15: connects sig256 - pin91, the example would give sig268 - pin91</li><li>mi5n = xm13 (+4 merged): connects sig363 - sig98, the example would give sig98 - pin91</li><li>mf4p = xm10: connects sig359 - pin90, the example would give sig359 - (no counterpart)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>d = sig286</span><span>vdd = pin90</span><span>vss = pin91</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>cki = sig170</span><span>db = sig268</span><span>m = sig256</span><span>mb = sig246</span><span>n1 = sig363</span><span>s = sig359</span><span>sb = sig98</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi3n = xm15</span><span>mi3p = xm17</span><span>mt1p = xm2</span><span>mi4n = xm6</span><span>mf2n = xm7 (+4 merged)</span><span>mt2n = xm9</span><span>mi5n = xm13 (+4 merged)</span><span>mi5p = xm14</span><span>mf4p = xm10</span></div>
 </div></details>
-<details><summary><span class="v">94.0</span><code>blk_041</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">4 rewired</span></summary><div class="body">
-<p class="dim">94% of the example found, 94% of the candidate explained, device sizes agree to 30%</p>
-<h4>Connected differently</h4><ul><li>mi1n = xi0.xm21: its gate is x350_i, the example would put it on (no counterpart)</li><li>mi1p = xi0.xm28: its gate is x350_i, the example would put it on (no counterpart)</li><li>mi2n = xm11: its gate is x94_i, the example would put it on x129_i</li><li>mi2p = xm12 (+1 merged): its gate is x94_i, the example would put it on x129_i</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>d = x123_i</span><span>q = x29_i</span><span>vdd = vdd_core</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>ckb = x129_i</span><span>cki = x350_i</span><span>db = x310_i</span><span>m = x50_i</span><span>mb = x90_i</span><span>s = x200_i</span><span>sb = x214_i</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xi0.xm21</span><span>mi1p = xi0.xm28</span><span>mi2n = xm11</span><span>mi2p = xm12 (+1 merged)</span><span>mi3n = xm15</span><span>mi3p = xm33</span><span>mt1n = xm24</span><span>mt1p = xm7</span><span>mi4n = xm5 (+2 merged)</span><span>mi4p = xm16 (+1 merged)</span><span>mf1n = xm18 (+1 merged)</span><span>mf2n = xm9</span><span>mf1p = xm36 (+2 merged)</span><span>mf2p = xm3 (+4 merged)</span><span>mt2n = xm23</span><span>mt2p = xm25</span><span>mi5n = xi0.xm35</span><span>mi5p = xm8</span><span>mf3n = xm26</span><span>mf4n = xm31 (+1 merged)</span><span>mf3p = xm13</span><span>mf4p = xm22</span><span>mi6n = xm27</span><span>mi6p = xm29</span></div>
+<details><summary><span class="v">91.5</span><code>BLK_054</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">4 extra, 2 rewired</span></summary><div class="body">
+<p class="dim">98% of the example found, 85% of the candidate explained, device sizes agree to 29%</p>
+<h4>Extra in the candidate</h4><ul><li>pmos xm10 (+1 merged) (gate net067)</li><li>nmos xm27 (gate net067)</li><li>nmos xm51 (gate net067)</li><li>pmos xm49 (gate net067)</li></ul>
+<h4>Connected differently</h4><ul><li>mf1n = xm42 (+2 merged): connects net0234 - net047, the example would give net047 - vssq</li><li>mi5n = xi0.xm23 (+1 merged): connects net0326 - net0130, the example would give net0130 - vssq</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net0151</span><span>clk = net0356</span><span>q = net099</span><span>vdd = vddq</span><span>vss = vssq</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>ckb = net0227</span><span>cki = net0165</span><span>db = net0300</span><span>m = net077</span><span>mb = net0268</span><span>n1 = net047</span><span>p1 = net0280</span><span>s = net0121</span><span>sb = net0130</span><span>n2 = net0338</span><span>p2 = net0282</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xi0.xm32 (+2 merged)</span><span>mi1p = xi0.xm26</span><span>mi2n = xm22</span><span>mi2p = xi0.xm8 (+1 merged)</span><span>mi3n = xm31</span><span>mi3p = xm29 (+3 merged)</span><span>mt1n = xm45</span><span>mt1p = xm43 (+3 merged)</span><span>mi4n = xm17 (+2 merged)</span><span>mi4p = xm34</span><span>mf1n = xm42 (+2 merged)</span><span>mf2n = xi0.xm37</span><span>mf1p = xm2 (+2 merged)</span><span>mf2p = xi0.xm1 (+2 merged)</span><span>mt2n = xm14</span><span>mt2p = xm38</span><span>mi5n = xi0.xm23 (+1 merged)</span><span>mi5p = xm35</span><span>mf3n = xm15 (+3 merged)</span><span>mf4n = xm20 (+1 merged)</span><span>mf3p = xm6</span><span>mf4p = xi0.xm36</span><span>mi6n = xm11</span><span>mi6p = xi0.xm25</span></div>
 </div></details>
+<p class="dim">4 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>dff_tspc <small>11 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>BLK_052</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -214,77 +194,81 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>a = x251_i</span><span>x = x149_i</span><span>y = x228_i</span><span>b = x236_i</span><span>qb = x358_i</span><span>c = x266_i</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xi1.m29</span><span>mp2 = m12 (+1 merged)</span><span>mn1 = xi0.m24</span><span>mp3 = xi2.m14 (+1 merged)</span><span>mn2 = m1 (+5 merged)</span><span>mn3 = m9 (+1 merged)</span><span>mp4 = m31 (+1 merged)</span><span>mn4 = m7 (+7 merged)</span><span>mn5 = xi2.m26 (+1 merged)</span><span>mp5 = m27 (+2 merged)</span><span>mn6 = xi2.m16</span></div>
 </div></details>
-<details><summary><span class="v">90.0</span><code>blk_065</code><span class="t"><b class="s function">SAME FUNCTION</b> PART OF</span><span class="d dim">2 missing</span></summary><div class="body">
-<p class="dim">80% of the example found, 100% of the candidate explained, device sizes agree to 26%</p>
-<h4>Notes</h4><ul><li>its output sig98 is inverted</li></ul>
+<details><summary><span class="v">93.2</span><code>blk_065</code><span class="t"><b class="s function">SAME FUNCTION</b> PART OF</span><span class="d dim">2 missing</span></summary><div class="body">
+<p class="dim">86% of the example found, 100% of the candidate explained, device sizes agree to 26%</p>
+<h4>Notes</h4><ul><li>its output sig98 is inverted</li><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = sig286</span><span>clk = sig170</span><span>q = sig98</span></div>
 <h4>Missing in the candidate</h4><ul><li>pmos mp5 (gate qb)</li><li>nmos mn6 (gate qb)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = sig286</span><span>clk = sig170</span><span>vdd = pin90</span><span>vss = pin91</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>x = sig256</span><span>y = sig359</span><span>qb = sig98</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm17</span><span>mp2 = xm2</span><span>mn1 = xm15</span><span>mp3 = xm10</span><span>mn2 = xm6</span><span>mn3 = xm9</span><span>mp4 = xm14</span><span>mn4 = xm7 (+4 merged)</span><span>mn5 = xm13 (+4 merged)</span></div>
 </div></details>
-<details><summary><span class="v">61.4</span><code>BLK_027</code><span class="t">DIFFERENT</span><span class="d dim">same function, 10 extra, 1 missing, 2 rewired; closer to dff_tg</span></summary><div class="body">
-<p class="dim">82% of the example found, 40% of the candidate explained, device sizes agree to 45%</p>
+<details><summary><span class="v">60.2</span><code>BLK_027</code><span class="t">DIFFERENT</span><span class="d dim">same function, 9 extra, 5 rewired; closer to dff_tg</span></summary><div class="body">
+<p class="dim">81% of the example found, 39% of the candidate explained, device sizes agree to 44%</p>
+<h4>Notes</h4><ul><li>the same function only if these inputs of the candidate are always opposite: net287 and net370</li><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = net312</span><span>clk = net370</span><span>q = net159</span></div>
-<h4>Extra in the candidate</h4><ul><li>pmos m27 (gate net142)</li><li>nmos m24 (+3 merged) (gate net370)</li><li>nmos m5 (gate net312)</li><li>pmos m18 (gate net312)</li><li>nmos m2 (+1 merged) (gate net370)</li><li>pmos m26 (gate net295)</li><li>nmos xi0.m7 (gate net142)</li><li>pmos m12 (gate net370)</li><li>nmos m29 (gate net287)</li><li>pmos m6 (gate net370)</li></ul>
-<h4>Missing in the candidate</h4><ul><li>nmos mn4 (gate clk)</li></ul>
-<h4>Connected differently</h4><ul><li>mp3 = m10: connects net253 - net85, the example would give net85 - vdd_core</li><li>mn2 = m23: its gate is net295, the example would put it on net142</li></ul>
+<h4>Extra in the candidate</h4><ul><li>pmos m27 (gate net142)</li><li>nmos m24 (+3 merged) (gate net370)</li><li>nmos m5 (gate net312)</li><li>pmos m18 (gate net312)</li><li>nmos m2 (+1 merged) (gate net370)</li><li>pmos m26 (gate net295)</li><li>nmos xi0.m7 (gate net142)</li><li>pmos m12 (gate net370)</li><li>pmos m6 (gate net370)</li></ul>
+<h4>Connected differently</h4><ul><li>mn1 = m9 (+2 merged): connects net357 - net142, the example would give net142 - dvss</li><li>mp3 = m10: connects net253 - net85, the example would give net85 - vdd_core</li><li>mn2 = m23: its gate is net295, the example would put it on net142</li><li>mn4 = m29: connects net142 - net90, the example would give net90 - dvss</li><li>mn5 = m4 (+1 merged): connects net295 - dvss, the example would give net90 - net295</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net253</span><span>clk = net287</span><span>q = net159</span><span>vdd = vdd_core</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>x = net142</span><span>y = net85</span><span>qb = net295</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = m8</span><span>mp2 = m13</span><span>mn1 = m9 (+2 merged)</span><span>mp3 = m10</span><span>mn2 = m23</span><span>mn3 = m14</span><span>mp4 = m16</span><span>mn5 = m4 (+1 merged)</span><span>mp5 = m28</span><span>mn6 = m11</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>a = net113</span><span>x = net142</span><span>y = net85</span><span>b = net28</span><span>qb = net295</span><span>c = net90</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = m8</span><span>mp2 = m13</span><span>mn1 = m9 (+2 merged)</span><span>mp3 = m10</span><span>mn2 = m23</span><span>mn3 = m14</span><span>mp4 = m16</span><span>mn4 = m29</span><span>mn5 = m4 (+1 merged)</span><span>mp5 = m28</span><span>mn6 = m11</span></div>
 </div></details>
-<details><summary><span class="v">53.7</span><code>blk_078</code><span class="t">DIFFERENT</span><span class="d dim">same function, 13 extra, 5 rewired; closer to dff_tg</span></summary><div class="body">
-<p class="dim">78% of the example found, 30% of the candidate explained, device sizes agree to 45%</p>
+<details><summary><span class="v">57.2</span><code>blk_078</code><span class="t">DIFFERENT</span><span class="d dim">same function, 13 extra, 4 rewired; closer to dff_tg</span></summary><div class="body">
+<p class="dim">84% of the example found, 31% of the candidate explained, device sizes agree to 29%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>d = net88</span><span>clk = net203</span><span>q = net349</span></div>
-<h4>Extra in the candidate</h4><ul><li>nmos xm42 (gate net303)</li><li>pmos xm32 (+1 merged) (gate net303)</li><li>pmos xm10 (+3 merged) (gate net365)</li><li>pmos xm41 (+1 merged) (gate net54)</li><li>nmos xm34 (+1 merged) (gate net54)</li><li>nmos xm23 (+1 merged) (gate net54)</li><li>pmos xm35 (gate net54)</li><li>nmos xi0.xm29 (gate net303)</li><li>pmos xi0.xm25 (gate net303)</li><li>pmos xi0.xm4 (gate net303)</li><li>nmos xi0.xm22 (gate net365)</li><li>nmos xi0.xm31 (gate net34)</li><li>pmos xm13 (gate net88)</li></ul>
-<h4>Connected differently</h4><ul><li>mp1 = xm19 (+1 merged): connects net303 - vperi, the example would give net103 - vperi</li><li>mp2 = xm28: connects net103 - net365, the example would give net103 - net303</li><li>mp3 = xm8 (+1 merged): connects net364 - net322, the example would give net322 - vperi</li><li>mn3 = xm14 (+1 merged): its gate is net88, the example would put it on net34</li><li>mn5 = xm5 (+2 merged): connects net395 - vss, the example would give net365 - vss</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net203</span><span>clk = net34</span><span>q = net126</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>a = net103</span><span>x = net303</span><span>y = net322</span><span>b = net364</span><span>qb = net395</span><span>c = net365</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm19 (+1 merged)</span><span>mp2 = xm28</span><span>mn1 = xm16 (+2 merged)</span><span>mp3 = xm8 (+1 merged)</span><span>mn2 = xm11</span><span>mn3 = xm14 (+1 merged)</span><span>mp4 = xm39</span><span>mn4 = xm36 (+3 merged)</span><span>mn5 = xm5 (+2 merged)</span><span>mp5 = xm45 (+2 merged)</span><span>mn6 = xm33 (+2 merged)</span></div>
+<h4>Extra in the candidate</h4><ul><li>nmos xm42 (gate net303)</li><li>nmos xm16 (+2 merged) (gate net203)</li><li>pmos xm32 (+1 merged) (gate net303)</li><li>nmos xm34 (+1 merged) (gate net54)</li><li>pmos xm19 (+1 merged) (gate net203)</li><li>pmos xm39 (gate net322)</li><li>nmos xm33 (+2 merged) (gate net395)</li><li>pmos xm35 (gate net54)</li><li>pmos xm45 (+2 merged) (gate net395)</li><li>nmos xi0.xm29 (gate net303)</li><li>pmos xi0.xm25 (gate net303)</li><li>pmos xi0.xm4 (gate net303)</li><li>nmos xm11 (gate net303)</li></ul>
+<h4>Connected differently</h4><ul><li>mn1 = xm14 (+1 merged): connects net364 - vss, the example would give net322 - vss</li><li>mp3 = xm28: connects net103 - net365, the example would give net365 - vperi</li><li>mn4 = xi0.xm31: connects net126 - net322, the example would give net126 - vss</li><li>mn5 = xi0.xm22: connects net54 - vss, the example would give net54 - net126</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>d = net88</span><span>clk = net34</span><span>q = net349</span><span>vdd = vperi</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>a = net364</span><span>x = net322</span><span>y = net365</span><span>b = net395</span><span>qb = net54</span><span>c = net126</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm13</span><span>mp2 = xm8 (+1 merged)</span><span>mn1 = xm14 (+1 merged)</span><span>mp3 = xm28</span><span>mn2 = xm5 (+2 merged)</span><span>mn3 = xm36 (+3 merged)</span><span>mp4 = xm10 (+3 merged)</span><span>mn4 = xi0.xm31</span><span>mn5 = xi0.xm22</span><span>mp5 = xm41 (+1 merged)</span><span>mn6 = xm23 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">93.5</span><code>blk_073</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 87% of the candidate explained, device sizes agree to 42%</p>
+<details><summary><span class="v">93.0</span><code>blk_073</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 86% of the candidate explained, device sizes agree to 42%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li><li>other devices are connected to inner nets of the example: x, y</li></ul>
 <h4>Extra in the candidate</h4><ul><li>pmos xm10 (gate sig327)</li><li>nmos xm3 (gate sig389)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>d = sig76</span><span>clk = sig129</span><span>q = sig126</span><span>vdd = pin90</span><span>vss = pin91</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>x = sig271</span><span>y = sig51</span><span>qb = sig87</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm11</span><span>mp2 = xm4</span><span>mn1 = xm14 (+1 merged)</span><span>mp3 = xm15</span><span>mn2 = xm7</span><span>mn3 = xm2</span><span>mp4 = xm9</span><span>mn4 = xm6</span><span>mn5 = xm1</span><span>mp5 = xm5</span><span>mn6 = xm13</span></div>
 </div></details>
+<p class="dim">3 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>double_tail_sa <small>12 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_053</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 42%</p>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net396</span><span>clkb = net305</span><span>inp = net189</span><span>inn = net215</span><span>outp = net156</span><span>outn = net143</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>t1 = net98</span><span>dn = net274</span><span>dp = net90</span><span>t2 = net269</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xi0.xm4</span><span>mi1 = xm13 (+2 merged)</span><span>mi2 = xi0.xm2</span><span>mpr1 = xi1.xm7 (+2 merged)</span><span>mpr2 = xi1.xm10</span><span>mt2 = xm15</span><span>mlp1 = xi1.xm6</span><span>mlp2 = xm16</span><span>mln1 = xm11</span><span>mln2 = xi0.xm12</span><span>mr1 = xm8</span><span>mr2 = xi1.xm14</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net396</span><span>clkb = net305</span><span>inp = net215</span><span>inn = net189</span><span>outp = net143</span><span>outn = net156</span><span>vdd = vperi</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>t1 = net98</span><span>dn = net90</span><span>dp = net274</span><span>t2 = net269</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xi0.xm4</span><span>mi1 = xi0.xm2</span><span>mi2 = xm13 (+2 merged)</span><span>mpr1 = xi1.xm10</span><span>mpr2 = xi1.xm7 (+2 merged)</span><span>mt2 = xm15</span><span>mlp1 = xm16</span><span>mlp2 = xi1.xm6</span><span>mln1 = xi0.xm12</span><span>mln2 = xm11</span><span>mr1 = xi1.xm14</span><span>mr2 = xm8</span></div>
 </div></details>
-<details><summary><span class="v">90.7</span><code>blk_010</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 81% of the candidate explained, device sizes agree to 45%</p>
+<details><summary><span class="v">93.1</span><code>blk_010</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 86% of the candidate explained, device sizes agree to 45%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xm17 (gate x95_i)</li><li>pmos xm5 (gate x95_i)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = x95_i</span><span>clkb = x255_i</span><span>inp = x45_i</span><span>inn = x28_i</span><span>outp = x172_i</span><span>outn = x156_i</span><span>vdd = vperi</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>t1 = x121_i</span><span>dn = x25_i</span><span>dp = x393_i</span><span>t2 = x38_i</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xi0.xm1</span><span>mi1 = xm19</span><span>mi2 = xm7</span><span>mpr1 = xm8 (+3 merged)</span><span>mpr2 = xm12</span><span>mt2 = xm21</span><span>mlp1 = xm14</span><span>mlp2 = xi0.xm11 (+2 merged)</span><span>mln1 = xi0.xm3</span><span>mln2 = xm4 (+2 merged)</span><span>mr1 = xi0.xm15</span><span>mr2 = xm16</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = x95_i</span><span>clkb = x255_i</span><span>inp = x28_i</span><span>inn = x45_i</span><span>outp = x156_i</span><span>outn = x172_i</span><span>vdd = vperi</span><span>vss = dvss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>t1 = x121_i</span><span>dn = x393_i</span><span>dp = x25_i</span><span>t2 = x38_i</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xi0.xm1</span><span>mi1 = xm7</span><span>mi2 = xm19</span><span>mpr1 = xm12</span><span>mpr2 = xm8 (+3 merged)</span><span>mt2 = xm21</span><span>mlp1 = xi0.xm11 (+2 merged)</span><span>mlp2 = xm14</span><span>mln1 = xm4 (+2 merged)</span><span>mln2 = xi0.xm3</span><span>mr1 = xm16</span><span>mr2 = xi0.xm15</span></div>
 </div></details>
-<details><summary><span class="v">90.7</span><code>BLK_039</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
+<details><summary><span class="v">90.7</span><code>BLK_039</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 81% of the candidate explained, device sizes agree to 45%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: dn, dp</li></ul>
 <h4>Extra in the candidate</h4><ul><li>pmos m15 (gate sig378)</li><li>pmos m18 (gate sig10)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = sig166</span><span>clkb = sig18</span><span>inp = sig308</span><span>inn = sig83</span><span>outp = sig230</span><span>outn = sig192</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>t1 = sig141</span><span>dn = sig378</span><span>dp = sig10</span><span>t2 = sig247</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = m23 (+2 merged)</span><span>mi1 = m11</span><span>mi2 = m9</span><span>mpr1 = m6</span><span>mpr2 = m8</span><span>mt2 = m5</span><span>mlp1 = m17</span><span>mlp2 = m16 (+1 merged)</span><span>mln1 = m10</span><span>mln2 = m7</span><span>mr1 = m1 (+3 merged)</span><span>mr2 = m4 (+3 merged)</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = sig166</span><span>clkb = sig18</span><span>inp = sig83</span><span>inn = sig308</span><span>outp = sig192</span><span>outn = sig230</span><span>vdd = vperi</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>t1 = sig141</span><span>dn = sig10</span><span>dp = sig378</span><span>t2 = sig247</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = m23 (+2 merged)</span><span>mi1 = m9</span><span>mi2 = m11</span><span>mpr1 = m8</span><span>mpr2 = m6</span><span>mt2 = m5</span><span>mlp1 = m16 (+1 merged)</span><span>mlp2 = m17</span><span>mln1 = m7</span><span>mln2 = m10</span><span>mr1 = m4 (+3 merged)</span><span>mr2 = m1 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">86.7</span><code>blk_029</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">4 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 73% of the candidate explained, device sizes agree to 40%</p>
+<details><summary><span class="v">90.7</span><code>blk_029</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">4 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 81% of the candidate explained, device sizes agree to 40%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xi0.xm11 (gate net0102)</li><li>pmos xi0.xm13 (+2 merged) (gate net0266)</li><li>nmos xi1.xm19 (gate net0266)</li><li>pmos xm22 (gate net0102)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net0100</span><span>clkb = net0340</span><span>inp = net04</span><span>inn = net0116</span><span>outp = net0102</span><span>outn = net0266</span><span>vdd = vperi</span><span>vss = gnd</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>t1 = net0348</span><span>dn = net073</span><span>dp = net0164</span><span>t2 = net0334</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xi0.xm12 (+1 merged)</span><span>mi1 = xi0.xm5</span><span>mi2 = xm14</span><span>mpr1 = xm26</span><span>mpr2 = xi1.xm8</span><span>mt2 = xi0.xm25</span><span>mlp1 = xi0.xm10</span><span>mlp2 = xm23 (+1 merged)</span><span>mln1 = xi0.xm18 (+2 merged)</span><span>mln2 = xi1.xm6 (+2 merged)</span><span>mr1 = xm28 (+1 merged)</span><span>mr2 = xi0.xm4</span></div>
 </div></details>
-<details><summary><span class="v">65.7</span><code>blk_026</code><span class="t">SIMILAR</span><span class="d dim">4 missing, 4 rewired; closer to sram_6t</span></summary><div class="body">
-<p class="dim">50% of the example found, 81% of the candidate explained, device sizes agree to 31%</p>
-<h4>Missing in the candidate</h4><ul><li>nmos mi1 (gate inp)</li><li>pmos mpr1 (gate clk)</li><li>pmos mpr2 (gate clk)</li><li>pmos mt2 (gate clkb)</li></ul>
-<h4>Connected differently</h4><ul><li>mi2 = xm8: its gate is net167, the example would put it on (no counterpart)</li><li>mr1 = xm1: connects net167 - net82, the example would give net167 - gnd</li><li>mr2 = xm13 (+2 merged): its gate is net254, the example would put it on net53</li><li>mr2 = xm13 (+2 merged): connects net161 - net155, the example would give net161 - gnd</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net41</span><span>outp = net161</span><span>outn = net167</span><span>vss = gnd</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>t1 = net338</span><span>dn = net254</span><span>dp = net53</span><span>t2 = vperi</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = xm15 (+3 merged)</span><span>mi2 = xm8</span><span>mlp1 = xm17</span><span>mlp2 = xm16 (+3 merged)</span><span>mln1 = xm2</span><span>mln2 = xm4 (+1 merged)</span><span>mr1 = xm1</span><span>mr2 = xm13 (+2 merged)</span></div>
+<details><summary><span class="v">66.7</span><code>blk_040</code><span class="t">SIMILAR</span><span class="d dim">1 missing, 7 rewired; closer to strongarm_sa</span></summary><div class="body">
+<p class="dim">66% of the example found, 67% of the candidate explained, device sizes agree to 55%</p>
+<h4>Missing in the candidate</h4><ul><li>nmos mi1 (gate inp)</li></ul>
+<h4>Connected differently</h4><ul><li>mt1 = m9: connects n348 - gnd, the example would give gnd - (no counterpart)</li><li>mi2 = m6: its gate is n358, the example would put it on (no counterpart)</li><li>mi2 = m6: connects n288 - gnd, the example would give n288 - (no counterpart)</li><li>mpr2 = m13: its gate is n187, the example would put it on n358</li><li>mlp1 = m8: connects n288 - n051, the example would give n348 - n051</li><li>mr1 = m2: its gate is n358, the example would put it on vcc</li><li>mr2 = m1 (+2 merged): its gate is n358, the example would put it on n288</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = n358</span><span>clkb = n174</span><span>outp = n395</span><span>outn = n051</span><span>vdd = n369</span><span>vss = gnd</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>dn = vcc</span><span>dp = n288</span><span>t2 = n348</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt1 = m9</span><span>mi2 = m6</span><span>mpr1 = m11</span><span>mpr2 = m13</span><span>mt2 = m7 (+2 merged)</span><span>mlp1 = m8</span><span>mlp2 = m5</span><span>mln1 = m10</span><span>mln2 = m14</span><span>mr1 = m2</span><span>mr2 = m1 (+2 merged)</span></div>
 </div></details>
 </section>
 <section class="ex"><h3>dram_blsa <small>9 devices</small></h3>
@@ -293,11 +277,11 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig293</span><span>blb = sig151</span><span>eq = sig248</span><span>csl = sig210</span><span>io = sig358</span><span>iob = sig103</span><span>san = sig36</span><span>sap = sig263</span><span>vblp = sig221</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xm4</span><span>mn2 = xi1.xm10</span><span>mp1 = xm5</span><span>mp2 = xi2.xm3</span><span>meq = xm1</span><span>mpc1 = xi1.xm2</span><span>mpc2 = xi2.xm8</span><span>mcs1 = xi0.xm7</span><span>mcs2 = xi0.xm6 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">91.7</span><code>BLK_012</code><span class="t"><b class="s likely">LIKELY</b> PART OF</span><span class="d dim">2 missing</span></summary><div class="body">
-<p class="dim">83% of the example found, 100% of the candidate explained, device sizes agree to 6%</p>
-<h4>Missing in the candidate</h4><ul><li>nmos mcs1 (gate csl)</li><li>nmos mcs2 (gate csl)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig67</span><span>blb = sig218</span><span>eq = sig234</span><span>san = sig14</span><span>sap = sig85</span><span>vblp = sig145</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m8 (+3 merged)</span><span>mn2 = m2</span><span>mp1 = m14 (+2 merged)</span><span>mp2 = m19 (+3 merged)</span><span>meq = m15</span><span>mpc1 = m20 (+2 merged)</span><span>mpc2 = m4 (+3 merged)</span></div>
+<details><summary><span class="v">93.3</span><code>BLK_012</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">same devices, small wiring differences</span></summary><div class="body">
+<p class="dim">100% of the example found, 87% of the candidate explained, device sizes agree to 7%</p>
+<h4>Notes</h4><ul><li>pins of the example are tied together in the candidate: eq = csl, io = iob = vblp</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig67</span><span>blb = sig218</span><span>eq = sig234</span><span>csl = sig234</span><span>io = sig145</span><span>iob = sig145</span><span>san = sig14</span><span>sap = sig85</span><span>vblp = sig145</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m8 (+3 merged)</span><span>mn2 = m2</span><span>mp1 = m14 (+2 merged)</span><span>mp2 = m19 (+3 merged)</span><span>meq = m15</span><span>mpc1 = m20 (+2 merged)</span><span>mpc2 = m4 (+3 merged)</span><span>mcs1 = m20 (+2 merged)</span><span>mcs2 = m4 (+3 merged)</span></div>
 </div></details>
 <details><summary><span class="v">87.5</span><code>blk_046</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">4 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 75% of the candidate explained, device sizes agree to 29%</p>
@@ -305,20 +289,21 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = n202</span><span>blb = n115</span><span>eq = n011</span><span>csl = n249</span><span>io = n286</span><span>iob = n315</span><span>san = n303</span><span>sap = n070</span><span>vblp = n152</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xm17</span><span>mn2 = xm10</span><span>mp1 = xm6</span><span>mp2 = xm7</span><span>meq = xm1</span><span>mpc1 = xm9</span><span>mpc2 = xm19</span><span>mcs1 = xm13</span><span>mcs2 = xm16</span></div>
 </div></details>
-<details><summary><span class="v">82.5</span><code>blk_049</code><span class="t">SIMILAR</span><span class="d dim">1 missing, 1 rewired; closer to sram_6t</span></summary><div class="body">
-<p class="dim">72% of the example found, 93% of the candidate explained, device sizes agree to 38%</p>
+<details><summary><span class="v">86.1</span><code>blk_049</code><span class="t">PART OF</span><span class="d dim">1 missing; closer to sram_6t</span></summary><div class="body">
+<p class="dim">72% of the example found, 100% of the candidate explained, device sizes agree to 38%</p>
+<h4>Notes</h4><ul><li>the shared part runs from a gated or local supply</li><li>pins of the candidate are tied together in the example: net0315 = net06</li><li>other devices are connected to inner nets of the candidate: net0389, net043</li></ul>
 <h4>Missing in the candidate</h4><ul><li>nmos meq (gate eq)</li></ul>
-<h4>Connected differently</h4><ul><li>mpc1 = xm9: connects net043 - net06, the example would give net043 - net0315</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net043</span><span>blb = net0389</span><span>eq = net0370</span><span>csl = net0119</span><span>io = net0303</span><span>iob = net0125</span><span>san = vssq</span><span>sap = vdd_core</span><span>vblp = net0315</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net043</span><span>blb = net0389</span><span>eq = net0370</span><span>csl = net0119</span><span>io = net0303</span><span>iob = net0125</span><span>san = vssq</span><span>sap = vdd_core</span><span>vblp = net06</span><span>vblp = net0315</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xm3</span><span>mn2 = xi0.xm8</span><span>mp1 = xm13</span><span>mp2 = xm4</span><span>mpc1 = xm9</span><span>mpc2 = xi0.xm5</span><span>mcs1 = xm10 (+2 merged)</span><span>mcs2 = xm7 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">77.4</span><code>blk_056</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">2 extra, 3 rewired</span></summary><div class="body">
-<p class="dim">83% of the example found, 71% of the candidate explained, device sizes agree to 18%</p>
-<h4>Extra in the candidate</h4><ul><li>nmos xi0.m9 (+3 merged) (gate sig305)</li><li>nmos xi0.m4 (gate sig305)</li></ul>
-<h4>Connected differently</h4><ul><li>meq = m2: connects sig219 - sig53, the example would give sig155 - sig219</li><li>mpc1 = m6: its gate is sig305, the example would put it on sig123</li><li>mpc1 = m6: connects sig398 - sig339, the example would give sig219 - sig339</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig219</span><span>blb = sig155</span><span>eq = sig123</span><span>csl = sig244</span><span>io = sig126</span><span>iob = sig112</span><span>san = sig42</span><span>sap = sig179</span><span>vblp = sig339</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m14</span><span>mn2 = xi0.m13 (+1 merged)</span><span>mp1 = m8</span><span>mp2 = xi0.m5</span><span>meq = m2</span><span>mpc1 = m6</span><span>mpc2 = xi0.m1</span><span>mcs1 = m15</span><span>mcs2 = m12</span></div>
+<details><summary><span class="v">77.8</span><code>blk_076</code><span class="t">PART OF</span><span class="d dim">3 missing; closer to sram_6t</span></summary><div class="body">
+<p class="dim">56% of the example found, 100% of the candidate explained, device sizes agree to 23%</p>
+<h4>Notes</h4><ul><li>the shared part runs from a gated or local supply</li><li>other devices are connected to inner nets of the candidate: net0203, net065</li></ul>
+<h4>Missing in the candidate</h4><ul><li>nmos meq (gate eq)</li><li>nmos mpc1 (gate eq)</li><li>nmos mpc2 (gate eq)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net0203</span><span>blb = net065</span><span>csl = net0390</span><span>io = net0370</span><span>iob = net0115</span><span>san = dvss</span><span>sap = dvdd</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = xi0.m5</span><span>mn2 = m1 (+1 merged)</span><span>mp1 = m11</span><span>mp2 = m6 (+2 merged)</span><span>mcs1 = m2 (+2 merged)</span><span>mcs2 = m10 (+3 merged)</span></div>
 </div></details>
+<p class="dim">2 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>ldo <small>10 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_083</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -351,14 +336,14 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tl = net0204</span><span>pg = net0118</span><span>x = net0368</span><span>fb = net04</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xm6 (+3 merged)</span><span>mt = xm1</span><span>m1 = xm5</span><span>m2 = xm8</span><span>m3 = xm17</span><span>m4 = xm10 (+2 merged)</span><span>mpass = xm2</span><span>cc = xc16 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">71.5</span><code>blk_016</code><span class="t">PART OF (N/P swapped)</span><span class="d dim">4 missing; closer to ota_5t</span></summary><div class="body">
-<p class="dim">59% of the example found, 100% of the candidate explained, device sizes agree to 29%</p>
-<h4>Notes</h4><ul><li>matches with NMOS and PMOS exchanged</li></ul>
-<h4>Missing in the candidate</h4><ul><li>nmos mpass (gate pg)</li><li>res r1</li><li>res r2</li><li>cap cc</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vref = n052</span><span>ibias = n047</span><span>vdd = dvss</span><span>vss = vcc</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>tl = n087</span><span>pg = n209</span><span>x = n098</span><span>fb = n187</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xi2.m5 (+1 merged)</span><span>mt = m2</span><span>m1 = m4</span><span>m2 = m11</span><span>m3 = xi0.m1 (+1 merged)</span><span>m4 = m3</span></div>
+<details><summary><span class="v">79.4</span><code>blk_085</code><span class="t">PART OF</span><span class="d dim">4 missing; closer to ota_5t</span></summary><div class="body">
+<p class="dim">59% of the example found, 100% of the candidate explained, device sizes agree to 45%</p>
+<h4>Missing in the candidate</h4><ul><li>pmos mpass (gate pg)</li><li>res r1</li><li>res r2</li><li>cap cc</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>vref = n177</span><span>ibias = n112</span><span>vdd = vdd_core</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>tl = n197</span><span>pg = n342</span><span>x = n305</span><span>fb = n225</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xm5</span><span>mt = xm3</span><span>m1 = xm11</span><span>m2 = xm2</span><span>m3 = xm6 (+3 merged)</span><span>m4 = xm10</span></div>
 </div></details>
+<p class="dim">5 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>ls_dcvs <small>8 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>BLK_018</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -367,31 +352,32 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>inb = sig223</span><span>a = sig345</span><span>b = sig96</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xi0.xm8 (+2 merged)</span><span>mi1p = xm3</span><span>mn1 = xi1.xm1</span><span>mn2 = xi0.xm10</span><span>mp1 = xi1.xm9 (+3 merged)</span><span>mp2 = xi0.xm12</span><span>mo1 = xm7</span><span>mo2 = xm2</span></div>
 </div></details>
-<details><summary><span class="v">91.7</span><code>BLK_051</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 83% of the candidate explained, device sizes agree to 15%</p>
+<details><summary><span class="v">90.0</span><code>BLK_051</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 80% of the candidate explained, device sizes agree to 15%</p>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>in = net185</span><span>out = net262</span></div>
 <h4>Extra in the candidate</h4><ul><li>nmos m11 (+1 merged) (gate vddl)</li><li>nmos m16 (gate vddl)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>in = net185</span><span>out = net262</span><span>vddl = vddl</span><span>vddh = vdd2</span><span>vss = gnd</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>inb = net28</span><span>a = net32</span><span>b = net211</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = m7 (+3 merged)</span><span>mi1p = m13 (+2 merged)</span><span>mn1 = m2 (+1 merged)</span><span>mn2 = m12</span><span>mp1 = m3</span><span>mp2 = m5</span><span>mo1 = m8</span><span>mo2 = m15</span></div>
 </div></details>
-<details><summary><span class="v">89.5</span><code>BLK_008</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 79% of the candidate explained, device sizes agree to 35%</p>
+<details><summary><span class="v">87.5</span><code>BLK_008</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 75% of the candidate explained, device sizes agree to 35%</p>
 <h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>in = n209</span><span>out = n353</span></div>
 <h4>Extra in the candidate</h4><ul><li>pmos m9 (gate n209)</li><li>pmos m4 (+3 merged) (gate n114)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>in = n209</span><span>out = n353</span><span>vddl = vddl</span><span>vddh = vddh</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>inb = n114</span><span>a = n256</span><span>b = n328</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xi0.m8</span><span>mi1p = xi0.m2</span><span>mn1 = m10</span><span>mn2 = m3</span><span>mp1 = m11</span><span>mp2 = xi0.m6</span><span>mo1 = m12</span><span>mo2 = xi0.m13</span></div>
 </div></details>
-<details><summary><span class="v">86.6</span><code>blk_047</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">3 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 73% of the candidate explained, device sizes agree to 37%</p>
+<details><summary><span class="v">87.5</span><code>blk_047</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">3 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 75% of the candidate explained, device sizes agree to 37%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: b</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos m15 (+1 merged) (gate net151)</li><li>nmos xi1.m14 (gate net69)</li><li>pmos m11 (gate net69)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>in = net326</span><span>out = net65</span><span>vddl = vddl</span><span>vddh = vdd2</span><span>vss = dvss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>inb = net107</span><span>a = net179</span><span>b = net69</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = m6</span><span>mi1p = xi1.m18</span><span>mn1 = xi1.m7</span><span>mn2 = m12 (+2 merged)</span><span>mp1 = m16</span><span>mp2 = m17 (+3 merged)</span><span>mo1 = m19</span><span>mo2 = xi0.m4 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">74.2</span><code>blk_062</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">6 extra, 1 rewired</span></summary><div class="body">
-<p class="dim">97% of the example found, 52% of the candidate explained, device sizes agree to 16%</p>
+<details><summary><span class="v">73.7</span><code>blk_062</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">6 extra, 1 rewired</span></summary><div class="body">
+<p class="dim">98% of the example found, 50% of the candidate explained, device sizes agree to 16%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xm12 (+1 merged) (gate net206)</li><li>pmos xm8 (+1 merged) (gate net396)</li><li>nmos xm22 (gate net395)</li><li>nmos xm4 (gate net395)</li><li>pmos xm9 (+2 merged) (gate net395)</li><li>pmos xm16 (gate net161)</li></ul>
 <h4>Connected differently</h4><ul><li>mi1p = xm11 (+1 merged): connects net161 - vddq, the example would give net161 - (no counterpart)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>in = net396</span><span>out = net359</span><span>vddh = vddq</span><span>vss = dvss</span></div>
@@ -421,7 +407,7 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = n292</span><span>x = n054</span><span>y = n121</span><span>z = n098</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = m6</span><span>mt = xi1.m5</span><span>m1 = m7</span><span>m2 = m13</span><span>m3 = xi0.m11 (+1 merged)</span><span>m4 = xi0.m15</span><span>m5 = m2</span><span>m6 = m8</span><span>rz = r9 (+3 merged)</span><span>cc = xi1.c14</span></div>
 </div></details>
-<details><summary><span class="v">80.7</span><code>blk_050</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">3 extra, 1 missing</span></summary><div class="body">
+<details><summary><span class="v">80.7</span><code>blk_050</code><span class="t"><b class="s review">REVIEW</b> CONTAINS VARIANT</span><span class="d dim">3 extra, 1 missing</span></summary><div class="body">
 <p class="dim">88% of the example found, 73% of the candidate explained, device sizes agree to 32%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xm11 (+3 merged) (gate net332)</li><li>nmos xm17 (gate pin90)</li><li>pmos xm8 (gate net280)</li></ul>
 <h4>Missing in the candidate</h4><ul><li>res rz</li></ul>
@@ -429,7 +415,7 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net381</span><span>x = net314</span><span>y = net361</span><span>z = net67</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xi2.xm16</span><span>mt = xm21</span><span>m1 = xm1</span><span>m2 = xm10 (+1 merged)</span><span>m3 = xi1.xm18 (+2 merged)</span><span>m4 = xi0.xm9 (+1 merged)</span><span>m5 = xm7 (+1 merged)</span><span>m6 = xi1.xm3 (+1 merged)</span><span>cc = xi2.xc5 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">79.8</span><code>blk_031</code><span class="t">SIMILAR</span><span class="d dim">3 extra, 2 rewired; closer to ldo</span></summary><div class="body">
+<details><summary><span class="v">79.8</span><code>blk_031</code><span class="t">CONTAINS VARIANT</span><span class="d dim">3 extra, 2 rewired; closer to ldo</span></summary><div class="body">
 <p class="dim">88% of the example found, 71% of the candidate explained, device sizes agree to 28%</p>
 <h4>Extra in the candidate</h4><ul><li>pmos m6 (gate net0379)</li><li>res r1</li><li>res r18</li></ul>
 <h4>Connected differently</h4><ul><li>m6 = m9: its gate is net0364, the example would put it on net0275</li><li>m6 = m9: connects net0275 - vss, the example would give net0301 - vss</li></ul>
@@ -437,6 +423,7 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net012</span><span>x = net0398</span><span>y = net0224</span><span>z = net0113</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = m11</span><span>mt = m22</span><span>m1 = m23 (+3 merged)</span><span>m2 = m13</span><span>m3 = m10 (+2 merged)</span><span>m4 = m12</span><span>m5 = m2</span><span>m6 = m9</span><span>rz = r8 (+1 merged)</span><span>cc = c4 (+3 merged)</span></div>
 </div></details>
+<p class="dim">5 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>ota_5t <small>6 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_085</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -452,8 +439,9 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = n087</span><span>x = n098</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xi2.m5 (+1 merged)</span><span>mt = m2</span><span>m1 = m11</span><span>m2 = m4</span><span>m3 = xi0.m1 (+1 merged)</span><span>m4 = m3</span></div>
 </div></details>
-<details><summary><span class="v">88.5</span><code>blk_075</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
+<details><summary><span class="v">88.5</span><code>blk_075</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 77% of the candidate explained, device sizes agree to 26%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: x</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos m2 (gate net042)</li><li>pmos m4 (+2 merged) (gate net011)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>inp = net0393</span><span>inn = net0131</span><span>out = net0270</span><span>ibias = net0296</span><span>vdd = vperi</span><span>vss = vssq</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net014</span><span>x = net0216</span></div>
@@ -466,14 +454,14 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net0204</span><span>x = net0368</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xm6 (+3 merged)</span><span>mt = xm1</span><span>m1 = xm8</span><span>m2 = xm5</span><span>m3 = xm17</span><span>m4 = xm10 (+2 merged)</span></div>
 </div></details>
-<details><summary><span class="v">75.2</span><code>blk_020</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">2 extra, 3 rewired</span></summary><div class="body">
-<p class="dim">85% of the example found, 65% of the candidate explained, device sizes agree to 44%</p>
-<h4>Extra in the candidate</h4><ul><li>pmos xi1.m7 (gate sig169)</li><li>cap c9</li></ul>
-<h4>Connected differently</h4><ul><li>m1 = xi1.m6 (+1 merged): its gate is sig28, the example would put it on (no counterpart)</li><li>m1 = xi1.m6 (+1 merged): connects sig344 - vss, the example would give sig3 - sig344</li><li>m4 = m11: connects sig156 - sig154, the example would give sig154 - dvdd</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>inn = sig152</span><span>out = sig154</span><span>ibias = sig28</span><span>vdd = dvdd</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>tail = sig3</span><span>x = sig344</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = m8</span><span>mt = m3</span><span>m1 = xi1.m6 (+1 merged)</span><span>m2 = m4 (+2 merged)</span><span>m3 = m10</span><span>m4 = m11</span></div>
+<details><summary><span class="v">79.4</span><code>blk_070</code><span class="t">CONTAINS</span><span class="d dim">4 extra; closer to opamp_miller</span></summary><div class="body">
+<p class="dim">100% of the example found, 59% of the candidate explained, device sizes agree to 47%</p>
+<h4>Extra in the candidate</h4><ul><li>res xr7 (+1 merged)</li><li>cap xc8</li><li>pmos xm10 (gate net260)</li><li>nmos xm4 (gate net207)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>inp = net156</span><span>inn = net381</span><span>out = net260</span><span>ibias = net207</span><span>vdd = pin90</span><span>vss = pin91</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>tail = net263</span><span>x = net99</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mb = xm6</span><span>mt = xm5</span><span>m1 = xm12</span><span>m2 = xm13 (+2 merged)</span><span>m3 = xm2</span><span>m4 = xm1</span></div>
 </div></details>
+<p class="dim">8 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>ota_folded <small>11 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_004</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -482,12 +470,12 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net0255</span><span>f1 = net0264</span><span>f2 = net0207</span><span>g = net053</span><span>h1 = net0195</span><span>h2 = net0249</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mt = m7</span><span>m1 = m17</span><span>m2 = m9 (+3 merged)</span><span>mn1 = xi0.m5</span><span>mn2 = xi0.m18</span><span>mc1 = m2</span><span>mc2 = m16 (+1 merged)</span><span>mp1 = xi0.m3</span><span>mp2 = m13 (+3 merged)</span><span>mp3 = m4</span><span>mp4 = xi0.m14</span></div>
 </div></details>
-<details><summary><span class="v">91.3</span><code>blk_024</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 rewired</span></summary><div class="body">
-<p class="dim">89% of the example found, 94% of the candidate explained, device sizes agree to 39%</p>
-<h4>Connected differently</h4><ul><li>mc1 = m8 (+1 merged): connects net101 - net80, the example would give net101 - net189</li><li>mp3 = m22 (+4 merged): connects net80 - vcc, the example would give net189 - vcc</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>inp = net65</span><span>inn = net104</span><span>out = net30</span><span>vbp = net222</span><span>vbn = net202</span><span>vcn = net393</span><span>vcp = net300</span><span>vdd = vcc</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>tail = net52</span><span>f1 = net101</span><span>f2 = net203</span><span>g = net189</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt = m9</span><span>m1 = m20</span><span>m2 = m23</span><span>mn1 = m13</span><span>mn2 = m10 (+2 merged)</span><span>mc1 = m8 (+1 merged)</span><span>mc2 = m18</span><span>mp1 = m21 (+1 merged)</span><span>mp2 = m11 (+4 merged)</span><span>mp3 = m22 (+4 merged)</span><span>mp4 = m2 (+1 merged)</span></div>
+<details><summary><span class="v">97.1</span><code>blk_024</code><span class="t"><b class="s likely">LIKELY</b> PART OF</span><span class="d dim">same devices, small wiring differences</span></summary><div class="body">
+<p class="dim">94% of the example found, 100% of the candidate explained, device sizes agree to 39%</p>
+<h4>Notes</h4><ul><li>pins of the candidate are tied together in the example: net189 = net30</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>inp = net104</span><span>inn = net65</span><span>out = net80</span><span>vbp = net222</span><span>vbn = net202</span><span>vcn = net393</span><span>vcp = net300</span><span>vdd = vcc</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>tail = net52</span><span>f1 = net203</span><span>f2 = net101</span><span>g = net189</span><span>g = net30</span><span>h1 = net8</span><span>h2 = net343</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mt = m9</span><span>m1 = m23</span><span>m2 = m20</span><span>mn1 = m10 (+2 merged)</span><span>mn2 = m13</span><span>mc1 = m18</span><span>mc2 = m8 (+1 merged)</span><span>mp1 = m11 (+4 merged)</span><span>mp2 = m21 (+1 merged)</span><span>mp3 = m2 (+1 merged)</span><span>mp4 = m22 (+4 merged)</span></div>
 </div></details>
 <details><summary><span class="v">90.0</span><code>BLK_063</code><span class="t"><b class="s likely">LIKELY</b> IDENTICAL (N/P swapped)</span><span class="d dim">same circuit with NMOS and PMOS exchanged</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 39%</p>
@@ -511,19 +499,19 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>x1 = net0132</span><span>x2 = net0207</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm2</span><span>mp2 = xm9</span><span>mp3 = xm5</span><span>mn1 = xm1</span><span>mn2 = xm11 (+3 merged)</span><span>mn3 = xm10 (+1 merged)</span></div>
 </div></details>
+<details><summary><span class="v">91.4</span><code>BLK_069</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 83% of the candidate explained, device sizes agree to 49%</p>
+<h4>Extra in the candidate</h4><ul><li>pmos xm10 (gate net230)</li><li>nmos xm7 (gate net230)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>in = net387</span><span>out = net230</span><span>vdd = dvdd</span><span>vss = gnd</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>x1 = net382</span><span>x2 = net115</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm3</span><span>mp2 = xm4</span><span>mp3 = xm9</span><span>mn1 = xm1 (+2 merged)</span><span>mn2 = xm6</span><span>mn3 = xm5</span></div>
+</div></details>
 <details><summary><span class="v">88.7</span><code>blk_057</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 77% of the candidate explained, device sizes agree to 36%</p>
 <h4>Extra in the candidate</h4><ul><li>pmos xm12 (gate x168_i)</li><li>nmos xm15 (gate x168_i)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>in = x204_i</span><span>out = x56_i</span><span>vdd = vddq</span><span>vss = vssq</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>x1 = x308_i</span><span>x2 = x79_i</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm10 (+3 merged)</span><span>mp2 = xm8</span><span>mp3 = xm5</span><span>mn1 = xm2</span><span>mn2 = xm16 (+1 merged)</span><span>mn3 = xm11</span></div>
-</div></details>
-<details><summary><span class="v">87.5</span><code>BLK_069</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 75% of the candidate explained, device sizes agree to 49%</p>
-<h4>Extra in the candidate</h4><ul><li>pmos xm10 (gate net230)</li><li>nmos xm7 (gate net230)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>in = net387</span><span>out = net230</span><span>vdd = dvdd</span><span>vss = gnd</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>x1 = net382</span><span>x2 = net115</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm3</span><span>mp2 = xm4</span><span>mp3 = xm9</span><span>mn1 = xm1 (+2 merged)</span><span>mn2 = xm6</span><span>mn3 = xm5</span></div>
 </div></details>
 </section>
 <section class="ex"><h3>sram_6t <small>6 devices</small></h3>
@@ -533,37 +521,39 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>q = net0203</span><span>qb = net065</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = m11</span><span>mpu2 = m6 (+2 merged)</span><span>mpd1 = xi0.m5</span><span>mpd2 = m1 (+1 merged)</span><span>mpg1 = m2 (+2 merged)</span><span>mpg2 = m10 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">90.7</span><code>blk_026</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 81% of the candidate explained, device sizes agree to 24%</p>
+<details><summary><span class="v">88.1</span><code>blk_026</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 76% of the candidate explained, device sizes agree to 24%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: qb</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos xm15 (+3 merged) (gate net41)</li><li>nmos xm8 (gate net167)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net82</span><span>blb = net155</span><span>wl = net254</span><span>vdd = vperi</span><span>vss = gnd</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>q = net167</span><span>qb = net161</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = xm17</span><span>mpu2 = xm16 (+3 merged)</span><span>mpd1 = xm2</span><span>mpd2 = xm4 (+1 merged)</span><span>mpg1 = xm1</span><span>mpg2 = xm13 (+2 merged)</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net155</span><span>blb = net82</span><span>wl = net254</span><span>vdd = vperi</span><span>vss = gnd</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>q = net161</span><span>qb = net167</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = xm16 (+3 merged)</span><span>mpu2 = xm17</span><span>mpd1 = xm4 (+1 merged)</span><span>mpd2 = xm2</span><span>mpg1 = xm13 (+2 merged)</span><span>mpg2 = xm1</span></div>
 </div></details>
-<details><summary><span class="v">89.3</span><code>blk_049</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 79% of the candidate explained, device sizes agree to 17%</p>
+<details><summary><span class="v">86.4</span><code>blk_049</code><span class="t"><b class="s review">REVIEW</b> CONTAINS</span><span class="d dim">2 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 73% of the candidate explained, device sizes agree to 17%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: q, qb</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos xm9 (gate net0370)</li><li>nmos xi0.xm5 (gate net0370)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = net0303</span><span>blb = net0125</span><span>wl = net0119</span><span>vdd = vdd_core</span><span>vss = vssq</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>q = net043</span><span>qb = net0389</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = xm13</span><span>mpu2 = xm4</span><span>mpd1 = xm3</span><span>mpd2 = xi0.xm8</span><span>mpg1 = xm10 (+2 merged)</span><span>mpg2 = xm7 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">78.8</span><code>BLK_012</code><span class="t">SIMILAR</span><span class="d dim">1 extra, 1 rewired; closer to dram_blsa</span></summary><div class="body">
-<p class="dim">91% of the example found, 67% of the candidate explained, device sizes agree to 3%</p>
+<details><summary><span class="v">83.3</span><code>BLK_012</code><span class="t">CONTAINS</span><span class="d dim">1 extra; closer to dram_blsa</span></summary><div class="body">
+<p class="dim">100% of the example found, 67% of the candidate explained, device sizes agree to 3%</p>
+<h4>Notes</h4><ul><li>the shared part runs from a gated or local supply</li><li>pins of the example are tied together in the candidate: bl = blb</li><li>other devices are connected to inner nets of the example: q, qb</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos m15 (gate sig234)</li></ul>
-<h4>Connected differently</h4><ul><li>mpg1 = m20 (+2 merged): connects sig145 - sig67, the example would give sig67 - (no counterpart)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>blb = sig145</span><span>wl = sig234</span><span>vdd = sig85</span><span>vss = sig14</span></div>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig145</span><span>blb = sig145</span><span>wl = sig234</span><span>vdd = sig85</span><span>vss = sig14</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>q = sig67</span><span>qb = sig218</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = m14 (+2 merged)</span><span>mpu2 = m19 (+3 merged)</span><span>mpd1 = m8 (+3 merged)</span><span>mpd2 = m2</span><span>mpg1 = m20 (+2 merged)</span><span>mpg2 = m4 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">71.6</span><code>blk_055</code><span class="t">SIMILAR (N/P swapped)</span><span class="d dim">3 extra, 2 rewired; closer to strongarm_sa</span></summary><div class="body">
-<p class="dim">95% of the example found, 64% of the candidate explained, device sizes agree to 26%</p>
-<h4>Notes</h4><ul><li>matches with NMOS and PMOS exchanged</li></ul>
-<h4>Extra in the candidate</h4><ul><li>nmos m3 (+1 merged) (gate net091)</li><li>nmos m5 (gate net081)</li><li>nmos m14 (+2 merged) (gate net0186)</li></ul>
-<h4>Connected differently</h4><ul><li>mpg1 = m10: connects net0107 - vperi, the example would give net0107 - (no counterpart)</li><li>mpg2 = m2: connects net0298 - vperi, the example would give net0298 - (no counterpart)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>wl = net0186</span><span>vdd = net0195</span><span>vss = vperi</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>q = net0107</span><span>qb = net0298</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = m4</span><span>mpu2 = m13</span><span>mpd1 = m8</span><span>mpd2 = m9 (+1 merged)</span><span>mpg1 = m10</span><span>mpg2 = m2</span></div>
+<details><summary><span class="v">77.8</span><code>BLK_014</code><span class="t">CONTAINS</span><span class="d dim">3 extra; closer to dram_blsa</span></summary><div class="body">
+<p class="dim">100% of the example found, 56% of the candidate explained, device sizes agree to 19%</p>
+<h4>Notes</h4><ul><li>the shared part runs from a gated or local supply</li><li>other devices are connected to inner nets of the example: q, qb</li></ul>
+<h4>Extra in the candidate</h4><ul><li>nmos xi2.xm8 (gate sig248)</li><li>nmos xm1 (gate sig248)</li><li>nmos xi1.xm2 (gate sig248)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>bl = sig358</span><span>blb = sig103</span><span>wl = sig210</span><span>vdd = sig263</span><span>vss = sig36</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>q = sig293</span><span>qb = sig151</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mpu1 = xm5</span><span>mpu2 = xi2.xm3</span><span>mpd1 = xm4</span><span>mpd2 = xi1.xm10</span><span>mpg1 = xi0.xm7</span><span>mpg2 = xi0.xm6 (+1 merged)</span></div>
 </div></details>
+<p class="dim">4 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>strongarm_sa <small>11 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_045</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -579,27 +569,30 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>tail = n369</span><span>x = n288</span><span>y = n348</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mtail = m11</span><span>minp = m13</span><span>minn = m7 (+2 merged)</span><span>mn1 = m8</span><span>mn2 = m5</span><span>mp1 = m10</span><span>mp2 = m14</span><span>mpc1 = m2</span><span>mpc2 = m1 (+2 merged)</span><span>mpc3 = m6</span><span>mpc4 = m9</span></div>
 </div></details>
-<details><summary><span class="v">89.8</span><code>blk_013</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">3 extra</span></summary><div class="body">
+<details><summary><span class="v">89.8</span><code>blk_013</code><span class="t"><b class="s likely">LIKELY</b> CONTAINS</span><span class="d dim">3 extra</span></summary><div class="body">
 <p class="dim">100% of the example found, 80% of the candidate explained, device sizes agree to 50%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the example: x, y</li></ul>
 <h4>Extra in the candidate</h4><ul><li>nmos xm15 (+1 merged) (gate net080)</li><li>nmos xm18 (+3 merged) (gate net02)</li><li>nmos xm19 (+3 merged) (gate net0300)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net080</span><span>inp = net0109</span><span>inn = net079</span><span>outp = net0108</span><span>outn = net0221</span><span>vdd = vperi</span><span>vss = vssq</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>tail = net0285</span><span>x = net032</span><span>y = net0259</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mtail = xm22</span><span>minp = xm11</span><span>minn = xm9</span><span>mn1 = xm16</span><span>mn2 = xm3 (+1 merged)</span><span>mp1 = xm20</span><span>mp2 = xm1</span><span>mpc1 = xm14</span><span>mpc2 = xm13</span><span>mpc3 = xm4</span><span>mpc4 = xm8</span></div>
 </div></details>
-<details><summary><span class="v">88.4</span><code>blk_055</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">2 missing</span></summary><div class="body">
-<p class="dim">77% of the example found, 100% of the candidate explained, device sizes agree to 49%</p>
-<h4>Missing in the candidate</h4><ul><li>pmos mpc3 (gate clk)</li><li>pmos mpc4 (gate clk)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net0186</span><span>inp = net081</span><span>inn = net091</span><span>outp = net0298</span><span>outn = net0107</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>tail = net0195</span><span>x = net012</span><span>y = net0124</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mtail = m14 (+2 merged)</span><span>minp = m5</span><span>minn = m3 (+1 merged)</span><span>mn1 = m4</span><span>mn2 = m13</span><span>mp1 = m8</span><span>mp2 = m9 (+1 merged)</span><span>mpc1 = m10</span><span>mpc2 = m2</span></div>
-</div></details>
-<details><summary><span class="v">85.2</span><code>blk_017</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">5 extra</span></summary><div class="body">
-<p class="dim">100% of the example found, 70% of the candidate explained, device sizes agree to 46%</p>
+<details><summary><span class="v">89.1</span><code>blk_017</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">5 extra</span></summary><div class="body">
+<p class="dim">100% of the example found, 78% of the candidate explained, device sizes agree to 46%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xi1.xm7 (gate n042)</li><li>pmos xm15 (gate n343)</li><li>pmos xm13 (gate n042)</li><li>nmos xm8 (gate n343)</li><li>nmos xm19 (gate n286)</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = n292</span><span>inp = n016</span><span>inn = n149</span><span>outp = n343</span><span>outn = n042</span><span>vdd = vperi</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>tail = n344</span><span>x = n102</span><span>y = n025</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mtail = xm18</span><span>minp = xm20 (+1 merged)</span><span>minn = xi0.xm24</span><span>mn1 = xi1.xm14</span><span>mn2 = xm4</span><span>mp1 = xi0.xm1</span><span>mp2 = xm9</span><span>mpc1 = xm22</span><span>mpc2 = xm21 (+3 merged)</span><span>mpc3 = xm6</span><span>mpc4 = xm10 (+3 merged)</span></div>
 </div></details>
+<details><summary><span class="v">88.4</span><code>blk_055</code><span class="t"><b class="s likely">LIKELY</b> PART OF</span><span class="d dim">2 missing</span></summary><div class="body">
+<p class="dim">77% of the example found, 100% of the candidate explained, device sizes agree to 49%</p>
+<h4>Notes</h4><ul><li>other devices are connected to inner nets of the candidate: net0124, net012</li></ul>
+<h4>Missing in the candidate</h4><ul><li>pmos mpc3 (gate clk)</li><li>pmos mpc4 (gate clk)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>clk = net0186</span><span>inp = net081</span><span>inn = net091</span><span>outp = net0298</span><span>outn = net0107</span><span>vdd = vperi</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>tail = net0195</span><span>x = net012</span><span>y = net0124</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mtail = m14 (+2 merged)</span><span>minp = m5</span><span>minn = m3 (+1 merged)</span><span>mn1 = m4</span><span>mn2 = m13</span><span>mp1 = m8</span><span>mp2 = m9 (+1 merged)</span><span>mpc1 = m10</span><span>mpc2 = m2</span></div>
+</div></details>
+<p class="dim">1 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>swd_3t <small>3 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_066</code><span class="t"><b class="s same">SAME</b> IDENTICAL</span><span class="d dim">same circuit</span></summary><div class="body">
@@ -607,25 +600,51 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>mwlb = sig110</span><span>px = sig191</span><span>pxb = sig256</span><span>wl = sig309</span><span>vbb = vbb</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm2</span><span>mn1 = xm5</span><span>mn2 = xm1 (+2 merged)</span></div>
 </div></details>
+<details><summary><span class="v">59.3</span><code>blk_040</code><span class="t">CONTAINS</span><span class="d dim">8 extra; closer to strongarm_sa</span></summary><div class="body">
+<p class="dim">100% of the example found, 19% of the candidate explained, device sizes agree to 17%</p>
+<h4>Extra in the candidate</h4><ul><li>pmos m7 (+2 merged) (gate n174)</li><li>nmos m9 (gate n358)</li><li>pmos m13 (gate n187)</li><li>nmos m1 (+2 merged) (gate n358)</li><li>pmos m11 (gate n358)</li><li>pmos m5 (gate n051)</li><li>nmos m6 (gate n358)</li><li>nmos m14 (gate n051)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>mwlb = n395</span><span>px = n288</span><span>pxb = n358</span><span>wl = n051</span><span>vbb = gnd</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = m8</span><span>mn1 = m10</span><span>mn2 = m2</span></div>
+</div></details>
+<details><summary><span class="v">59.1</span><code>blk_053</code><span class="t">CONTAINS</span><span class="d dim">9 extra; closer to double_tail_sa</span></summary><div class="body">
+<p class="dim">100% of the example found, 18% of the candidate explained, device sizes agree to 51%</p>
+<h4>Extra in the candidate</h4><ul><li>nmos xm13 (+2 merged) (gate net189)</li><li>nmos xi0.xm4 (gate net396)</li><li>nmos xi0.xm2 (gate net215)</li><li>pmos xi1.xm6 (gate net156)</li><li>pmos xi1.xm10 (gate net396)</li><li>pmos xi1.xm7 (+2 merged) (gate net396)</li><li>pmos xm15 (gate net305)</li><li>nmos xm11 (gate net156)</li><li>nmos xm8 (gate net274)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>mwlb = net143</span><span>px = net269</span><span>pxb = net90</span><span>wl = net156</span><span>vbb = vss</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xm16</span><span>mn1 = xi0.xm12</span><span>mn2 = xi1.xm14</span></div>
+</div></details>
+<details><summary><span class="v">57.8</span><code>blk_010</code><span class="t">CONTAINS</span><span class="d dim">11 extra; closer to double_tail_sa</span></summary><div class="body">
+<p class="dim">100% of the example found, 16% of the candidate explained, device sizes agree to 21%</p>
+<h4>Extra in the candidate</h4><ul><li>pmos xm8 (+3 merged) (gate x95_i)</li><li>pmos xm12 (gate x95_i)</li><li>nmos xi0.xm1 (gate x95_i)</li><li>nmos xi0.xm3 (gate x172_i)</li><li>nmos xi0.xm15 (gate x25_i)</li><li>nmos xm17 (gate x95_i)</li><li>nmos xm19 (gate x45_i)</li><li>pmos xm14 (gate x172_i)</li><li>pmos xm21 (gate x255_i)</li><li>pmos xm5 (gate x95_i)</li><li>nmos xm7 (gate x28_i)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>mwlb = x156_i</span><span>px = x38_i</span><span>pxb = x393_i</span><span>wl = x172_i</span><span>vbb = dvss</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xi0.xm11 (+2 merged)</span><span>mn1 = xm4 (+2 merged)</span><span>mn2 = xm16</span></div>
+</div></details>
+<details><summary><span class="v">57.4</span><code>blk_029</code><span class="t">CONTAINS</span><span class="d dim">13 extra; closer to double_tail_sa</span></summary><div class="body">
+<p class="dim">100% of the example found, 15% of the candidate explained, device sizes agree to 33%</p>
+<h4>Extra in the candidate</h4><ul><li>pmos xi0.xm25 (gate net0340)</li><li>nmos xi0.xm12 (+1 merged) (gate net0100)</li><li>nmos xi0.xm5 (gate net04)</li><li>nmos xi0.xm11 (gate net0102)</li><li>pmos xi0.xm13 (+2 merged) (gate net0266)</li><li>nmos xi0.xm4 (gate net0164)</li><li>nmos xm14 (gate net0116)</li><li>nmos xi1.xm19 (gate net0266)</li><li>pmos xi1.xm8 (gate net0100)</li><li>nmos xi1.xm6 (+2 merged) (gate net0266)</li><li>pmos xm23 (+1 merged) (gate net0266)</li><li>pmos xm26 (gate net0100)</li><li>pmos xm22 (gate net0102)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>mwlb = net0102</span><span>px = net0334</span><span>pxb = net073</span><span>wl = net0266</span><span>vbb = gnd</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mp1 = xi0.xm10</span><span>mn1 = xi0.xm18 (+2 merged)</span><span>mn2 = xm28 (+1 merged)</span></div>
+</div></details>
+<p class="dim">8 more candidates match it. --top sets how many are shown.</p>
 </section>
 <section class="ex"><h3>vco_ring5 <small>24 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_022</code><span class="t"><b class="s same">SAME</b> EQUIVALENT</span><span class="d dim">same circuit</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 32%</p>
-<h4>Notes</h4><ul><li>the order inside at least one series stack differs</li></ul>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = n392</span><span>out = n328</span><span>vdd = dvdd</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>vbp = n151</span><span>a1 = n343</span><span>a5 = n093</span><span>a2 = n397</span><span>a3 = n037</span><span>a4 = n373</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xm36</span><span>mbp = xm20</span><span>mns1 = xm43 (+2 merged)</span><span>mn1 = xm39 (+3 merged)</span><span>mp1 = xm41</span><span>mps1 = xm8</span><span>mns2 = xm13 (+2 merged)</span><span>mn2 = xm3</span><span>mp2 = xm16 (+1 merged)</span><span>mps2 = xm30</span><span>mns3 = xm34</span><span>mn3 = xm38</span><span>mp3 = xm40</span><span>mps3 = xm23</span><span>mns4 = xm4 (+1 merged)</span><span>mn4 = xm46 (+4 merged)</span><span>mp4 = xm35 (+2 merged)</span><span>mps4 = xm1 (+3 merged)</span><span>mns5 = xm18 (+2 merged)</span><span>mn5 = xm9 (+3 merged)</span><span>mp5 = xm31</span><span>mps5 = xm2</span><span>mon = xm48 (+1 merged)</span><span>mop = xm6</span></div>
 </div></details>
-<details><summary><span class="v">83.6</span><code>BLK_006</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">8 extra, 2 rewired</span></summary><div class="body">
-<p class="dim">96% of the example found, 71% of the candidate explained, device sizes agree to 34%</p>
-<h4>Extra in the candidate</h4><ul><li>pmos xi1.xm5 (+2 merged) (gate x397_i)</li><li>pmos xi1.xm57 (+1 merged) (gate x248_i)</li><li>pmos xi1.xm63 (+1 merged) (gate x283_i)</li><li>nmos xi1.xm48 (+4 merged) (gate x145_i)</li><li>nmos xi2.xm55 (gate x145_i)</li><li>nmos xi0.xm26 (+1 merged) (gate x397_i)</li><li>nmos xi0.xm8 (gate x283_i)</li><li>pmos xi0.xm53 (+1 merged) (gate x248_i)</li></ul>
-<h4>Connected differently</h4><ul><li>mn3 = xm37: connects x283_i - gnd, the example would give x172_i - gnd</li><li>mp3 = xi0.xm40: connects x283_i - vperi, the example would give x172_i - vperi</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = x145_i</span><span>out = x241_i</span><span>vdd = vperi</span><span>vss = gnd</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>vbp = x248_i</span><span>a1 = x364_i</span><span>a5 = x246_i</span><span>a2 = x245_i</span><span>a3 = x172_i</span><span>a4 = x332_i</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xi1.xm24 (+1 merged)</span><span>mbp = xm25</span><span>mns1 = xi0.xm32</span><span>mn1 = xi0.xm15</span><span>mp1 = xi1.xm49</span><span>mps1 = xm31</span><span>mns2 = xm23</span><span>mn2 = xi2.xm56</span><span>mp2 = xi0.xm16 (+1 merged)</span><span>mps2 = xi0.xm27 (+2 merged)</span><span>mns3 = xi1.xm29 (+2 merged)</span><span>mn3 = xm37</span><span>mp3 = xi0.xm40</span><span>mps3 = xm64</span><span>mns4 = xm45 (+2 merged)</span><span>mn4 = xm2</span><span>mp4 = xi1.xm44 (+2 merged)</span><span>mps4 = xi1.xm34 (+3 merged)</span><span>mns5 = xm50</span><span>mn5 = xi2.xm58</span><span>mp5 = xi1.xm51 (+3 merged)</span><span>mps5 = xi1.xm41 (+4 merged)</span><span>mon = xi1.xm1 (+3 merged)</span><span>mop = xi2.xm36</span></div>
+<details><summary><span class="v">84.4</span><code>BLK_006</code><span class="t"><b class="s review">REVIEW</b> CONTAINS VARIANT</span><span class="d dim">8 extra, 2 rewired</span></summary><div class="body">
+<p class="dim">96% of the example found, 73% of the candidate explained, device sizes agree to 40%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
+<h4>Extra in the candidate</h4><ul><li>pmos xi1.xm51 (+3 merged) (gate x332_i)</li><li>pmos xi1.xm34 (+3 merged) (gate x248_i)</li><li>pmos xi1.xm41 (+4 merged) (gate x248_i)</li><li>nmos xi1.xm1 (+3 merged) (gate x246_i)</li><li>pmos xi2.xm36 (gate x246_i)</li><li>nmos xi2.xm58 (gate x332_i)</li><li>nmos xm50 (gate x145_i)</li><li>nmos xm45 (+2 merged) (gate x145_i)</li></ul>
+<h4>Connected differently</h4><ul><li>mn1 = xi0.xm15: its gate is x246_i, the example would put it on x172_i</li><li>mp1 = xi1.xm49: its gate is x246_i, the example would put it on x172_i</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = x145_i</span><span>out = x332_i</span><span>vdd = vperi</span><span>vss = gnd</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>vbp = x248_i</span><span>a1 = x364_i</span><span>a5 = x172_i</span><span>a2 = x245_i</span><span>a3 = x283_i</span><span>a4 = x397_i</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xi1.xm24 (+1 merged)</span><span>mbp = xm25</span><span>mns1 = xi0.xm32</span><span>mn1 = xi0.xm15</span><span>mp1 = xi1.xm49</span><span>mps1 = xm31</span><span>mns2 = xm23</span><span>mn2 = xi2.xm56</span><span>mp2 = xi0.xm16 (+1 merged)</span><span>mps2 = xi0.xm27 (+2 merged)</span><span>mns3 = xi1.xm29 (+2 merged)</span><span>mn3 = xm37</span><span>mp3 = xi0.xm40</span><span>mps3 = xm64</span><span>mns4 = xi2.xm55</span><span>mn4 = xi0.xm8</span><span>mp4 = xi1.xm63 (+1 merged)</span><span>mps4 = xi0.xm53 (+1 merged)</span><span>mns5 = xi1.xm48 (+4 merged)</span><span>mn5 = xi0.xm26 (+1 merged)</span><span>mp5 = xi1.xm5 (+2 merged)</span><span>mps5 = xi1.xm57 (+1 merged)</span><span>mon = xm2</span><span>mop = xi1.xm44 (+2 merged)</span></div>
 </div></details>
-<details><summary><span class="v">81.5</span><code>BLK_030</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">1 extra, 6 missing, 1 rewired</span></summary><div class="body">
-<p class="dim">71% of the example found, 92% of the candidate explained, device sizes agree to 43%</p>
+<details><summary><span class="v">80.9</span><code>BLK_030</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">1 extra, 6 missing, 1 rewired</span></summary><div class="body">
+<p class="dim">70% of the example found, 91% of the candidate explained, device sizes agree to 43%</p>
 <h4>Extra in the candidate</h4><ul><li>nmos xm9 (+1 merged) (gate net0377)</li></ul>
 <h4>Missing in the candidate</h4><ul><li>nmos mbn (gate vctrl)</li><li>pmos mps1 (gate vbp)</li><li>pmos mps2 (gate vbp)</li><li>pmos mps3 (gate vbp)</li><li>pmos mps4 (gate vbp)</li><li>pmos mps5 (gate vbp)</li></ul>
 <h4>Connected differently</h4><ul><li>mbp = xm23: connects net0311 - vddq, the example would give net0377 - vddq</li></ul>
@@ -633,153 +652,141 @@ input{font:inherit;padding:8px 12px;width:100%;max-width:360px;margin:0 0 12px;b
 <h4>Internal nets</h4><div class="pairs n"><span>vbp = net0377</span><span>a1 = net0311</span><span>a5 = net0339</span><span>a2 = net0126</span><span>a3 = net0279</span><span>a4 = net076</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mbp = xm23</span><span>mns1 = xm2 (+1 merged)</span><span>mn1 = xm29 (+2 merged)</span><span>mp1 = xm25 (+2 merged)</span><span>mns2 = xm26 (+1 merged)</span><span>mn2 = xm32 (+1 merged)</span><span>mp2 = xm3</span><span>mns3 = xm18</span><span>mn3 = xm6</span><span>mp3 = xm16</span><span>mns4 = xm20</span><span>mn4 = xm21 (+3 merged)</span><span>mp4 = xm8</span><span>mns5 = xm22</span><span>mn5 = xm31</span><span>mp5 = xm5</span><span>mon = xm14</span><span>mop = xm10 (+1 merged)</span></div>
 </div></details>
-<details><summary><span class="v">77.6</span><code>BLK_037</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">8 missing, 2 rewired</span></summary><div class="body">
-<p class="dim">62% of the example found, 94% of the candidate explained, device sizes agree to 52%</p>
-<h4>Missing in the candidate</h4><ul><li>nmos mns3 (gate vctrl)</li><li>nmos mn3 (gate a2)</li><li>pmos mp3 (gate a2)</li><li>pmos mps3 (gate vbp)</li><li>nmos mns4 (gate vctrl)</li><li>nmos mn4 (gate a3)</li><li>pmos mp4 (gate a3)</li><li>pmos mps4 (gate vbp)</li></ul>
-<h4>Connected differently</h4><ul><li>mn2 = xm5 (+3 merged): connects net165 - dvss, the example would give dvss - (no counterpart)</li><li>mp2 = xm30: connects net165 - vcc, the example would give vcc - (no counterpart)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = net76</span><span>out = net12</span><span>vdd = vcc</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>vbp = net354</span><span>a1 = net212</span><span>a5 = net205</span><span>a4 = net165</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xm19</span><span>mbp = xm23</span><span>mns1 = xm22 (+1 merged)</span><span>mn1 = xm1</span><span>mp1 = xm27</span><span>mps1 = xm12 (+3 merged)</span><span>mns2 = xm24</span><span>mn2 = xm5 (+3 merged)</span><span>mp2 = xm13</span><span>mps2 = xm30</span><span>mns5 = xm6 (+1 merged)</span><span>mn5 = xm28 (+2 merged)</span><span>mp5 = xm16 (+4 merged)</span><span>mps5 = xm26 (+1 merged)</span><span>mon = xm32</span><span>mop = xm25</span></div>
-</div></details>
-<details><summary><span class="v">66.9</span><code>blk_064</code><span class="t">SIMILAR</span><span class="d dim">2 extra, 10 missing, 2 rewired; closer to clk_nonoverlap</span></summary><div class="body">
-<p class="dim">53% of the example found, 81% of the candidate explained, device sizes agree to 41%</p>
-<h4>Extra in the candidate</h4><ul><li>nmos m31 (gate net064)</li><li>pmos xi0.m23 (+2 merged) (gate net064)</li></ul>
-<h4>Missing in the candidate</h4><ul><li>nmos mns1 (gate vctrl)</li><li>pmos mp1 (gate a5)</li><li>nmos mns2 (gate vctrl)</li><li>pmos mps2 (gate vbp)</li><li>nmos mns3 (gate vctrl)</li><li>pmos mps3 (gate vbp)</li><li>nmos mns4 (gate vctrl)</li><li>pmos mps4 (gate vbp)</li><li>nmos mns5 (gate vctrl)</li><li>pmos mps5 (gate vbp)</li></ul>
-<h4>Connected differently</h4><ul><li>mbp = m28 (+3 merged): its gate is net0130, the example would put it on net0131</li><li>mn1 = m25: its gate is net0131, the example would put it on net0205</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = net0130</span><span>out = net0294</span><span>vdd = vperi</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>vbp = net0131</span><span>a1 = net070</span><span>a5 = net0205</span><span>a2 = net0388</span><span>a3 = net0373</span><span>a4 = net0279</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xi1.m20</span><span>mbp = m28 (+3 merged)</span><span>mn1 = m25</span><span>mps1 = xi0.m15</span><span>mn2 = m26 (+2 merged)</span><span>mp2 = m11 (+2 merged)</span><span>mn3 = m30</span><span>mp3 = xi0.m5</span><span>mn4 = m16 (+2 merged)</span><span>mp4 = m6 (+1 merged)</span><span>mn5 = m24 (+3 merged)</span><span>mp5 = m7</span><span>mon = m18</span><span>mop = m8</span></div>
+<details><summary><span class="v">78.5</span><code>BLK_037</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">8 missing, 2 rewired</span></summary><div class="body">
+<p class="dim">64% of the example found, 93% of the candidate explained, device sizes agree to 52%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
+<h4>Missing in the candidate</h4><ul><li>nmos mns4 (gate vctrl)</li><li>pmos mps4 (gate vbp)</li><li>nmos mns5 (gate vctrl)</li><li>nmos mn5 (gate a4)</li><li>pmos mp5 (gate a4)</li><li>pmos mps5 (gate vbp)</li><li>nmos mon (gate a5)</li><li>pmos mop (gate a5)</li></ul>
+<h4>Connected differently</h4><ul><li>mn1 = xm1: its gate is net205, the example would put it on (no counterpart)</li><li>mp1 = xm27: its gate is net205, the example would put it on (no counterpart)</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>vctrl = net76</span><span>vdd = vcc</span><span>vss = dvss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>vbp = net354</span><span>a1 = net212</span><span>a2 = net165</span><span>a3 = net205</span><span>a4 = net12</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mbn = xm19</span><span>mbp = xm23</span><span>mns1 = xm22 (+1 merged)</span><span>mn1 = xm1</span><span>mp1 = xm27</span><span>mps1 = xm12 (+3 merged)</span><span>mns2 = xm24</span><span>mn2 = xm5 (+3 merged)</span><span>mp2 = xm13</span><span>mps2 = xm30</span><span>mns3 = xm6 (+1 merged)</span><span>mn3 = xm28 (+2 merged)</span><span>mp3 = xm16 (+4 merged)</span><span>mps3 = xm26 (+1 merged)</span><span>mn4 = xm32</span><span>mp4 = xm25</span></div>
 </div></details>
 </section>
 <section class="ex"><h3>xor2 <small>12 devices</small></h3>
 <details><summary><span class="v">100.0</span><code>blk_019</code><span class="t"><b class="s same">SAME</b> EQUIVALENT</span><span class="d dim">same circuit</span></summary><div class="body">
 <p class="dim">100% of the example found, 100% of the candidate explained, device sizes agree to 40%</p>
-<h4>Notes</h4><ul><li>the order inside at least one series stack differs</li></ul>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>a = x287_i</span><span>b = x211_i</span><span>z = x106_i</span><span>vdd = vdd</span><span>vss = vss</span></div>
 <h4>Internal nets</h4><div class="pairs n"><span>an = x258_i</span><span>bn = x373_i</span></div>
 <h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = m6</span><span>mi1p = m12</span><span>mi2n = m5</span><span>mi2p = m9</span><span>mn1 = m3</span><span>mn2 = m2</span><span>mn3 = m7</span><span>mn4 = m4</span><span>mp1 = m8</span><span>mp2 = m11</span><span>mp3 = m1</span><span>mp4 = m10</span></div>
 </div></details>
-<details><summary><span class="v">79.3</span><code>blk_077</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR</span><span class="d dim">2 extra, 4 rewired</span></summary><div class="body">
-<p class="dim">85% of the example found, 73% of the candidate explained, device sizes agree to 29%</p>
-<h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>a = sig28</span><span>b = sig101</span><span>z = sig294</span></div>
+<details><summary><span class="v">72.8</span><code>blk_077</code><span class="t"><b class="s function">SAME FUNCTION</b> SIMILAR (N/P swapped)</span><span class="d dim">2 extra, 4 rewired</span></summary><div class="body">
+<p class="dim">88% of the example found, 74% of the candidate explained, device sizes agree to 43%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li><li>matches with NMOS and PMOS exchanged</li></ul>
+<h4>Pins that do the same: example = candidate</h4><div class="pairs n"><span>a = sig101</span><span>b = sig28</span><span>z = sig294</span></div>
 <h4>Extra in the candidate</h4><ul><li>nmos xm8 (gate sig370)</li><li>pmos xm35 (gate sig370)</li></ul>
-<h4>Connected differently</h4><ul><li>mn2 = xm3 (+3 merged): its gate is sig203, the example would put it on sig101</li><li>mn4 = xm12 (+3 merged): its gate is sig101, the example would put it on sig203</li><li>mp2 = xi0.xm23 (+2 merged): connects sig258 - sig370, the example would give sig258 - vdd_core</li><li>mp4 = xm4 (+2 merged): connects sig258 - vdd_core, the example would give sig258 - sig370</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>a = sig28</span><span>b = sig101</span><span>z = sig370</span><span>vdd = vdd_core</span><span>vss = vss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>an = sig98</span><span>bn = sig203</span><span>p1 = sig258</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm16</span><span>mi1p = xm10</span><span>mi2n = xm30 (+3 merged)</span><span>mi2p = xm29 (+3 merged)</span><span>mn1 = xi0.xm11 (+1 merged)</span><span>mn2 = xm3 (+3 merged)</span><span>mn3 = xm26</span><span>mn4 = xm12 (+3 merged)</span><span>mp1 = xm1 (+2 merged)</span><span>mp2 = xi0.xm23 (+2 merged)</span><span>mp3 = xm24 (+1 merged)</span><span>mp4 = xm4 (+2 merged)</span></div>
+<h4>Connected differently</h4><ul><li>mn3 = xm4 (+2 merged): connects sig258 - vdd_core, the example would give vdd_core - (no counterpart)</li><li>mn4 = xm24 (+1 merged): connects sig258 - sig370, the example would give sig370 - (no counterpart)</li><li>mp1 = xm12 (+3 merged): connects sig100 - vss, the example would give sig6 - vss</li><li>mp4 = xm26: connects sig100 - sig370, the example would give sig6 - sig370</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>a = sig101</span><span>b = sig28</span><span>z = sig370</span><span>vdd = vss</span><span>vss = vdd_core</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>an = sig203</span><span>bn = sig98</span><span>n1 = sig258</span><span>p1 = sig6</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm29 (+3 merged)</span><span>mi1p = xm30 (+3 merged)</span><span>mi2n = xm10</span><span>mi2p = xm16</span><span>mn1 = xi0.xm23 (+2 merged)</span><span>mn2 = xm1 (+2 merged)</span><span>mn3 = xm4 (+2 merged)</span><span>mn4 = xm24 (+1 merged)</span><span>mp1 = xm12 (+3 merged)</span><span>mp2 = xi0.xm11 (+1 merged)</span><span>mp3 = xm3 (+3 merged)</span><span>mp4 = xm26</span></div>
 </div></details>
-<details><summary><span class="v">85.4</span><code>blk_086</code><span class="t"><b class="s likely">LIKELY</b> SIMILAR</span><span class="d dim">4 rewired</span></summary><div class="body">
-<p class="dim">85% of the example found, 85% of the candidate explained, device sizes agree to 56%</p>
-<h4>Connected differently</h4><ul><li>mn2 = xm2: its gate is net0160, the example would put it on net0213</li><li>mn4 = xm10: its gate is net0213, the example would put it on net0160</li><li>mp2 = xm7: connects net081 - net0385, the example would give net081 - dvdd</li><li>mp4 = xm20 (+3 merged): connects net081 - dvdd, the example would give net081 - net0385</li></ul>
+<details><summary><span class="v">86.6</span><code>blk_086</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">4 rewired</span></summary><div class="body">
+<p class="dim">87% of the example found, 87% of the candidate explained, device sizes agree to 56%</p>
+<h4>Connected differently</h4><ul><li>mn2 = xm10: connects net0220 - vssq, the example would give net0224 - vssq</li><li>mn4 = xm2: connects net0224 - vssq, the example would give net0220 - vssq</li><li>mp2 = xm7: connects net081 - net0385, the example would give net081 - dvdd</li><li>mp4 = xm20 (+3 merged): connects net081 - dvdd, the example would give net081 - net0385</li></ul>
 <h4>Ports: example = candidate</h4><div class="pairs n"><span>a = net067</span><span>b = net0213</span><span>z = net0385</span><span>vdd = dvdd</span><span>vss = vssq</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>an = net0307</span><span>bn = net0160</span><span>p1 = net081</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm11 (+1 merged)</span><span>mi1p = xm3 (+2 merged)</span><span>mi2n = xm4</span><span>mi2p = xm6 (+1 merged)</span><span>mn1 = xm13</span><span>mn2 = xm2</span><span>mn3 = xm18</span><span>mn4 = xm10</span><span>mp1 = xm12</span><span>mp2 = xm7</span><span>mp3 = xm16</span><span>mp4 = xm20 (+3 merged)</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>an = net0307</span><span>bn = net0160</span><span>n1 = net0224</span><span>n2 = net0220</span><span>p1 = net081</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm11 (+1 merged)</span><span>mi1p = xm3 (+2 merged)</span><span>mi2n = xm4</span><span>mi2p = xm6 (+1 merged)</span><span>mn1 = xm13</span><span>mn2 = xm10</span><span>mn3 = xm18</span><span>mn4 = xm2</span><span>mp1 = xm12</span><span>mp2 = xm7</span><span>mp3 = xm16</span><span>mp4 = xm20 (+3 merged)</span></div>
 </div></details>
-<details><summary><span class="v">79.2</span><code>blk_084</code><span class="t"><b class="s review">REVIEW</b> PART OF</span><span class="d dim">4 missing</span></summary><div class="body">
-<p class="dim">58% of the example found, 100% of the candidate explained, device sizes agree to 52%</p>
-<h4>Missing in the candidate</h4><ul><li>nmos mi1n (gate a)</li><li>pmos mi1p (gate a)</li><li>nmos mi2n (gate b)</li><li>pmos mi2p (gate b)</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>a = x245_i</span><span>b = x360_i</span><span>z = x335_i</span><span>vdd = vperi</span><span>vss = gnd</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>an = x268_i</span><span>bn = x143_i</span><span>n1 = x250_i</span><span>n2 = x96_i</span><span>p1 = x239_i</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mn1 = m1 (+1 merged)</span><span>mn2 = m10 (+3 merged)</span><span>mn3 = m12</span><span>mn4 = m9</span><span>mp1 = m3 (+1 merged)</span><span>mp2 = xi0.m18 (+3 merged)</span><span>mp3 = m13</span><span>mp4 = m2 (+1 merged)</span></div>
-</div></details>
-<details><summary><span class="v">74.5</span><code>BLK_007</code><span class="t"><b class="s review">REVIEW</b> SIMILAR</span><span class="d dim">7 rewired</span></summary><div class="body">
-<p class="dim">73% of the example found, 76% of the candidate explained, device sizes agree to 36%</p>
-<h4>Connected differently</h4><ul><li>mi1p = m17 (+3 merged): connects net98 - net67, the example would give net67 - vperi</li><li>mn1 = m3: connects net33 - net180, the example would give net33 - net304</li><li>mn3 = m4 (+2 merged): connects net304 - dvss, the example would give net304 - (no counterpart)</li><li>mn4 = m8: connects net67 - dvss, the example would give dvss - (no counterpart)</li><li>mp3 = m7: its gate is net180, the example would put it on net67</li><li>mp3 = m7: connects net304 - vperi, the example would give net180 - net304</li><li>mp4 = m14: connects net98 - vperi, the example would give net180 - net304</li></ul>
-<h4>Ports: example = candidate</h4><div class="pairs n"><span>a = net7</span><span>b = net252</span><span>z = net304</span><span>vdd = vperi</span><span>vss = dvss</span></div>
-<h4>Internal nets</h4><div class="pairs n"><span>an = net67</span><span>bn = net278</span><span>n1 = net33</span><span>p1 = net180</span></div>
-<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = m12 (+1 merged)</span><span>mi1p = m17 (+3 merged)</span><span>mi2n = m5</span><span>mi2p = m16</span><span>mn1 = m3</span><span>mn2 = m18</span><span>mn3 = m4 (+2 merged)</span><span>mn4 = m8</span><span>mp1 = m1</span><span>mp2 = m2</span><span>mp3 = m7</span><span>mp4 = m14</span></div>
+<details><summary><span class="v">70.4</span><code>blk_042</code><span class="t">SIMILAR</span><span class="d dim">6 extra, 4 rewired; closer to dff_tg</span></summary><div class="body">
+<p class="dim">82% of the example found, 59% of the candidate explained, device sizes agree to 30%</p>
+<h4>Notes</h4><ul><li>at least one series stack has another order, or is split in another way</li></ul>
+<h4>Extra in the candidate</h4><ul><li>pmos xm4 (gate net181)</li><li>nmos xm8 (gate net299)</li><li>pmos xm9 (gate net299)</li><li>nmos xm19 (gate net204)</li><li>nmos xm31 (gate net175)</li><li>pmos xm27 (gate net175)</li></ul>
+<h4>Connected differently</h4><ul><li>mn4 = xm17: connects net4 - vss, the example would give net162 - vss</li><li>mp1 = xm11: connects net175 - vperi, the example would give net187 - vperi</li><li>mp4 = xm20 (+3 merged): its gate is net204, the example would put it on net181</li><li>mp4 = xm20 (+3 merged): connects net299 - net162, the example would give net187 - net299</li></ul>
+<h4>Ports: example = candidate</h4><div class="pairs n"><span>a = net204</span><span>b = net129</span><span>z = net299</span><span>vdd = vperi</span><span>vss = vss</span></div>
+<h4>Internal nets</h4><div class="pairs n"><span>an = net83</span><span>bn = net181</span><span>n1 = net347</span><span>n2 = net162</span><span>p1 = net187</span></div>
+<h4>Devices: example = candidate</h4><div class="pairs n"><span>mi1n = xm25</span><span>mi1p = xm7</span><span>mi2n = xm18</span><span>mi2p = xm26 (+1 merged)</span><span>mn1 = xm29</span><span>mn2 = xm10</span><span>mn3 = xm24</span><span>mn4 = xm17</span><span>mp1 = xm11</span><span>mp2 = xm12 (+4 merged)</span><span>mp3 = xm32 (+4 merged)</span><span>mp4 = xm20 (+3 merged)</span></div>
 </div></details>
 </section>
 <h2>Best example for each candidate</h2>
 <label class="dim" for="find">Filter</label><br><input id="find" placeholder="name, status or verdict"><div class="wrap"><table><thead><tr><th>Candidate</th><th>Status</th><th>Best example</th><th class="v">Score</th><th>Verdict</th><th>Runner-up</th><th class="v">Devices</th></tr></thead><tbody id="cand">
 <tr><td><code>blk_004</code></td><td><b class="s same">SAME</b></td><td>ota_folded</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">11</td></tr>
-<tr><td><code>BLK_008</code></td><td><b class="s function">SAME FUNCTION</b></td><td>ls_dcvs</td><td class="v">89.5</td><td>SIMILAR</td><td class="dim"></td><td class="v">10</td></tr>
-<tr><td><code>BLK_012</code></td><td><b class="s likely">LIKELY</b></td><td>dram_blsa</td><td class="v">91.7</td><td>PART OF</td><td class="dim">sram_6t 78.8</td><td class="v">7</td></tr>
+<tr><td><code>BLK_008</code></td><td><b class="s function">SAME FUNCTION</b></td><td>ls_dcvs</td><td class="v">87.5</td><td>SIMILAR</td><td class="dim"></td><td class="v">10</td></tr>
+<tr><td><code>BLK_012</code></td><td><b class="s likely">LIKELY</b></td><td>dram_blsa</td><td class="v">93.3</td><td>CONTAINS</td><td class="dim">sram_6t 83.3</td><td class="v">7</td></tr>
 <tr><td><code>blk_016</code></td><td><b class="s likely">LIKELY</b></td><td>ota_5t</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim">opamp_miller 71.5</td><td class="v">6</td></tr>
-<tr><td><code>blk_020</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">75.2</td><td>SIMILAR</td><td class="dim">ldo 67.9</td><td class="v">8</td></tr>
-<tr><td><code>blk_024</code></td><td><b class="s likely">LIKELY</b></td><td>ota_folded</td><td class="v">91.3</td><td>SIMILAR</td><td class="dim"></td><td class="v">11</td></tr>
-<tr><td><code>BLK_028</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">71.7</td><td>SIMILAR</td><td class="dim">opamp_miller 66.5</td><td class="v">12</td></tr>
+<tr><td><code>blk_020</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">75.2</td><td>CONTAINS VARIANT</td><td class="dim">ldo 67.9</td><td class="v">8</td></tr>
+<tr><td><code>blk_024</code></td><td><b class="s likely">LIKELY</b></td><td>ota_folded</td><td class="v">97.1</td><td>PART OF</td><td class="dim"></td><td class="v">11</td></tr>
+<tr><td><code>BLK_028</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">71.7</td><td>CONTAINS</td><td class="dim">opamp_miller 66.5</td><td class="v">12</td></tr>
 <tr><td><code>blk_032</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">16</td></tr>
-<tr><td><code>blk_036</code></td><td><b class="s review">REVIEW</b></td><td>bias_beta</td><td class="v">81.8</td><td>SIMILAR</td><td class="dim"></td><td class="v">6</td></tr>
-<tr><td><code>blk_040</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim">sram_6t 68.7</td><td class="v">11</td></tr>
+<tr><td><code>blk_036</code></td><td><b class="s review">REVIEW</b></td><td>bias_beta</td><td class="v">81.8</td><td>PART OF</td><td class="dim"></td><td class="v">6</td></tr>
+<tr><td><code>blk_040</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim">sram_6t 70.1</td><td class="v">11</td></tr>
 <tr><td><code>blk_044</code></td><td><b class="s likely">LIKELY</b></td><td>bias_beta</td><td class="v">88.4</td><td>SIMILAR</td><td class="dim"></td><td class="v">12</td></tr>
 <tr><td><code>blk_048</code></td><td><b class="s review">REVIEW</b></td><td>cp_doubler</td><td class="v">71.7</td><td>CONTAINS</td><td class="dim"></td><td class="v">12</td></tr>
 <tr><td><code>BLK_052</code></td><td><b class="s same">SAME</b></td><td>dff_tspc</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">11</td></tr>
-<tr><td><code>blk_056</code></td><td><b class="s review">REVIEW</b></td><td>dram_blsa</td><td class="v">77.4</td><td>SIMILAR</td><td class="dim">sram_6t 69.3</td><td class="v">11</td></tr>
+<tr><td><code>blk_056</code></td><td><b class="s review">REVIEW</b></td><td>dram_blsa</td><td class="v">77.4</td><td>SIMILAR</td><td class="dim">sram_6t 73.8</td><td class="v">11</td></tr>
 <tr><td><code>BLK_060</code></td><td><b class="s likely">LIKELY</b></td><td>opamp_miller</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim">ota_5t 71.5</td><td class="v">10</td></tr>
-<tr><td><code>blk_064</code></td><td><b class="s review">REVIEW</b></td><td>clk_nonoverlap</td><td class="v">79.7</td><td>SIMILAR</td><td class="dim">dff_tg 69.2</td><td class="v">16</td></tr>
-<tr><td><code>blk_068</code></td><td><b class="s review">REVIEW</b></td><td>clk_nonoverlap</td><td class="v">83.1</td><td>CONTAINS (N/P swapped)</td><td class="dim"></td><td class="v">26</td></tr>
+<tr><td><code>blk_064</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">16</td></tr>
+<tr><td><code>blk_068</code></td><td><b class="s review">REVIEW</b></td><td>clk_nonoverlap</td><td class="v">83.0</td><td>CONTAINS (N/P swapped)</td><td class="dim"></td><td class="v">26</td></tr>
 <tr><td><code>BLK_072</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">9</td></tr>
-<tr><td><code>blk_076</code></td><td><b class="s same">SAME</b></td><td>sram_6t</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">6</td></tr>
-<tr><td><code>blk_080</code></td><td><b class="s review">REVIEW</b></td><td>strongarm_sa</td><td class="v">77.9</td><td>CONTAINS</td><td class="dim"></td><td class="v">19</td></tr>
-<tr><td><code>blk_084</code></td><td><b class="s review">REVIEW</b></td><td>xor2</td><td class="v">79.2</td><td>PART OF</td><td class="dim"></td><td class="v">8</td></tr>
+<tr><td><code>blk_076</code></td><td><b class="s same">SAME</b></td><td>sram_6t</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">dram_blsa 77.8</td><td class="v">6</td></tr>
+<tr><td><code>blk_080</code></td><td><b class="s review">REVIEW</b></td><td>strongarm_sa</td><td class="v">83.6</td><td>CONTAINS</td><td class="dim">dff_tg 65.9</td><td class="v">19</td></tr>
+<tr><td><code>blk_084</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">8</td></tr>
 <tr><td><code>blk_088</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">3</td></tr>
-<tr><td><code>blk_001</code></td><td><b class="s review">REVIEW</b></td><td>ls_dcvs</td><td class="v">67.1</td><td>SIMILAR</td><td class="dim">dff_tg 66.5</td><td class="v">10</td></tr>
+<tr><td><code>blk_001</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">10</td></tr>
 <tr><td><code>BLK_005</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">73.3</td><td>SIMILAR</td><td class="dim"></td><td class="v">8</td></tr>
 <tr><td><code>blk_009</code></td><td><b class="s likely">LIKELY</b></td><td>ota_folded</td><td class="v">87.2</td><td>CONTAINS</td><td class="dim">opamp_miller 65.9</td><td class="v">14</td></tr>
-<tr><td><code>blk_013</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">89.8</td><td>SIMILAR</td><td class="dim"></td><td class="v">14</td></tr>
-<tr><td><code>blk_017</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">85.2</td><td>SIMILAR</td><td class="dim"></td><td class="v">16</td></tr>
-<tr><td><code>BLK_021</code></td><td><b class="s review">REVIEW</b></td><td>ota_5t</td><td class="v">72.5</td><td>PART OF</td><td class="dim"></td><td class="v">3</td></tr>
-<tr><td><code>blk_025</code></td><td><b class="s likely">LIKELY</b></td><td>bandgap</td><td class="v">90.2</td><td>SIMILAR</td><td class="dim"></td><td class="v">17</td></tr>
-<tr><td><code>blk_029</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">86.7</td><td>CONTAINS</td><td class="dim"></td><td class="v">16</td></tr>
+<tr><td><code>blk_013</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">89.8</td><td>CONTAINS</td><td class="dim">swd_3t 51.7</td><td class="v">14</td></tr>
+<tr><td><code>blk_017</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">89.1</td><td>SIMILAR</td><td class="dim">swd_3t 51.5</td><td class="v">16</td></tr>
+<tr><td><code>BLK_021</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">3</td></tr>
+<tr><td><code>blk_025</code></td><td><b class="s likely">LIKELY</b></td><td>bandgap</td><td class="v">90.2</td><td>CONTAINS</td><td class="dim"></td><td class="v">17</td></tr>
+<tr><td><code>blk_029</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">90.7</td><td>CONTAINS</td><td class="dim">swd_3t 57.4</td><td class="v">16</td></tr>
 <tr><td><code>BLK_033</code></td><td><b class="s likely">LIKELY</b></td><td>bandgap</td><td class="v">89.2</td><td>SIMILAR</td><td class="dim"></td><td class="v">15</td></tr>
-<tr><td><code>BLK_037</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">77.6</td><td>SIMILAR</td><td class="dim">dff_tspc 69.9</td><td class="v">16</td></tr>
-<tr><td><code>blk_041</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">94.0</td><td>SIMILAR</td><td class="dim"></td><td class="v">24</td></tr>
-<tr><td><code>blk_045</code></td><td><b class="s same">SAME</b></td><td>strongarm_sa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">11</td></tr>
-<tr><td><code>blk_049</code></td><td><b class="s likely">LIKELY</b></td><td>sram_6t</td><td class="v">89.3</td><td>SIMILAR</td><td class="dim">dram_blsa 82.5</td><td class="v">8</td></tr>
-<tr><td><code>blk_053</code></td><td><b class="s same">SAME</b></td><td>double_tail_sa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">12</td></tr>
+<tr><td><code>BLK_037</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">78.5</td><td>SIMILAR</td><td class="dim">dff_tspc 68.2</td><td class="v">16</td></tr>
+<tr><td><code>blk_041</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim"></td><td class="v">24</td></tr>
+<tr><td><code>blk_045</code></td><td><b class="s same">SAME</b></td><td>strongarm_sa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">swd_3t 53.4</td><td class="v">11</td></tr>
+<tr><td><code>blk_049</code></td><td><b class="s review">REVIEW</b></td><td>sram_6t</td><td class="v">86.4</td><td>CONTAINS</td><td class="dim">dram_blsa 86.1</td><td class="v">8</td></tr>
+<tr><td><code>blk_053</code></td><td><b class="s same">SAME</b></td><td>double_tail_sa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">swd_3t 59.1</td><td class="v">12</td></tr>
 <tr><td><code>blk_057</code></td><td><b class="s likely">LIKELY</b></td><td>schmitt</td><td class="v">88.7</td><td>SIMILAR</td><td class="dim"></td><td class="v">8</td></tr>
 <tr><td><code>blk_061</code></td><td><b class="s likely">LIKELY</b></td><td>opamp_miller</td><td class="v">91.0</td><td>SIMILAR</td><td class="dim">ldo 81.9</td><td class="v">9</td></tr>
-<tr><td><code>blk_065</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tspc</td><td class="v">90.0</td><td>PART OF</td><td class="dim">dff_tg 53.6</td><td class="v">9</td></tr>
-<tr><td><code>BLK_069</code></td><td><b class="s likely">LIKELY</b></td><td>schmitt</td><td class="v">87.5</td><td>CONTAINS</td><td class="dim"></td><td class="v">8</td></tr>
-<tr><td><code>blk_073</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tspc</td><td class="v">93.5</td><td>SIMILAR</td><td class="dim">ls_dcvs 68.8</td><td class="v">13</td></tr>
-<tr><td><code>blk_077</code></td><td><b class="s function">SAME FUNCTION</b></td><td>xor2</td><td class="v">79.3</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 67.2</td><td class="v">14</td></tr>
+<tr><td><code>blk_065</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tspc</td><td class="v">93.2</td><td>PART OF</td><td class="dim">dff_tg 54.7</td><td class="v">9</td></tr>
+<tr><td><code>BLK_069</code></td><td><b class="s likely">LIKELY</b></td><td>schmitt</td><td class="v">91.4</td><td>CONTAINS</td><td class="dim"></td><td class="v">8</td></tr>
+<tr><td><code>blk_073</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tspc</td><td class="v">93.0</td><td>CONTAINS</td><td class="dim">swd_3t 53.4</td><td class="v">13</td></tr>
+<tr><td><code>blk_077</code></td><td><b class="s function">SAME FUNCTION</b></td><td>xor2</td><td class="v">72.8</td><td>SIMILAR (N/P swapped)</td><td class="dim"></td><td class="v">14</td></tr>
 <tr><td><code>blk_081</code></td><td><b class="s same">SAME</b></td><td>cp_doubler</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">6</td></tr>
-<tr><td><code>blk_085</code></td><td><b class="s same">SAME</b></td><td>ota_5t</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">6</td></tr>
+<tr><td><code>blk_085</code></td><td><b class="s same">SAME</b></td><td>ota_5t</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">ldo 79.4</td><td class="v">6</td></tr>
 <tr><td><code>blk_002</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">9</td></tr>
-<tr><td><code>BLK_006</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">83.6</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 67.6</td><td class="v">32</td></tr>
-<tr><td><code>blk_010</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">90.7</td><td>CONTAINS</td><td class="dim"></td><td class="v">14</td></tr>
-<tr><td><code>BLK_014</code></td><td><b class="s same">SAME</b></td><td>dram_blsa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">9</td></tr>
+<tr><td><code>BLK_006</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">84.4</td><td>CONTAINS VARIANT</td><td class="dim">dff_tspc 59.2</td><td class="v">32</td></tr>
+<tr><td><code>blk_010</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">93.1</td><td>CONTAINS</td><td class="dim">swd_3t 57.8</td><td class="v">14</td></tr>
+<tr><td><code>BLK_014</code></td><td><b class="s same">SAME</b></td><td>dram_blsa</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">sram_6t 77.8</td><td class="v">9</td></tr>
 <tr><td><code>BLK_018</code></td><td><b class="s same">SAME</b></td><td>ls_dcvs</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">8</td></tr>
 <tr><td><code>blk_022</code></td><td><b class="s same">SAME</b></td><td>vco_ring5</td><td class="v">100.0</td><td>EQUIVALENT</td><td class="dim"></td><td class="v">24</td></tr>
-<tr><td><code>blk_026</code></td><td><b class="s likely">LIKELY</b></td><td>sram_6t</td><td class="v">90.7</td><td>SIMILAR</td><td class="dim">double_tail_sa 65.7</td><td class="v">8</td></tr>
-<tr><td><code>BLK_030</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">81.5</td><td>SIMILAR</td><td class="dim">dff_tspc 65.8</td><td class="v">19</td></tr>
+<tr><td><code>blk_026</code></td><td><b class="s likely">LIKELY</b></td><td>sram_6t</td><td class="v">88.1</td><td>CONTAINS</td><td class="dim">dram_blsa 68.7</td><td class="v">8</td></tr>
+<tr><td><code>BLK_030</code></td><td><b class="s review">REVIEW</b></td><td>vco_ring5</td><td class="v">80.9</td><td>SIMILAR</td><td class="dim">dff_tspc 66.2</td><td class="v">19</td></tr>
 <tr><td><code>blk_034</code></td><td><b class="s likely">LIKELY</b></td><td>ldo</td><td class="v">85.2</td><td>SIMILAR</td><td class="dim">ota_5t 73.8</td><td class="v">12</td></tr>
 <tr><td><code>blk_038</code></td><td><b class="s same">SAME</b></td><td>clk_nonoverlap</td><td class="v">100.0</td><td>EQUIVALENT</td><td class="dim"></td><td class="v">22</td></tr>
-<tr><td><code>blk_042</code></td><td><b class="s review">REVIEW</b></td><td>dff_tg</td><td class="v">75.8</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 71.4</td><td class="v">18</td></tr>
-<tr><td><code>blk_046</code></td><td><b class="s likely">LIKELY</b></td><td>dram_blsa</td><td class="v">87.5</td><td>CONTAINS</td><td class="dim">sram_6t 66.3</td><td class="v">13</td></tr>
-<tr><td><code>blk_050</code></td><td><b class="s review">REVIEW</b></td><td>opamp_miller</td><td class="v">80.7</td><td>SIMILAR</td><td class="dim">ota_5t 74.4</td><td class="v">12</td></tr>
-<tr><td><code>BLK_054</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">89.4</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 69.9</td><td class="v">28</td></tr>
+<tr><td><code>blk_042</code></td><td><b class="s review">REVIEW</b></td><td>dff_tg</td><td class="v">77.7</td><td>SIMILAR</td><td class="dim">xor2 70.4</td><td class="v">18</td></tr>
+<tr><td><code>blk_046</code></td><td><b class="s likely">LIKELY</b></td><td>dram_blsa</td><td class="v">87.5</td><td>CONTAINS</td><td class="dim">sram_6t 70.8</td><td class="v">13</td></tr>
+<tr><td><code>blk_050</code></td><td><b class="s review">REVIEW</b></td><td>opamp_miller</td><td class="v">80.7</td><td>CONTAINS VARIANT</td><td class="dim">ota_5t 74.4</td><td class="v">12</td></tr>
+<tr><td><code>BLK_054</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">91.5</td><td>SIMILAR</td><td class="dim"></td><td class="v">28</td></tr>
 <tr><td><code>BLK_058</code></td><td><b class="s same">SAME</b></td><td>schmitt</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">6</td></tr>
-<tr><td><code>blk_062</code></td><td><b class="s review">REVIEW</b></td><td>ls_dcvs</td><td class="v">74.2</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 70.1</td><td class="v">14</td></tr>
+<tr><td><code>blk_062</code></td><td><b class="s review">REVIEW</b></td><td>ls_dcvs</td><td class="v">73.7</td><td>SIMILAR</td><td class="dim">clk_nonoverlap 70.3</td><td class="v">14</td></tr>
 <tr><td><code>blk_066</code></td><td><b class="s same">SAME</b></td><td>swd_3t</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">3</td></tr>
-<tr><td><code>blk_070</code></td><td><b class="s same">SAME</b></td><td>opamp_miller</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">10</td></tr>
+<tr><td><code>blk_070</code></td><td><b class="s same">SAME</b></td><td>opamp_miller</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">ota_5t 79.4</td><td class="v">10</td></tr>
 <tr><td><code>blk_074</code></td><td><b class="s same">SAME</b></td><td>dff_tg</td><td class="v">100.0</td><td>EQUIVALENT</td><td class="dim"></td><td class="v">24</td></tr>
-<tr><td><code>blk_078</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tg</td><td class="v">94.2</td><td>SIMILAR</td><td class="dim">dff_tspc 53.7</td><td class="v">24</td></tr>
+<tr><td><code>blk_078</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tg</td><td class="v">93.2</td><td>SIMILAR</td><td class="dim">dff_tspc 57.2</td><td class="v">24</td></tr>
 <tr><td><code>blk_082</code></td><td><b class="s same">SAME</b></td><td>bandgap</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">14</td></tr>
-<tr><td><code>blk_086</code></td><td><b class="s likely">LIKELY</b></td><td>xor2</td><td class="v">85.4</td><td>SIMILAR</td><td class="dim"></td><td class="v">12</td></tr>
-<tr><td><code>blk_003</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">89.7</td><td>CONTAINS</td><td class="dim"></td><td class="v">30</td></tr>
-<tr><td><code>BLK_007</code></td><td><b class="s review">REVIEW</b></td><td>xor2</td><td class="v">74.5</td><td>SIMILAR</td><td class="dim">dff_tspc 70.1</td><td class="v">12</td></tr>
+<tr><td><code>blk_086</code></td><td><b class="s review">REVIEW</b></td><td>xor2</td><td class="v">86.6</td><td>SIMILAR</td><td class="dim"></td><td class="v">12</td></tr>
+<tr><td><code>blk_003</code></td><td><b class="s likely">LIKELY</b></td><td>dff_tg</td><td class="v">89.0</td><td>CONTAINS</td><td class="dim"></td><td class="v">30</td></tr>
+<tr><td><code>BLK_007</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">12</td></tr>
 <tr><td><code>blk_011</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">5</td></tr>
 <tr><td><code>blk_015</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">6</td></tr>
 <tr><td><code>blk_019</code></td><td><b class="s same">SAME</b></td><td>xor2</td><td class="v">100.0</td><td>EQUIVALENT</td><td class="dim"></td><td class="v">12</td></tr>
-<tr><td><code>blk_023</code></td><td><b class="s review">REVIEW</b></td><td>sram_6t</td><td class="v">70.9</td><td>SIMILAR</td><td class="dim"></td><td class="v">8</td></tr>
-<tr><td><code>BLK_027</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tg</td><td class="v">91.0</td><td>PART OF</td><td class="dim">dff_tspc 61.4</td><td class="v">20</td></tr>
+<tr><td><code>blk_023</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">8</td></tr>
+<tr><td><code>BLK_027</code></td><td><b class="s function">SAME FUNCTION</b></td><td>dff_tg</td><td class="v">92.7</td><td>PART OF</td><td class="dim">dff_tspc 60.2</td><td class="v">20</td></tr>
 <tr><td><code>blk_031</code></td><td><b class="s likely">LIKELY</b></td><td>ldo</td><td class="v">85.2</td><td>SIMILAR</td><td class="dim">opamp_miller 79.8</td><td class="v">13</td></tr>
-<tr><td><code>BLK_035</code></td><td><b class="s review">REVIEW</b></td><td>clk_nonoverlap</td><td class="v">73.1</td><td>SIMILAR</td><td class="dim"></td><td class="v">28</td></tr>
-<tr><td><code>BLK_039</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">90.7</td><td>SIMILAR</td><td class="dim"></td><td class="v">14</td></tr>
-<tr><td><code>blk_043</code></td><td><b class="s review">REVIEW</b></td><td>cp_doubler</td><td class="v">76.3</td><td>CONTAINS</td><td class="dim"></td><td class="v">10</td></tr>
-<tr><td><code>blk_047</code></td><td><b class="s likely">LIKELY</b></td><td>ls_dcvs</td><td class="v">86.6</td><td>SIMILAR</td><td class="dim">dff_tspc 69.1</td><td class="v">11</td></tr>
-<tr><td><code>BLK_051</code></td><td><b class="s function">SAME FUNCTION</b></td><td>ls_dcvs</td><td class="v">91.7</td><td>SIMILAR</td><td class="dim">dff_tspc 79.2</td><td class="v">10</td></tr>
-<tr><td><code>blk_055</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">88.4</td><td>SIMILAR</td><td class="dim">sram_6t 71.6</td><td class="v">9</td></tr>
+<tr><td><code>BLK_035</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">28</td></tr>
+<tr><td><code>BLK_039</code></td><td><b class="s likely">LIKELY</b></td><td>double_tail_sa</td><td class="v">90.7</td><td>CONTAINS</td><td class="dim">swd_3t 57.4</td><td class="v">14</td></tr>
+<tr><td><code>blk_043</code></td><td><b class="s review">REVIEW</b></td><td>cp_doubler</td><td class="v">79.7</td><td>CONTAINS</td><td class="dim"></td><td class="v">10</td></tr>
+<tr><td><code>blk_047</code></td><td><b class="s likely">LIKELY</b></td><td>ls_dcvs</td><td class="v">87.5</td><td>CONTAINS</td><td class="dim"></td><td class="v">11</td></tr>
+<tr><td><code>BLK_051</code></td><td><b class="s function">SAME FUNCTION</b></td><td>ls_dcvs</td><td class="v">90.0</td><td>SIMILAR</td><td class="dim"></td><td class="v">10</td></tr>
+<tr><td><code>blk_055</code></td><td><b class="s likely">LIKELY</b></td><td>strongarm_sa</td><td class="v">88.4</td><td>PART OF</td><td class="dim">sram_6t 70.8</td><td class="v">9</td></tr>
 <tr><td><code>blk_059</code></td><td><b class="s same">SAME</b></td><td>bias_beta</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">9</td></tr>
 <tr><td><code>BLK_063</code></td><td><b class="s likely">LIKELY</b></td><td>ota_folded</td><td class="v">90.0</td><td>IDENTICAL (N/P swapped)</td><td class="dim"></td><td class="v">11</td></tr>
 <tr><td><code>blk_067</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">9</td></tr>
 <tr><td><code>BLK_071</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">28</td></tr>
-<tr><td><code>blk_075</code></td><td><b class="s likely">LIKELY</b></td><td>ota_5t</td><td class="v">88.5</td><td>SIMILAR</td><td class="dim">opamp_miller 74.7</td><td class="v">8</td></tr>
+<tr><td><code>blk_075</code></td><td><b class="s likely">LIKELY</b></td><td>ota_5t</td><td class="v">88.5</td><td>CONTAINS</td><td class="dim">opamp_miller 74.7</td><td class="v">8</td></tr>
 <tr><td><code>blk_079</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">8</td></tr>
-<tr><td><code>blk_083</code></td><td><b class="s same">SAME</b></td><td>ldo</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim"></td><td class="v">10</td></tr>
-<tr><td><code>BLK_087</code></td><td><b class="s review">REVIEW</b></td><td>xor2</td><td class="v">66.6</td><td>SIMILAR</td><td class="dim"></td><td class="v">8</td></tr>
+<tr><td><code>blk_083</code></td><td><b class="s same">SAME</b></td><td>ldo</td><td class="v">100.0</td><td>IDENTICAL</td><td class="dim">ota_5t 79.4</td><td class="v">10</td></tr>
+<tr><td><code>BLK_087</code></td><td><b class="s none">NO MATCH</b></td><td></td><td class="v"></td><td></td><td class="dim"></td><td class="v">8</td></tr>
 </tbody></table></div>
 <script>
 document.getElementById('find').addEventListener('input',function(){var q=this.value.toLowerCase();

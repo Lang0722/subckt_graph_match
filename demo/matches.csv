@@ -1,134 +1,140 @@
 candidate,status,rank,example,verdict,same_function,np_swapped,score,example_found_pct,candidate_explained_pct,size_match_pct,extra,missing,rewired,candidate_devices,notes,file
 blk_004,SAME,1,ota_folded,IDENTICAL,no,no,100.0,100.0,100.0,54,0,0,0,11,,demo/candidates/group_a.sp:3
-BLK_008,SAME FUNCTION,1,ls_dcvs,SIMILAR,yes,no,89.5,100.0,78.9,35,2,0,0,10,,demo/candidates/group_a.sp:20
-BLK_012,LIKELY,1,dram_blsa,PART OF,no,no,91.7,83.3,100.0,6,0,2,0,7,,demo/candidates/group_a.sp:33
-BLK_012,LIKELY,2,sram_6t,SIMILAR,no,no,78.8,90.9,66.7,3,1,0,1,7,,demo/candidates/group_a.sp:33
+BLK_008,SAME FUNCTION,1,ls_dcvs,SIMILAR,yes,no,87.5,100.0,75.0,35,2,0,0,10,,demo/candidates/group_a.sp:20
+BLK_012,LIKELY,1,dram_blsa,CONTAINS,no,no,93.3,100.0,86.7,7,0,0,0,7,"pins of the example are tied together in the candidate: eq = csl, io = iob = vblp",demo/candidates/group_a.sp:33
+BLK_012,LIKELY,2,sram_6t,CONTAINS,no,no,83.3,100.0,66.7,3,1,0,0,7,"the shared part runs from a gated or local supply; pins of the example are tied together in the candidate: bl = blb; other devices are connected to inner nets of the example: q, qb",demo/candidates/group_a.sp:33
 blk_016,LIKELY,1,ota_5t,IDENTICAL,no,yes,90.0,100.0,100.0,37,0,0,0,6,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:56
 blk_016,LIKELY,2,opamp_miller,PART OF,no,yes,71.5,58.8,100.0,37,0,4,0,6,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:56
 blk_016,LIKELY,3,ldo,PART OF,no,yes,71.5,58.8,100.0,29,0,4,0,6,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:56
-blk_020,REVIEW,1,ota_5t,SIMILAR,no,no,75.2,85.0,65.4,44,2,0,3,8,,demo/candidates/group_a.sp:67
+blk_020,REVIEW,1,ota_5t,CONTAINS VARIANT,no,no,75.2,85.0,65.4,44,2,0,3,8,,demo/candidates/group_a.sp:67
 blk_020,REVIEW,2,ldo,SIMILAR,no,no,67.9,58.8,76.9,36,0,2,5,8,,demo/candidates/group_a.sp:67
-blk_024,LIKELY,1,ota_folded,SIMILAR,no,no,91.3,88.6,93.9,39,0,0,2,11,,demo/candidates/group_a.sp:81
-BLK_028,REVIEW,1,ota_5t,SIMILAR,no,no,71.7,100.0,43.5,26,6,0,0,12,,demo/candidates/group_a.sp:108
+blk_024,LIKELY,1,ota_folded,PART OF,no,no,97.1,94.3,100.0,39,0,0,0,11,pins of the candidate are tied together in the example: net189 = net30,demo/candidates/group_a.sp:81
+BLK_028,REVIEW,1,ota_5t,CONTAINS,no,no,71.7,100.0,43.5,26,6,0,0,12,other devices are connected to inner nets of the example: x,demo/candidates/group_a.sp:108
 BLK_028,REVIEW,2,opamp_miller,SIMILAR,no,no,66.5,76.5,56.5,31,4,2,1,12,,demo/candidates/group_a.sp:108
 blk_032,NO MATCH,,,,,,,,,,,,,16,,demo/candidates/group_a.sp:129
-blk_036,REVIEW,1,bias_beta,SIMILAR,no,no,81.8,63.6,100.0,34,0,3,0,6,,demo/candidates/group_a.sp:160
+blk_036,REVIEW,1,bias_beta,PART OF,no,no,81.8,63.6,100.0,34,0,3,0,6,"other devices are connected to inner nets of the candidate: net68, net270",demo/candidates/group_a.sp:160
 blk_040,LIKELY,1,strongarm_sa,IDENTICAL,no,yes,90.0,100.0,100.0,44,0,0,0,11,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:173
-blk_040,LIKELY,2,sram_6t,SIMILAR,no,no,68.7,90.9,46.5,9,5,0,4,11,,demo/candidates/group_a.sp:173
-blk_040,LIKELY,3,double_tail_sa,SIMILAR,no,no,65.5,64.8,66.3,55,0,1,7,11,,demo/candidates/group_a.sp:173
+blk_040,LIKELY,2,sram_6t,CONTAINS VARIANT,no,no,70.1,93.8,46.5,9,5,0,4,11,,demo/candidates/group_a.sp:173
+blk_040,LIKELY,3,double_tail_sa,SIMILAR,no,no,66.7,65.9,67.4,55,0,1,7,11,,demo/candidates/group_a.sp:173
+blk_040,LIKELY,4,swd_3t,CONTAINS,no,no,59.3,100.0,18.6,17,8,0,0,11,,demo/candidates/group_a.sp:173
 blk_044,LIKELY,1,bias_beta,SIMILAR,no,no,88.4,100.0,76.7,14,3,0,0,12,,demo/candidates/group_a.sp:191
 blk_048,REVIEW,1,cp_doubler,CONTAINS,no,no,71.7,100.0,43.5,70,6,0,0,12,,demo/candidates/group_a.sp:212
 BLK_052,SAME,1,dff_tspc,IDENTICAL,no,no,100.0,100.0,100.0,26,0,0,0,11,,demo/candidates/group_a.sp:228
 blk_056,REVIEW,1,dram_blsa,SIMILAR,no,no,77.4,83.3,71.4,18,2,0,3,11,,demo/candidates/group_a.sp:253
-blk_056,REVIEW,2,sram_6t,SIMILAR,no,no,69.3,90.9,47.6,10,5,0,0,11,,demo/candidates/group_a.sp:253
+blk_056,REVIEW,2,sram_6t,CONTAINS,no,no,73.8,100.0,47.6,10,5,0,0,11,"the shared part runs from a gated or local supply; other devices are connected to inner nets of the example: q, qb",demo/candidates/group_a.sp:253
 BLK_060,LIKELY,1,opamp_miller,IDENTICAL,no,yes,90.0,100.0,100.0,40,0,0,0,10,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:267
 BLK_060,LIKELY,2,ota_5t,CONTAINS,no,yes,71.5,100.0,58.8,27,4,0,0,10,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:267
 BLK_060,LIKELY,3,ldo,SIMILAR,no,yes,66.2,73.5,73.5,21,2,2,1,10,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:267
-blk_064,REVIEW,1,clk_nonoverlap,SIMILAR,no,no,79.7,65.9,93.5,30,0,6,2,16,,demo/candidates/group_a.sp:281
-blk_064,REVIEW,2,dff_tg,SIMILAR,no,no,69.2,53.0,85.5,24,0,8,5,16,,demo/candidates/group_a.sp:281
-blk_064,REVIEW,3,vco_ring5,SIMILAR,no,no,66.9,53.2,80.6,41,2,10,2,16,,demo/candidates/group_a.sp:281
-blk_068,REVIEW,1,clk_nonoverlap,CONTAINS,no,yes,83.1,100.0,84.6,43,4,0,0,26,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:306
+blk_064,NO MATCH,,,,,,,,,,,,,16,,demo/candidates/group_a.sp:281
+blk_068,REVIEW,1,clk_nonoverlap,CONTAINS,no,yes,83.0,100.0,84.4,43,4,0,0,26,"at least one series stack has another order, or is split in another way; matches with NMOS and PMOS exchanged; inside it, but too small or too common to be a match: swd_3t",demo/candidates/group_a.sp:306
 BLK_072,NO MATCH,,,,,,,,,,,,,9,,demo/candidates/group_a.sp:350
 blk_076,SAME,1,sram_6t,IDENTICAL,no,no,100.0,100.0,100.0,26,0,0,0,6,,demo/candidates/group_a.sp:366
-blk_080,REVIEW,1,strongarm_sa,CONTAINS,no,no,77.9,100.0,55.8,35,8,0,0,19,,demo/candidates/group_a.sp:382
-blk_084,REVIEW,1,xor2,PART OF,no,no,79.2,58.3,100.0,52,0,4,0,8,,demo/candidates/group_a.sp:416
+blk_076,SAME,2,dram_blsa,PART OF,no,no,77.8,55.6,100.0,23,0,3,0,6,"the shared part runs from a gated or local supply; other devices are connected to inner nets of the candidate: net0203, net065",demo/candidates/group_a.sp:366
+blk_080,REVIEW,1,strongarm_sa,CONTAINS,no,no,83.6,100.0,67.2,35,8,0,0,19,,demo/candidates/group_a.sp:382
+blk_080,REVIEW,2,dff_tg,SIMILAR,no,no,65.9,59.1,72.7,32,0,5,14,19,"at least one series stack has another order, or is split in another way",demo/candidates/group_a.sp:382
+blk_080,REVIEW,3,swd_3t,CONTAINS,no,yes,50.6,100.0,12.5,35,16,0,0,19,matches with NMOS and PMOS exchanged,demo/candidates/group_a.sp:382
+blk_084,NO MATCH,,,,,,,,,,,,,8,,demo/candidates/group_a.sp:416
 blk_088,NO MATCH,,,,,,,,,,,,,3,,demo/candidates/group_a.sp:437
-blk_001,REVIEW,1,ls_dcvs,SIMILAR,no,no,67.1,76.7,57.5,31,2,0,5,10,,demo/candidates/group_b.sp:3
-blk_001,REVIEW,2,dff_tg,SIMILAR,no,no,66.5,38.0,95.0,31,0,14,2,10,,demo/candidates/group_b.sp:3
-blk_001,REVIEW,3,dff_tspc,SIMILAR,no,no,65.0,65.0,65.0,40,2,3,3,10,,demo/candidates/group_b.sp:3
+blk_001,NO MATCH,,,,,,,,,,,,,10,,demo/candidates/group_b.sp:3
 BLK_005,REVIEW,1,ota_5t,SIMILAR,no,no,73.3,80.0,66.7,61,2,0,2,8,,demo/candidates/group_b.sp:27
 blk_009,LIKELY,1,ota_folded,CONTAINS,no,no,87.2,100.0,74.5,38,3,0,0,14,,demo/candidates/group_b.sp:42
 blk_009,LIKELY,2,opamp_miller,SIMILAR,no,no,65.9,76.5,55.3,42,5,1,4,14,,demo/candidates/group_b.sp:42
-blk_013,LIKELY,1,strongarm_sa,SIMILAR,no,no,89.8,100.0,79.6,50,3,0,0,14,,demo/candidates/group_b.sp:73
-blk_017,LIKELY,1,strongarm_sa,SIMILAR,no,no,85.2,100.0,70.5,46,5,0,0,16,,demo/candidates/group_b.sp:99
-BLK_021,REVIEW,1,ota_5t,PART OF,no,no,72.5,45.0,100.0,47,0,3,0,3,the shared part runs from a gated or local supply,demo/candidates/group_b.sp:120
-blk_025,LIKELY,1,bandgap,SIMILAR,no,no,90.2,100.0,80.3,37,3,0,0,17,,demo/candidates/group_b.sp:128
-blk_029,LIKELY,1,double_tail_sa,CONTAINS,no,no,86.7,100.0,73.3,40,4,0,0,16,,demo/candidates/group_b.sp:168
+blk_013,LIKELY,1,strongarm_sa,CONTAINS,no,no,89.8,100.0,79.6,50,3,0,0,14,"other devices are connected to inner nets of the example: x, y",demo/candidates/group_b.sp:73
+blk_013,LIKELY,2,swd_3t,CONTAINS,no,yes,51.7,100.0,14.8,36,11,0,0,14,matches with NMOS and PMOS exchanged,demo/candidates/group_b.sp:73
+blk_017,LIKELY,1,strongarm_sa,SIMILAR,no,no,89.1,100.0,78.2,46,5,0,0,16,,demo/candidates/group_b.sp:99
+blk_017,LIKELY,2,swd_3t,CONTAINS,no,yes,51.5,100.0,14.5,37,13,0,0,16,matches with NMOS and PMOS exchanged,demo/candidates/group_b.sp:99
+BLK_021,NO MATCH,,,,,,,,,,,,,3,,demo/candidates/group_b.sp:120
+blk_025,LIKELY,1,bandgap,CONTAINS,no,no,90.2,100.0,80.3,37,3,0,0,17,other devices are connected to inner nets of the example: pg,demo/candidates/group_b.sp:128
+blk_029,LIKELY,1,double_tail_sa,CONTAINS,no,no,90.7,100.0,81.5,40,4,0,0,16,,demo/candidates/group_b.sp:168
+blk_029,LIKELY,2,swd_3t,CONTAINS,no,no,57.4,100.0,14.8,33,13,0,0,16,,demo/candidates/group_b.sp:168
 BLK_033,LIKELY,1,bandgap,SIMILAR,no,no,89.2,91.8,86.5,32,2,1,1,15,,demo/candidates/group_b.sp:193
-BLK_037,REVIEW,1,vco_ring5,SIMILAR,no,no,77.6,61.7,93.5,52,0,8,2,16,,demo/candidates/group_b.sp:216
-BLK_037,REVIEW,2,dff_tspc,SIMILAR,no,no,69.9,85.0,54.8,31,5,0,3,16,,demo/candidates/group_b.sp:216
-blk_041,LIKELY,1,dff_tg,SIMILAR,no,no,94.0,94.0,94.0,30,0,0,4,24,,demo/candidates/group_b.sp:256
+BLK_037,REVIEW,1,vco_ring5,SIMILAR,no,no,78.5,63.7,93.2,52,0,8,2,16,"at least one series stack has another order, or is split in another way",demo/candidates/group_b.sp:216
+BLK_037,REVIEW,2,dff_tspc,SIMILAR,no,no,68.2,83.8,52.5,31,5,0,3,16,"at least one series stack has another order, or is split in another way",demo/candidates/group_b.sp:216
+blk_041,LIKELY,1,dff_tg,IDENTICAL,no,yes,90.0,100.0,100.0,29,0,0,0,24,matches with NMOS and PMOS exchanged,demo/candidates/group_b.sp:256
 blk_045,SAME,1,strongarm_sa,IDENTICAL,no,no,100.0,100.0,100.0,44,0,0,0,11,,demo/candidates/group_b.sp:305
-blk_049,LIKELY,1,sram_6t,SIMILAR,no,no,89.3,100.0,78.6,17,2,0,0,8,,demo/candidates/group_b.sp:324
-blk_049,LIKELY,2,dram_blsa,SIMILAR,no,no,82.5,72.2,92.9,38,0,1,1,8,,demo/candidates/group_b.sp:324
+blk_045,SAME,2,swd_3t,CONTAINS,no,yes,53.4,100.0,18.6,31,8,0,0,11,matches with NMOS and PMOS exchanged,demo/candidates/group_b.sp:305
+blk_049,REVIEW,1,sram_6t,CONTAINS,no,no,86.4,100.0,72.7,17,2,0,0,8,"other devices are connected to inner nets of the example: q, qb",demo/candidates/group_b.sp:324
+blk_049,REVIEW,2,dram_blsa,PART OF,no,no,86.1,72.2,100.0,38,0,1,0,8,"the shared part runs from a gated or local supply; pins of the candidate are tied together in the example: net0315 = net06; other devices are connected to inner nets of the candidate: net0389, net043",demo/candidates/group_b.sp:324
 blk_053,SAME,1,double_tail_sa,IDENTICAL,no,no,100.0,100.0,100.0,42,0,0,0,12,,demo/candidates/group_b.sp:343
+blk_053,SAME,2,swd_3t,CONTAINS,no,no,59.1,100.0,18.2,51,9,0,0,12,,demo/candidates/group_b.sp:343
 blk_057,LIKELY,1,schmitt,SIMILAR,no,no,88.7,100.0,77.4,36,2,0,0,8,,demo/candidates/group_b.sp:357
 blk_061,LIKELY,1,opamp_miller,SIMILAR,no,no,91.0,88.2,93.8,38,0,1,1,9,,demo/candidates/group_b.sp:376
 blk_061,LIKELY,2,ldo,SIMILAR,no,no,81.9,79.4,84.4,29,1,2,0,9,,demo/candidates/group_b.sp:376
 blk_061,LIKELY,3,ota_5t,CONTAINS,no,no,81.2,100.0,62.5,31,3,0,0,9,,demo/candidates/group_b.sp:376
-blk_065,SAME FUNCTION,1,dff_tspc,PART OF,yes,no,90.0,80.0,100.0,26,0,2,0,9,its output sig98 is inverted,demo/candidates/group_b.sp:397
-blk_065,SAME FUNCTION,2,dff_tg,DIFFERENT,yes,no,53.6,26.0,81.2,16,1,16,1,9,its output sig98 is inverted,demo/candidates/group_b.sp:397
-BLK_069,LIKELY,1,schmitt,CONTAINS,no,no,87.5,100.0,75.0,49,2,0,0,8,,demo/candidates/group_b.sp:417
-blk_073,LIKELY,1,dff_tspc,SIMILAR,no,no,93.5,100.0,87.0,42,2,0,0,13,,demo/candidates/group_b.sp:430
-blk_073,LIKELY,2,ls_dcvs,SIMILAR,no,no,68.8,83.3,54.3,38,5,0,3,13,,demo/candidates/group_b.sp:430
-blk_077,SAME FUNCTION,1,xor2,SIMILAR,yes,no,79.3,85.4,73.2,29,2,0,4,14,,demo/candidates/group_b.sp:450
-blk_077,SAME FUNCTION,2,clk_nonoverlap,SIMILAR,no,no,67.2,52.3,82.1,36,0,8,5,14,,demo/candidates/group_b.sp:450
-blk_077,SAME FUNCTION,3,dff_tspc,SIMILAR,no,no,66.4,77.5,55.4,32,4,1,3,14,,demo/candidates/group_b.sp:450
+blk_065,SAME FUNCTION,1,dff_tspc,PART OF,yes,no,93.2,86.5,100.0,26,0,2,0,9,"its output sig98 is inverted; at least one series stack has another order, or is split in another way",demo/candidates/group_b.sp:397
+blk_065,SAME FUNCTION,2,dff_tg,DIFFERENT,yes,no,54.7,25.0,84.4,31,0,15,3,9,"its output sig98 is inverted; at least one series stack has another order, or is split in another way",demo/candidates/group_b.sp:397
+BLK_069,LIKELY,1,schmitt,CONTAINS,no,no,91.4,100.0,82.8,49,2,0,0,8,,demo/candidates/group_b.sp:417
+blk_073,LIKELY,1,dff_tspc,CONTAINS,no,no,93.0,100.0,86.0,42,2,0,0,13,"at least one series stack has another order, or is split in another way; other devices are connected to inner nets of the example: x, y",demo/candidates/group_b.sp:430
+blk_073,LIKELY,2,swd_3t,CONTAINS,no,yes,53.4,100.0,18.6,13,10,0,0,13,matches with NMOS and PMOS exchanged,demo/candidates/group_b.sp:430
+blk_077,SAME FUNCTION,1,xor2,SIMILAR,yes,yes,72.8,87.5,74.2,43,2,0,4,14,"at least one series stack has another order, or is split in another way; matches with NMOS and PMOS exchanged",demo/candidates/group_b.sp:450
 blk_081,SAME,1,cp_doubler,IDENTICAL,no,no,100.0,100.0,100.0,62,0,0,0,6,,demo/candidates/group_b.sp:482
 blk_085,SAME,1,ota_5t,IDENTICAL,no,no,100.0,100.0,100.0,43,0,0,0,6,,demo/candidates/group_b.sp:495
+blk_085,SAME,2,ldo,PART OF,no,no,79.4,58.8,100.0,45,0,4,0,6,,demo/candidates/group_b.sp:495
+blk_085,SAME,3,opamp_miller,PART OF,no,no,79.4,58.8,100.0,43,0,4,0,6,,demo/candidates/group_b.sp:495
 blk_002,NO MATCH,,,,,,,,,,,,,9,,demo/candidates/group_c.sp:3
-BLK_006,REVIEW,1,vco_ring5,SIMILAR,no,no,83.6,95.7,71.4,34,8,0,2,32,,demo/candidates/group_c.sp:18
-BLK_006,REVIEW,2,clk_nonoverlap,SIMILAR,no,no,67.6,79.5,55.6,38,12,2,4,32,,demo/candidates/group_c.sp:18
-blk_010,LIKELY,1,double_tail_sa,CONTAINS,no,no,90.7,100.0,81.5,45,2,0,0,14,,demo/candidates/group_c.sp:50
+BLK_006,REVIEW,1,vco_ring5,CONTAINS VARIANT,no,no,84.4,95.6,73.2,40,8,0,2,32,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:18
+BLK_006,REVIEW,2,dff_tspc,CONTAINS VARIANT,no,no,59.2,89.2,29.3,34,21,0,2,32,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:18
+blk_010,LIKELY,1,double_tail_sa,CONTAINS,no,no,93.1,100.0,86.3,45,2,0,0,14,,demo/candidates/group_c.sp:50
+blk_010,LIKELY,2,swd_3t,CONTAINS,no,no,57.8,100.0,15.7,21,11,0,0,14,,demo/candidates/group_c.sp:50
 BLK_014,SAME,1,dram_blsa,IDENTICAL,no,no,100.0,100.0,100.0,29,0,0,0,9,,demo/candidates/group_c.sp:74
+BLK_014,SAME,2,sram_6t,CONTAINS,no,no,77.8,100.0,55.6,19,3,0,0,9,"the shared part runs from a gated or local supply; other devices are connected to inner nets of the example: q, qb",demo/candidates/group_c.sp:74
 BLK_018,SAME,1,ls_dcvs,IDENTICAL,no,no,100.0,100.0,100.0,21,0,0,0,8,,demo/candidates/group_c.sp:85
-blk_022,SAME,1,vco_ring5,EQUIVALENT,no,no,100.0,100.0,100.0,32,0,0,0,24,the order inside at least one series stack differs,demo/candidates/group_c.sp:96
-blk_026,LIKELY,1,sram_6t,SIMILAR,no,no,90.7,100.0,81.5,24,2,0,0,8,,demo/candidates/group_c.sp:149
-blk_026,LIKELY,2,double_tail_sa,SIMILAR,no,no,65.7,50.0,81.5,31,0,4,4,8,,demo/candidates/group_c.sp:149
-blk_026,LIKELY,3,cp_doubler,SIMILAR,no,no,65.3,75.0,55.6,37,4,2,0,8,,demo/candidates/group_c.sp:149
-BLK_030,REVIEW,1,vco_ring5,SIMILAR,no,no,81.5,71.3,91.8,43,1,6,1,19,,demo/candidates/group_c.sp:171
-BLK_030,REVIEW,2,dff_tspc,SIMILAR,no,no,65.8,85.0,46.6,35,9,1,1,19,,demo/candidates/group_c.sp:171
+blk_022,SAME,1,vco_ring5,EQUIVALENT,no,no,100.0,100.0,100.0,32,0,0,0,24,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:96
+blk_026,LIKELY,1,sram_6t,CONTAINS,no,no,88.1,100.0,76.2,24,2,0,0,8,other devices are connected to inner nets of the example: qb,demo/candidates/group_c.sp:149
+blk_026,LIKELY,2,dram_blsa,SIMILAR,no,no,68.7,61.1,76.2,48,0,1,3,8,,demo/candidates/group_c.sp:149
+BLK_030,REVIEW,1,vco_ring5,SIMILAR,no,no,80.9,70.3,91.4,43,1,6,1,19,,demo/candidates/group_c.sp:171
+BLK_030,REVIEW,2,dff_tspc,SIMILAR,no,no,66.2,83.8,48.6,35,9,1,1,19,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:171
+BLK_030,REVIEW,3,swd_3t,CONTAINS,no,yes,50.1,100.0,11.4,15,16,0,0,19,matches with NMOS and PMOS exchanged,demo/candidates/group_c.sp:171
 blk_034,LIKELY,1,ldo,SIMILAR,no,no,85.2,94.1,76.2,9,2,0,1,12,,demo/candidates/group_c.sp:210
-blk_034,LIKELY,2,ota_5t,SIMILAR,no,no,73.8,100.0,47.6,11,6,0,0,12,,demo/candidates/group_c.sp:210
-blk_038,SAME,1,clk_nonoverlap,EQUIVALENT,no,no,100.0,100.0,100.0,43,0,0,0,22,the order inside at least one series stack differs,demo/candidates/group_c.sp:227
-blk_042,REVIEW,1,dff_tg,SIMILAR,no,no,75.8,64.0,87.7,33,0,6,6,18,,demo/candidates/group_c.sp:253
-blk_042,REVIEW,2,clk_nonoverlap,SIMILAR,no,no,71.4,64.8,78.1,28,2,6,4,18,,demo/candidates/group_c.sp:253
+blk_034,LIKELY,2,ota_5t,CONTAINS,no,no,73.8,100.0,47.6,11,6,0,0,12,other devices are connected to inner nets of the example: x,demo/candidates/group_c.sp:210
+blk_038,SAME,1,clk_nonoverlap,EQUIVALENT,no,no,100.0,100.0,100.0,43,0,0,0,22,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:227
+blk_042,REVIEW,1,dff_tg,SIMILAR,no,no,77.7,64.6,90.8,35,0,6,6,18,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:253
+blk_042,REVIEW,2,xor2,SIMILAR,no,no,70.4,82.1,58.7,30,6,0,4,18,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:253
 blk_046,LIKELY,1,dram_blsa,CONTAINS,no,no,87.5,100.0,75.0,29,4,0,0,13,,demo/candidates/group_c.sp:293
-blk_046,LIKELY,2,sram_6t,SIMILAR,no,no,66.3,90.9,41.7,17,7,0,0,13,,demo/candidates/group_c.sp:293
-blk_050,REVIEW,1,opamp_miller,SIMILAR,no,no,80.7,88.2,73.2,32,3,1,0,12,,demo/candidates/group_c.sp:320
+blk_046,LIKELY,2,sram_6t,CONTAINS,no,no,70.8,100.0,41.7,17,7,0,0,13,"the shared part runs from a gated or local supply; other devices are connected to inner nets of the example: q, qb",demo/candidates/group_c.sp:293
+blk_050,REVIEW,1,opamp_miller,CONTAINS VARIANT,no,no,80.7,88.2,73.2,32,3,1,0,12,,demo/candidates/group_c.sp:320
 blk_050,REVIEW,2,ota_5t,CONTAINS,no,no,74.4,100.0,48.8,27,6,0,0,12,,demo/candidates/group_c.sp:320
 blk_050,REVIEW,3,ldo,SIMILAR,no,no,67.3,73.5,61.0,27,4,2,1,12,,demo/candidates/group_c.sp:320
-BLK_054,LIKELY,1,dff_tg,SIMILAR,no,no,89.4,96.0,82.8,29,4,0,2,28,,demo/candidates/group_c.sp:339
-BLK_054,LIKELY,2,clk_nonoverlap,SIMILAR,no,no,69.9,79.5,60.3,36,6,0,10,28,,demo/candidates/group_c.sp:339
+BLK_054,LIKELY,1,dff_tg,SIMILAR,no,no,91.5,98.2,84.8,29,4,0,2,28,,demo/candidates/group_c.sp:339
 BLK_058,SAME,1,schmitt,IDENTICAL,no,no,100.0,100.0,100.0,38,0,0,0,6,,demo/candidates/group_c.sp:392
-blk_062,REVIEW,1,ls_dcvs,SIMILAR,no,no,74.2,96.7,51.8,16,6,0,1,14,,demo/candidates/group_c.sp:408
-blk_062,REVIEW,2,clk_nonoverlap,SIMILAR,no,no,70.1,54.5,85.7,44,0,8,4,14,,demo/candidates/group_c.sp:408
-blk_062,REVIEW,3,dff_tspc,SIMILAR,no,no,68.6,80.0,57.1,29,4,1,3,14,,demo/candidates/group_c.sp:408
+blk_062,REVIEW,1,ls_dcvs,SIMILAR,no,no,73.7,97.9,49.5,16,6,0,1,14,,demo/candidates/group_c.sp:408
+blk_062,REVIEW,2,clk_nonoverlap,SIMILAR,no,no,70.3,54.3,86.3,42,0,8,4,14,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:408
 blk_066,SAME,1,swd_3t,IDENTICAL,no,no,100.0,100.0,100.0,19,0,0,0,3,,demo/candidates/group_c.sp:435
 blk_070,SAME,1,opamp_miller,IDENTICAL,no,no,100.0,100.0,100.0,46,0,0,0,10,,demo/candidates/group_c.sp:443
-blk_074,SAME,1,dff_tg,EQUIVALENT,no,no,100.0,100.0,100.0,24,0,0,0,24,the order inside at least one series stack differs,demo/candidates/group_c.sp:461
-blk_078,SAME FUNCTION,1,dff_tg,SIMILAR,yes,no,94.2,96.0,92.3,28,0,0,4,24,,demo/candidates/group_c.sp:511
-blk_078,SAME FUNCTION,2,dff_tspc,DIFFERENT,yes,no,53.7,77.5,29.8,45,13,0,5,24,,demo/candidates/group_c.sp:511
+blk_070,SAME,2,ota_5t,CONTAINS,no,no,79.4,100.0,58.8,47,4,0,0,10,,demo/candidates/group_c.sp:443
+blk_074,SAME,1,dff_tg,EQUIVALENT,no,no,100.0,100.0,100.0,24,0,0,0,24,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:461
+blk_078,SAME FUNCTION,1,dff_tg,SIMILAR,yes,no,93.2,95.1,91.2,28,0,0,4,24,,demo/candidates/group_c.sp:511
+blk_078,SAME FUNCTION,2,dff_tspc,DIFFERENT,yes,no,57.2,83.8,30.6,29,13,0,4,24,"at least one series stack has another order, or is split in another way",demo/candidates/group_c.sp:511
 blk_082,SAME,1,bandgap,IDENTICAL,no,no,100.0,100.0,100.0,39,0,0,0,14,,demo/candidates/group_c.sp:552
-blk_086,LIKELY,1,xor2,SIMILAR,no,no,85.4,85.4,85.4,56,0,0,4,12,,demo/candidates/group_c.sp:572
-blk_003,LIKELY,1,dff_tg,CONTAINS,no,no,89.7,100.0,79.4,33,6,0,0,30,,demo/candidates/group_d.sp:3
-BLK_007,REVIEW,1,xor2,SIMILAR,no,no,74.5,72.9,76.1,36,0,0,7,12,,demo/candidates/group_d.sp:45
-BLK_007,REVIEW,2,dff_tspc,SIMILAR,no,no,70.1,75.0,65.2,37,1,0,6,12,,demo/candidates/group_d.sp:45
+blk_086,REVIEW,1,xor2,SIMILAR,no,no,86.6,86.6,86.6,56,0,0,4,12,,demo/candidates/group_c.sp:572
+blk_003,LIKELY,1,dff_tg,CONTAINS,no,no,89.0,100.0,78.1,33,6,0,0,30,"at least one series stack has another order, or is split in another way",demo/candidates/group_d.sp:3
+BLK_007,NO MATCH,,,,,,,,,,,,,12,"inside it, but too small or too common to be a match: swd_3t",demo/candidates/group_d.sp:45
 blk_011,NO MATCH,,,,,,,,,,,,,5,,demo/candidates/group_d.sp:70
 blk_015,NO MATCH,,,,,,,,,,,,,6,,demo/candidates/group_d.sp:78
-blk_019,SAME,1,xor2,EQUIVALENT,no,no,100.0,100.0,100.0,40,0,0,0,12,the order inside at least one series stack differs,demo/candidates/group_d.sp:89
-blk_023,REVIEW,1,sram_6t,SIMILAR,no,no,70.9,81.8,60.0,13,3,1,1,8,,demo/candidates/group_d.sp:104
-BLK_027,SAME FUNCTION,1,dff_tg,PART OF,yes,no,91.0,82.0,100.0,28,0,4,0,20,,demo/candidates/group_d.sp:115
-BLK_027,SAME FUNCTION,2,dff_tspc,DIFFERENT,yes,no,61.4,82.5,40.2,45,10,1,2,20,,demo/candidates/group_d.sp:115
+blk_019,SAME,1,xor2,EQUIVALENT,no,no,100.0,100.0,100.0,40,0,0,0,12,"at least one series stack has another order, or is split in another way",demo/candidates/group_d.sp:89
+blk_023,NO MATCH,,,,,,,,,,,,,8,,demo/candidates/group_d.sp:104
+BLK_027,SAME FUNCTION,1,dff_tg,PART OF,yes,no,92.7,85.4,100.0,28,0,4,0,20,"the same function only if these inputs of the candidate are always opposite: net287 and net370; at least one series stack has another order, or is split in another way; pins of the candidate are not connected with anything in the example: net295",demo/candidates/group_d.sp:115
+BLK_027,SAME FUNCTION,2,dff_tspc,DIFFERENT,yes,no,60.2,81.1,39.3,44,9,0,5,20,"the same function only if these inputs of the candidate are always opposite: net287 and net370; at least one series stack has another order, or is split in another way",demo/candidates/group_d.sp:115
 blk_031,LIKELY,1,ldo,SIMILAR,no,no,85.2,94.1,76.2,36,3,0,1,13,,demo/candidates/group_d.sp:148
-blk_031,LIKELY,2,opamp_miller,SIMILAR,no,no,79.8,88.2,71.4,28,3,0,2,13,,demo/candidates/group_d.sp:148
+blk_031,LIKELY,2,opamp_miller,CONTAINS VARIANT,no,no,79.8,88.2,71.4,28,3,0,2,13,,demo/candidates/group_d.sp:148
 blk_031,LIKELY,3,ota_5t,CONTAINS,no,no,73.8,100.0,47.6,27,7,0,0,13,,demo/candidates/group_d.sp:148
-BLK_035,REVIEW,1,clk_nonoverlap,SIMILAR,no,no,73.1,81.8,64.3,51,6,0,8,28,,demo/candidates/group_d.sp:174
-BLK_039,LIKELY,1,double_tail_sa,SIMILAR,no,no,90.7,100.0,81.5,45,2,0,0,14,,demo/candidates/group_d.sp:215
-blk_043,REVIEW,1,cp_doubler,CONTAINS,no,no,76.3,100.0,52.6,51,4,0,0,10,the shared part runs from a gated or local supply,demo/candidates/group_d.sp:241
-blk_047,LIKELY,1,ls_dcvs,SIMILAR,no,no,86.6,100.0,73.2,37,3,0,0,11,,demo/candidates/group_d.sp:257
-blk_047,LIKELY,2,dff_tspc,SIMILAR,no,no,69.1,70.0,68.3,33,0,0,8,11,,demo/candidates/group_d.sp:257
-BLK_051,SAME FUNCTION,1,ls_dcvs,SIMILAR,yes,no,91.7,100.0,83.3,15,2,0,0,10,,demo/candidates/group_d.sp:278
-BLK_051,SAME FUNCTION,2,dff_tspc,SIMILAR,no,no,79.2,75.0,83.3,29,0,1,3,10,,demo/candidates/group_d.sp:278
-blk_055,LIKELY,1,strongarm_sa,SIMILAR,no,no,88.4,76.7,100.0,49,0,2,0,9,,demo/candidates/group_d.sp:298
-blk_055,LIKELY,2,sram_6t,SIMILAR,no,yes,71.6,95.5,63.6,26,3,0,2,9,matches with NMOS and PMOS exchanged,demo/candidates/group_d.sp:298
+BLK_035,NO MATCH,,,,,,,,,,,,,28,,demo/candidates/group_d.sp:174
+BLK_039,LIKELY,1,double_tail_sa,CONTAINS,no,no,90.7,100.0,81.5,45,2,0,0,14,"other devices are connected to inner nets of the example: dn, dp",demo/candidates/group_d.sp:215
+BLK_039,LIKELY,2,swd_3t,CONTAINS,no,no,57.4,100.0,14.8,26,11,0,0,14,,demo/candidates/group_d.sp:215
+blk_043,REVIEW,1,cp_doubler,CONTAINS,no,no,79.7,100.0,59.4,51,4,0,0,10,the shared part runs from a gated or local supply,demo/candidates/group_d.sp:241
+blk_047,LIKELY,1,ls_dcvs,CONTAINS,no,no,87.5,100.0,75.0,37,3,0,0,11,other devices are connected to inner nets of the example: b,demo/candidates/group_d.sp:257
+BLK_051,SAME FUNCTION,1,ls_dcvs,SIMILAR,yes,no,90.0,100.0,80.0,15,2,0,0,10,,demo/candidates/group_d.sp:278
+blk_055,LIKELY,1,strongarm_sa,PART OF,no,no,88.4,76.7,100.0,49,0,2,0,9,"other devices are connected to inner nets of the candidate: net0124, net012",demo/candidates/group_d.sp:298
+blk_055,LIKELY,2,sram_6t,SIMILAR,no,yes,70.8,93.8,63.6,26,3,0,2,9,matches with NMOS and PMOS exchanged,demo/candidates/group_d.sp:298
+blk_055,LIKELY,3,swd_3t,CONTAINS,no,yes,55.9,100.0,24.2,36,6,0,0,9,matches with NMOS and PMOS exchanged,demo/candidates/group_d.sp:298
 blk_059,SAME,1,bias_beta,IDENTICAL,no,no,100.0,100.0,100.0,13,0,0,0,9,,demo/candidates/group_d.sp:316
 BLK_063,LIKELY,1,ota_folded,IDENTICAL,no,yes,90.0,100.0,100.0,39,0,0,0,11,matches with NMOS and PMOS exchanged,demo/candidates/group_d.sp:337
 blk_067,NO MATCH,,,,,,,,,,,,,9,,demo/candidates/group_d.sp:367
 BLK_071,NO MATCH,,,,,,,,,,,,,28,,demo/candidates/group_d.sp:383
-blk_075,LIKELY,1,ota_5t,SIMILAR,no,no,88.5,100.0,76.9,26,2,0,0,8,,demo/candidates/group_d.sp:443
+blk_075,LIKELY,1,ota_5t,CONTAINS,no,no,88.5,100.0,76.9,26,2,0,0,8,other devices are connected to inner nets of the example: x,demo/candidates/group_d.sp:443
 blk_075,LIKELY,2,opamp_miller,SIMILAR,no,no,74.7,64.7,84.6,26,0,2,4,8,,demo/candidates/group_d.sp:443
 blk_075,LIKELY,3,ldo,SIMILAR,no,no,71.3,61.8,80.8,22,1,3,2,8,,demo/candidates/group_d.sp:443
 blk_079,NO MATCH,,,,,,,,,,,,,8,,demo/candidates/group_d.sp:468
 blk_083,SAME,1,ldo,IDENTICAL,no,no,100.0,100.0,100.0,36,0,0,0,10,,demo/candidates/group_d.sp:490
-BLK_087,REVIEW,1,xor2,SIMILAR,no,no,66.6,47.9,85.2,35,0,4,3,8,,demo/candidates/group_d.sp:518
+blk_083,SAME,2,ota_5t,CONTAINS,no,no,79.4,100.0,58.8,30,4,0,0,10,,demo/candidates/group_d.sp:490
+BLK_087,NO MATCH,,,,,,,,,,,,,8,,demo/candidates/group_d.sp:518
