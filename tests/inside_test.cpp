@@ -473,6 +473,24 @@ TEST("inside: pins are only tied together where it has to be so") {
   CHECK((at == std::set<std::string>{"a", "b", "vdd", "vss"}), gist(r));
 }
 
+TEST("inside: a gate that is tied off is found, however long its transistors are drawn") {
+  // With all inputs at one supply, the two in series are one long transistor there, next to the short one.
+  Options options;
+  options.min_score = options.evidence = 0;
+  const std::vector<std::string> down{"nmos z c n1", "nmos n1 a vss", "nmos n1 b vss"};
+  const std::vector<std::string> up{"pmos p1 a vdd", "pmos z b p1", "pmos z c vdd"};
+  const Matcher matcher = matcher_for({drawn("gate", "a b c z vdd vss", with(down, up))}, options);
+  for (const std::string at : {"vdd", "vss"}) {
+    const std::string g = " " + at + " ";
+    const std::string low = "nmos n1" + g + "vss";
+    std::vector<std::string> devices{"nmos z" + g + "n1", low, low, "pmos z" + g + "vdd"};
+    const std::vector<std::string> nets{"z", "l1", "l2", "l3", "l4", "vdd"};  // five in series instead of two
+    for (std::size_t k = 0; k + 1 < nets.size(); ++k) devices.push_back("pmos " + nets[k] + g + nets[k + 1]);
+    const Result r = matcher.match(drawn("tied off", "z vdd vss", devices));
+    CHECK(r.matches.size() == 1 && r.matches[0].verdict == Verdict::contains, at + ": " + gist(r));
+  }
+}
+
 TEST("inside: a circuit in use is also found if somebody else has drawn it") {
   Random random(57);
   Options options;
@@ -510,8 +528,8 @@ TEST("inside: a circuit in use is also found if somebody else has drawn it") {
     const std::string wrong = check::objection(e, redrawn, y, random);
     CHECK(wrong.empty(), e.name + ": " + wrong);
   }
-  // A few are missed: those with dummies at the inner nets of a stack that is switched off, or next to one that is needed.
-  CHECK(tried > 400 && found >= 0.98 * tried && same >= 0.95 * found,
+  // If there are several places for it, another one may be rated.
+  CHECK(tried > 400 && found >= 0.99 * tried && same >= 0.98 * found,
         std::to_string(tried) + " " + std::to_string(found) + " " + std::to_string(same));
 
   // An output on the supply of the transistor that drives it. That makes a capacitor of it, but not in the example.

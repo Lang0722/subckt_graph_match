@@ -72,10 +72,13 @@ class ProofBuilder {
       : circuit_(circuit),
         parts_(parts),
         gate_of_(ordinary_gates(circuit)),
-        number_(circuit.nets.size(), kNone) {}
+        number_(circuit.nets.size(), kNone),
+        node_of_(circuit.units.size(), kNone) {}
 
   /// All nets have to be known before the first device is added.
-  void use(NetId n) { number_[n] = 0; }
+  void use(NetId n) {
+    if (n != kNone) number_[n] = 0;
+  }
 
   void number_nets() {
     for (NetId n = 0; n < number_.size(); ++n) {
@@ -99,7 +102,7 @@ class ProofBuilder {
     const Part& part = parts_.list[number];
     const Unit& u = circuit_.units[part.unit];
     const Node v = add(u.label, u.label, number, part.extent.wide);
-    look_at(v, part);
+    look_at(v, number);
     if (u.is_branch()) {
       pin(v, u.a, kEnd);
       pin(v, u.b, kEnd);
@@ -113,13 +116,16 @@ class ProofBuilder {
     const Trees::Root& root = trees.roots[number];
     const Tree& t = trees.nodes[root.node];
     const bool is_single = t.kind == Tree::Kind::part;
-    const Node v = add(root.label, is_single ? root.label : group_label(root.label, t.kind), is_single ? t.part : kNone, root.wide);
+    const std::uint64_t label = is_single ? root.label : group_label(root.label, t.kind);
+    const Node v = add(root.label, label, is_single ? t.part : kNone, root.wide);
     out_.root.back() = number;
     std::vector<Node> gates;
-    out_.gate.resize(trees.others, kNone);
+    out_.gate.resize(trees.alternatives.empty() ? trees.others : parts_.list.size(), kNone);
     for_each_part(trees, root.node, [&](std::uint32_t part) {
-      look_at(v, parts_.list[part]);
-      gates.push_back(number_[parts_.list[part].gate]);
+      look_at(v, part);
+      const NetId gate = parts_.list[part].gate;
+      if (gate == kNone) return;
+      gates.push_back(number_[gate]);
       out_.gate[part] = gates.back();
     });
     std::sort(gates.begin(), gates.end());
@@ -127,7 +133,7 @@ class ProofBuilder {
     pin(v, root.a, kEnd);
     pin(v, root.b, kEnd);
     for (const Node net : gates) link(v, net, kGate);
-    if (is_single) builder_.edge(v, gates[0], kGate);
+    if (is_single && !gates.empty()) builder_.edge(v, gates[0], kGate);
   }
 
   /// The members of the group that is this node, as nodes of the graph alone.
@@ -144,6 +150,34 @@ class ProofBuilder {
         inside(trees, v, member, label);
       }
     }
+  }
+
+  /// Tells the alternatives what they exclude, and the other way round. They were added before all other devices.
+  void exclude_rivals(const Trees& trees) {
+    std::vector<std::pair<Node, Node>> pairs;
+    for (Node k = 0; k < trees.alternatives.size(); ++k) {
+      const Node v = out_.nets + k;
+      const Trees::Alternative& alternative = trees.alternatives[k];
+      for (const std::uint32_t rival : alternative.rivals) pairs.emplace_back(v, out_.nets + rival);
+      std::vector<Node> others;
+      for (const NetId n : alternative.inner) others.push_back(number_[n]);
+      for_each_part(trees, trees.roots[trees.first_alternative() + k].node, [&](std::uint32_t part) {
+        parts_.for_each_unit(part, [&](std::uint32_t unit) { others.push_back(node_of_[unit]); });
+      });
+      for (const Node w : others) {
+        if (w == kNone) continue;  // a net that is inside of a stack in any case
+        pairs.emplace_back(v, w);
+        pairs.emplace_back(w, v);
+      }
+    }
+    std::sort(pairs.begin(), pairs.end());
+    pairs.erase(std::unique(pairs.begin(), pairs.end()), pairs.end());
+    out_.first_rival.assign(count() + 1, 0);
+    for (const auto& [v, w] : pairs) {
+      ++out_.first_rival[v + 1];
+      out_.rivals.push_back(w);
+    }
+    std::partial_sum(out_.first_rival.begin(), out_.first_rival.end(), out_.first_rival.begin());
   }
 
   Node count() const { return static_cast<Node>(out_.kind.size()); }
@@ -191,8 +225,9 @@ class ProofBuilder {
     return builder_.node(label);
   }
   /// This is a part of node v.
-  void look_at(Node v, const Part& part) {
-    parts_.merged.for_each(part.unit, [&](std::uint32_t unit) {
+  void look_at(Node v, std::uint32_t part) {
+    parts_.for_each_unit(part, [&](std::uint32_t unit) {
+      node_of_[unit] = v;
       if (!circuit_.units[unit].idle) out_.idle[v] = 0;
       if (gate_of_[unit] != kNone) out_.in_gate[v] = 1;
     });
@@ -210,6 +245,7 @@ class ProofBuilder {
   const Parts& parts_;
   const std::vector<std::uint32_t> gate_of_;  // unit -> ordinary gate
   std::vector<Node> number_;                  // net -> node
+  std::vector<Node> node_of_;                 // unit -> the last node that it is a part of
   GraphBuilder builder_;
   std::vector<End> ends_;
   ProofGraph out_;
@@ -239,7 +275,9 @@ ProofGraph proof_graph(const Cleaned& circuit, std::shared_ptr<const Trees> tree
     b.use(r.b);
     for_each_part(*trees, r.node, [&](std::uint32_t part) { b.use(parts.list[part].gate); });
   }
-  for (std::size_t i = trees->others; i < parts.list.size(); ++i) {
+  const auto end_of_others = static_cast<std::uint32_t>(parts.first_shared());
+  const auto end_of_stacks = static_cast<std::uint32_t>(trees->first_alternative());
+  for (std::uint32_t i = trees->others; i < end_of_others; ++i) {
     const Unit& u = circuit.units[parts.list[i].unit];
     if (u.is_branch()) {
       b.use(u.a);
@@ -248,10 +286,12 @@ ProofGraph proof_graph(const Cleaned& circuit, std::shared_ptr<const Trees> tree
     for (const Pin& p : u.pins) b.use(p.net);
   }
   b.number_nets();
+  for (std::uint32_t i = end_of_stacks; i < trees->roots.size(); ++i) b.stack(*trees, i);
   const Node first = b.count();
-  for (std::uint32_t i = 0; i < trees->roots.size(); ++i) b.stack(*trees, i);
-  for (std::uint32_t i = trees->others; i < parts.list.size(); ++i) b.device(i);
-  for (std::uint32_t i = 0; i < trees->roots.size(); ++i) {
+  for (std::uint32_t i = 0; i < end_of_stacks; ++i) b.stack(*trees, i);
+  for (std::uint32_t i = trees->others; i < end_of_others; ++i) b.device(i);
+  if (!trees->alternatives.empty()) b.exclude_rivals(*trees);
+  for (std::uint32_t i = 0; i < end_of_stacks; ++i) {
     const Trees::Root& r = trees->roots[i];
     b.inside(*trees, first + i, r.node, r.label);
   }

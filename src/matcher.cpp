@@ -63,12 +63,12 @@ struct AllParts {
   explicit AllParts(const Cleaned& circuit) : circuit_(circuit) {}
   const Parts& get(Numbering numbering) {
     std::optional<Parts>& p = parts_[static_cast<std::size_t>(numbering)];
-    if (!p) {
-      p = numbering == Numbering::units    ? single_parts(circuit_)
-          : numbering == Numbering::chains ? find_chains(circuit_).parts
-                                           : find_trees(circuit_, numbering == Numbering::trees_through_idle).parts;
-    }
-    return *p;
+    if (p) return *p;
+    if (numbering == Numbering::units) return p.emplace(single_parts(circuit_));
+    if (numbering == Numbering::chains) return p.emplace(find_chains(circuit_).parts);
+    Trees trees = find_trees(circuit_);
+    if (numbering == Numbering::alternatives) add_alternatives(circuit_, trees);
+    return p.emplace(std::move(trees.parts));
   }
   const Cleaned& circuit() const { return circuit_; }
 
@@ -361,6 +361,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     std::size_t topology;
     bool swapped;
     bool is_inside = false;  // the example has been found in the candidate, and that is worth listing
+    bool is_piece = false;   // the same for the candidate in the example
   };
   std::vector<Pair> open;  // those that are not settled yet
   const auto pattern = [&](const Pair& p) -> const Pattern& {
@@ -375,6 +376,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     const bool contains = finding.verdict == Verdict::contains, loose = finding.loose;
     const bool is_listed = offer(t, p.swapped, std::move(finding));
     p.is_inside = p.is_inside || (contains && is_listed);
+    p.is_piece = p.is_piece || (!contains && is_listed);
     if (!contains || is_listed || p.swapped) return;
     is_somewhere[t] = 1;
     // With pins tied together, a tiny example is in nearly everything. That is not worth a word.
@@ -414,7 +416,8 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
       if (is_literal && e.literal != Keep::what_works && !(try_core && e.literal == e.core)) contains(e.literal);
       if (keep == candidate.core()) {
         for (const auto& [k, provable] : e.others) {
-          if (!best[p.topology]) part_of(k);
+          const std::optional<Entry>& known = best[p.topology];
+          if (!p.is_piece && (!known || known->finding.verdict == Verdict::part_of)) part_of(k);
         }
       } else if (is_literal && !p.is_inside) {
         part_of(e.literal);

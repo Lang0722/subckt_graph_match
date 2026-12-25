@@ -19,11 +19,11 @@ namespace sgm {
 struct Provable {
   Cleaned circuit;
   Parts units;
-  ProofGraph plain, folded;                       ///< device by device, and with every stack as one
-  std::optional<ProofGraph> folded_through_idle;  ///< only if that makes a difference, see find_trees()
+  ProofGraph plain, folded;                     ///< device by device, and with every stack as one
+  std::optional<ProofGraph> with_alternatives;  ///< folded, but with more stacks to choose from, see add_alternatives()
 };
-/// `through_idle`: is the last graph wanted?
-Provable make_provable(Cleaned circuit, bool through_idle = false);
+/// `alternatives`: is the last graph wanted? It is only there if there are any.
+Provable make_provable(Cleaned circuit, bool alternatives = false);
 
 /// A circuit with everything that is needed to compare it.
 struct Prepared : Provable {
@@ -34,7 +34,7 @@ struct Prepared : Provable {
 Prepared prepare(Cleaned circuit);
 
 /// Which list of parts the numbers in a Finding refer to.
-enum class Numbering : std::uint8_t { units, chains, trees, trees_through_idle };
+enum class Numbering : std::uint8_t { units, chains, trees, alternatives };
 
 /// What is known about a pair, in numbers instead of names, so that it holds for every circuit with this topology.
 struct Finding {

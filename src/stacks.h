@@ -13,7 +13,7 @@ namespace sgm {
 
 /// A device as it is compared and reported. Units that turn out to do the same job inside a stack share one part.
 struct Part {
-  std::uint32_t unit;  ///< one of the units it stands for, see Parts::merged
+  std::uint32_t unit;  ///< one of the units it stands for, see Parts::for_each_unit()
   NetId gate;          ///< kNone if it has no gate
   double size;
   Extent extent;       ///< how many devices it stands for
@@ -22,6 +22,15 @@ struct Part {
 struct Parts {
   std::vector<Part> list;
   Groups merged;  ///< over Cleaned::units
+  std::vector<std::vector<std::uint32_t>> shared;  ///< the units of the last parts. Other parts can have some of them, too
+
+  std::size_t first_shared() const { return list.size() - shared.size(); }
+  /// Calls f(unit) for every unit that a part stands for.
+  template <class F>
+  void for_each_unit(std::uint32_t number, F&& f) const {
+    if (number < first_shared()) return merged.for_each(list[number].unit, f);
+    for (const std::uint32_t unit : shared[number - first_shared()]) f(unit);
+  }
 };
 
 /// Every unit is a part of its own.
@@ -65,14 +74,29 @@ struct Trees {
     std::uint32_t wide;   ///< how many equal stacks side by side it stands for
     bool repeats_gates;   ///< a gate is there more than once: at two transistors, or at one that stands for several
   };
+  struct Alternative {
+    std::vector<NetId> inner;           ///< the nets inside of it
+    std::vector<std::uint32_t> rivals;  ///< alternatives that it excludes: they have a device or an inner net in common
+  };
   std::vector<Tree> nodes;
   std::vector<Root> roots;
-  Parts parts;           ///< transistors, followed by all other units. Merged ones are no longer in a tree.
+  Parts parts;           ///< transistors, all other units, and the parts of the alternatives. Merged ones are in no tree
   std::uint32_t others;  ///< first part that is not a transistor
-  bool is_complete;      ///< every unit is in it
+  std::vector<Alternative> alternatives;  ///< these are the last roots, see add_alternatives()
+
+  std::size_t first_alternative() const { return roots.size() - alternatives.size(); }  ///< among the roots
 };
-/// `through_idle`: also at nets that are connected with something that does nothing. That is left out then.
-Trees find_trees(const Cleaned& circuit, bool through_idle = false);
+Trees find_trees(const Cleaned& circuit);
+
+/// Something that does nothing splits a stack if it is connected to one of the nets inside. It can be a dummy, or belong to
+/// a part of the circuit that is switched off because its pins are tied. Nobody can tell. So this adds every stack that
+/// there would be without some of these devices. If there are very many of them in one place, not every choice is tried.
+///
+/// Stacks that share an inner net exclude each other, except if they are there side by side, as in (a + b)(a + b). And equal
+/// stacks side by side are one in the usual drawing. Where it matters, the single ones are among the alternatives, too.
+///
+/// A resistor or a capacitor in series is such an alternative, too: a stack of one part without a gate.
+void add_alternatives(const Cleaned& circuit, Trees& trees);
 
 /// Calls f(part) for every transistor of a tree.
 template <class F>

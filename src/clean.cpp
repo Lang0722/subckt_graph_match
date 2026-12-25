@@ -497,11 +497,14 @@ class Cleaner {
   void merge_units() {
     struct Rules {
       Cleaned& out;
-      bool in_series;
+      const Keep keep;
       void turn(Raw&) {}
-      bool can_join(const Raw& p, const Raw& q) const { return in_series && p.gate == q.gate; }
+      bool can_join(const Raw& p, const Raw& q) const { return keep != Keep::as_written && p.gate == q.gate; }
       bool parallel(Raw& p, Raw&& q) {
         if (p.gate != q.gate) return false;
+        // If all devices are kept, a long one stays apart from a short one, because it can be a stack whose gates are tied.
+        const bool is_kept = keep == Keep::all_devices && p.behaviour == Behaviour::transistor;
+        if (is_kept && p.extent.deep != q.extent.deep) return false;
         p.size = joined_size(p.behaviour, false, p.size, q.size);
         p.extent.add(q.extent, false);
         p.idle = p.idle && q.idle;
@@ -547,7 +550,7 @@ class Cleaner {
         out_.is_literal = false;
       }
     }
-    reduce(branches, fixed, Rules{out_, keep_ != Keep::as_written});
+    reduce(branches, fixed, Rules{out_, keep_});
     for (Branch<Raw>& e : branches) {
       e.body.a = e.a;
       e.body.b = e.b;

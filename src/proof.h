@@ -49,7 +49,17 @@ struct ProofGraph {
   std::shared_ptr<const Trees> trees;
   std::vector<std::uint32_t> root;  ///< node -> index into Trees::roots, or kNone if it is no stack. One transistor is one, too
   std::vector<Node> gate;           ///< transistor in a stack, as an index into Parts::list -> its gate
+  // Only if there are also alternatives, see add_alternatives(). They have the first nodes after the nets, but none in
+  // `graph`. Such a stack excludes others that share a device or an inner net with it, and also the use of these nets.
+  // What node v excludes is rivals[first_rival[v]] .. rivals[first_rival[v + 1] - 1].
+  std::vector<std::uint32_t> first_rival;
+  std::vector<Node> rivals;
 
+  bool is_alternative(Node v) const { return trees != nullptr && v >= nets && v < nets + trees->alternatives.size(); }
+  std::pair<const Node*, const Node*> rivals_of(Node v) const {
+    if (first_rival.empty()) return {nullptr, nullptr};
+    return {rivals.data() + first_rival[v], rivals.data() + first_rival[v + 1]};
+  }
   const Link* links_begin(Node v) const { return links.data() + first_link[v]; }
   const Link* links_end(Node v) const { return links.data() + first_link[v + 1]; }
   std::size_t link_count(Node v) const { return first_link[v + 1] - first_link[v]; }

@@ -175,6 +175,10 @@ class Rules {
       });
       if (!pins_agree || !is_in_order(v, place)) return false;
     }
+    for (Node v = 0; v < nodes_; ++v) {
+      const auto [first, last] = t_.rivals_of(place[v]);
+      if (std::any_of(first, last, [&](Node u) { return user[u] != kNone; })) return false;
+    }
     return find_leftover(place) == kNone;
   }
 
@@ -547,6 +551,12 @@ class QuickSearch : private Rules {
           }
           continue;
         }
+        const auto [first, last] = t_.rivals_of(u);
+        const Node* const rival = std::find_if(first, last, [&](Node x) { return owner_[x] != kNone; });
+        if (rival != last) {
+          blame(level.blame, owner_[*rival]);
+          continue;
+        }
         level.trail = static_cast<std::uint32_t>(trail_.size());
         level.pool = static_cast<std::uint32_t>(pool_.size());
         level_of_[v] = static_cast<std::uint32_t>(depth_);
@@ -811,6 +821,11 @@ class ThoroughSearch : private Rules {
         spend(nodes_);
         for (Node w = is_net(v) ? 0 : p_.nets; w < (is_net(v) ? p_.nets : nodes_); ++w) {
           if (w != v && has(w, u) && !may_share(v, w, u)) remove(w, u);
+        }
+        for (auto [x, last] = t_.rivals_of(u); x != last; ++x) {
+          for (Node w = 0; w < nodes_; ++w) {
+            if (has(w, *x)) remove(w, *x);
+          }
         }
         for (const Link* i = p_.links_begin(v); is_net(v) && i != p_.links_end(v); ++i) {
           if (p_.stack(i->to) != nullptr) wait(i->to);  // its transistors can be looked at when all its gates are known

@@ -574,11 +574,242 @@ TEST("inside: both stages agree on circuits that look the same everywhere") {
   CHECK(tests > 1200 && found > 300 && found < tests - 300, std::to_string(found) + " of " + std::to_string(tests));
 }
 
-TEST("inside: what does nothing is no part of a stack that does something, and does not change it") {
+// -- stacks to choose from --------------------------------------------------------------------------------------------
+
+namespace {
+
+/// The circuit without some of its units.
+Circuit without(const Cleaned& c, const std::set<std::uint32_t>& units) {
+  std::vector<char> is_out(c.source->devices.size(), 0);
+  for (const std::uint32_t u : units) c.merged.for_each(c.units[u].device, [&](std::uint32_t d) { is_out[d] = 1; });
+  Circuit out = *c.source;
+  out.devices.clear();
+  for (std::size_t d = 0; d < is_out.size(); ++d) {
+    if (!is_out[d]) out.devices.push_back(c.source->devices[d]);
+  }
+  return out;
+}
+
+/// Do transistors lead from a net over others that nothing else is connected to, and back to the same net? Such a ring can
+/// be cut anywhere, so there is more than one way to draw it.
+bool has_ring(const Cleaned& c) {
+  struct Loops {
+    void turn(int&) {}
+    bool parallel(int& p, int&& q) { return p += q + 1, true; }
+    bool can_join(int, int) const { return true; }
+    void series(int& p, int&& q, NetId) { p += q; }
+  };
+  std::vector<char> fixed;
+  for (const CleanNet& n : c.nets) fixed.push_back(n.port || n.role != Role::signal);
+  std::vector<Branch<int>> branches;
+  for (const Unit& u : c.units) {
+    for (const Pin& pin : u.pins) fixed[pin.net] = 1;
+    if (u.gate != kNone) fixed[u.gate] = 1;
+    if (u.is_branch()) branches.push_back({u.label, u.a, u.b, 0});
+  }
+  reduce(branches, fixed, Loops());
+  std::vector<int> ends(c.nets.size(), 0);
+  for (const auto& e : branches) ++ends[e.a], ++ends[e.b];
+  const auto leads_nowhere = [&](NetId n) { return !fixed[n] && ends[n] == 1; };
+  return std::any_of(branches.begin(), branches.end(),
+                     [&](const auto& e) { return e.body > 0 && (leads_nowhere(e.a) || leads_nowhere(e.b)); });
+}
+
+/// A stack or a device with two ends as a text: the ends, the transistors as nested sets, and how many devices they are.
+std::string text_of(const Cleaned& c, const ProofGraph& g, Node v, bool with_extents = false) {
+  const auto name = [&](Node net) { return net == kNone ? "" : c.net_name(g.means[net]); };
+  std::string a = name(g.links_begin(v)[0].to), b = name(g.links_begin(v)[1].to);
+  if (b < a) std::swap(a, b);
+  const Extent& own = g.trees->parts.list[g.means[v] == kNone ? 0 : g.means[v]].extent;
+  const Form form = g.stack(v) == nullptr ? Form{'t', "", {{own.wide, own.deep}}, {}} : form_of(g, v, name);
+  std::string out = a + " " + b + " " + form.text;
+  for (const auto& [wide, deep] : form.size) {
+    if (with_extents) out += " " + std::to_string(wide) + "x" + std::to_string(deep);
+  }
+  return out;
+}
+
+/// The units of a node, and the nets inside of it.
+std::pair<std::set<std::uint32_t>, std::set<NetId>> inside_of(const Cleaned& c, const ProofGraph& g, Node v) {
+  std::set<std::uint32_t> units;
+  std::set<NetId> nets;
+  const auto add = [&](std::uint32_t part) {
+    g.trees->parts.for_each_unit(part, [&](std::uint32_t unit) {
+      units.insert(unit);
+      nets.insert({c.units[unit].a, c.units[unit].b});
+    });
+  };
+  if (g.stack(v) == nullptr) return add(g.means[v]), std::pair(units, std::set<NetId>());
+  for_each_part(*g.trees, g.stack(v)->node, add);
+  nets.erase(g.stack(v)->a);
+  nets.erase(g.stack(v)->b);
+  return {units, nets};
+}
+
+/// All stacks and other nodes that some of the units form on their own.
+std::set<std::string> drawn_alone(const Cleaned& c, const std::set<std::uint32_t>& units, const std::set<NetId>& pins) {
+  Cleaned alone = c;
+  alone.units.clear();
+  for (const std::uint32_t u : units) alone.units.push_back(c.units[u]);
+  for (const NetId n : pins) alone.nets[n].port = true;
+  const ProofGraph g = proof_graph(alone, std::make_shared<const Trees>(find_trees(alone)));
+  std::set<std::string> out;
+  for (Node v = g.nets; v < g.count; ++v) out.insert(text_of(alone, g, v, true));
+  return out;
+}
+
+}  // namespace
+
+TEST("inside: a stack that something idle is connected to, as if some of the idle devices were not there") {
+  Random random(21);
+  const Options options;
+  Graphs graphs(options);
+  int stacks = 0, tests = 0, found = 0, only_so = 0;
+  for (int test = 0; test < 1500; ++test) {
+    // Some stacks and a few other devices. Then the same with other orders, tied pins, dummies and something else.
+    CircuitBuilder small("small"), big("big");
+    const std::vector<std::string> ends{"vdd", "vss", "x", "y", "z"}, gates{"a", "b", "c", "x", "y"};
+    std::vector<std::string> nets{"x", "y", "z"};
+    std::map<std::string, std::string> tied;
+    for (const char* pin : {"a", "b", "c", "x", "y", "z"}) {
+      if (random.chance(0.8)) small.port(pin);
+      if (random.chance(0.3)) tied[pin] = random.pick(std::vector<std::string>{"vss", "vss", "vdd", "a", "x"});
+      if (random.chance(0.8)) big.port(pin);
+    }
+    for (CircuitBuilder* c : {&small, &big}) c->port("vdd", Role::power).port("vss", Role::ground);
+    const auto add = [&](const std::string& type, const std::string& name, std::vector<std::string> pins) {
+      for (std::string& pin : pins) {
+        if (const auto it = tied.find(pin); it != tied.end()) pin = it->second;
+        if (random.chance(0.02)) pin = random.pick(nets);
+      }
+      big.device(type, name, pins);
+    };
+    for (std::size_t k = random.between(1, 3); k > 0; --k) {
+      const std::string id = std::to_string(k), s1 = "s" + id, s2 = "t" + id;
+      const std::string top = random.pick(ends), bottom = random.pick(ends);
+      if (random.chance(0.2)) {
+        small.device("res", "r" + id, {top, bottom});
+        add("res", "r" + id, {top, s1});
+        add("res", "q" + id, {s1, bottom});
+        nets.push_back(s1);
+        continue;
+      }
+      const std::string type = random.chance(0.6) ? "nmos" : "pmos";
+      const bool three = random.chance(0.5), in_series = random.chance(0.6);
+      std::vector<std::string> g{random.pick(gates), random.pick(gates), random.pick(gates)};
+      for (const bool is_big : {false, true}) {
+        const auto put = [&](const std::string& name, const std::vector<std::string>& pins) {
+          is_big ? add(type, name, pins) : void(small.device(type, name, pins));
+        };
+        put("ma" + id, {top, g[0], s1});
+        put("mb" + id, {s1, g[1], three && in_series ? s2 : bottom});
+        if (three) put("mc" + id, {in_series ? s2 : s1, g[2], bottom});
+        if (!three || in_series) std::swap(g[0], g[random.below(three ? 3 : 2)]);
+      }
+      nets.push_back(s1);
+      if (three && in_series) nets.push_back(s2);
+    }
+    for (std::size_t k = random.between(1, 3); k > 0; --k) {
+      const std::string id = std::to_string(k), end = random.pick(nets), other = random.pick(nets);
+      add("nmos", "dummy" + id, {end, "vss", random.chance(0.4) ? "vss" : random.chance(0.5) ? other : "open" + id});
+    }
+    if (random.chance(0.4)) add("nmos", "more", {random.pick(nets), random.pick(gates), random.pick(ends)});
+    for (const std::string c : {"1", "2"}) {
+      add("cap", "load" + c, {"far", "vss"});
+      add("res", "feed" + c, {"far", "vdd"});
+    }
+
+    const Circuit a = small.build(), b = check::shuffled(big.build(), random);
+    const Cleaned clean = clean_up(b, options, Keep::all_devices);
+    std::vector<std::uint32_t> idle;
+    for (std::uint32_t u = 0; u < clean.units.size(); ++u) {
+      if (clean.units[u].idle) idle.push_back(u);
+    }
+    if (idle.empty() || idle.size() > 5) continue;
+    const ProofGraph p = graphs.make(a, true, random.chance(0.7) ? Keep::what_works : Keep::all_devices);
+    if (p.count == p.nets || p.count - p.nets > 5) continue;
+    auto trees = std::make_shared<Trees>(find_trees(clean));
+    add_alternatives(clean, *trees);
+    const ProofGraph t = proof_graph(clean, trees);
+    const Freedom may{random.chance(0.7), true, random.chance(0.2), true};
+    bool is_clear = !has_ring(clean_up(a, options, Keep::as_written));
+    const auto is_inside = [&](const Circuit& c) {
+      is_clear = is_clear && !has_ring(clean_up(c, options, Keep::as_written));
+      std::vector<Node> map;
+      return find_inside(p, graphs.make(c, true, Keep::all_devices), may, map) == Answer::yes;
+    };
+    bool want = is_inside(b);
+    const bool as_drawn = want;
+    for (std::size_t choice = 1; choice < std::size_t{1} << idle.size() && !want; ++choice) {
+      std::set<std::uint32_t> out;
+      for (std::size_t k = 0; k < idle.size(); ++k) {
+        if ((choice >> k & 1) != 0) out.insert(idle[k]);
+      }
+      want = is_inside(without(clean, out));
+    }
+    if (!is_clear) continue;
+    ++tests;
+    const std::string about = "test " + std::to_string(test);
+    // Such a stack is what its devices are on their own. Everything else at the nets inside of it is idle, or in a stack
+    // that is there at the same time.
+    for (Node v = t.nets; t.is_alternative(v); ++v) {
+      const auto [units, inner] = inside_of(clean, t, v);
+      const std::set<NetId> pins{t.stack(v)->a, t.stack(v)->b};
+      const bool is_stack = clean.units[*units.begin()].behaviour == Behaviour::transistor;
+      CHECK(!is_stack || drawn_alone(clean, units, pins) == std::set<std::string>{text_of(clean, t, v, true)}, about);
+      std::set<std::uint32_t> others;
+      for (std::uint32_t u = 0; u < clean.units.size(); ++u) {
+        const Unit& unit = clean.units[u];
+        if (units.count(u) + unit.idle == 0 && inner.count(unit.a) + inner.count(unit.b) > 0) others.insert(u);
+      }
+      for (Node w = t.nets; w < t.count && !others.empty(); ++w) {
+        const std::set<std::uint32_t> more = inside_of(clean, t, w).first;
+        std::set<std::uint32_t> both = units;
+        both.insert(more.begin(), more.end());
+        if (both.size() < units.size() + more.size()) continue;
+        if (drawn_alone(clean, both, pins).count(text_of(clean, t, v, true)) == 0) continue;
+        for (const std::uint32_t u : more) others.erase(u);
+      }
+      CHECK(others.empty(), about);
+      ++stacks;
+    }
+    for (const InsideEffort& effort : {InsideEffort{10'000'000, 0}, InsideEffort{0, 10'000'000}}) {  // each stage alone
+      std::vector<Node> map;
+      const Answer answer = find_inside(p, t, may, map, effort);
+      CHECK(answer != Answer::unknown && (answer == Answer::yes || !want), about);
+      if (answer != Answer::yes) continue;
+      CHECK(is_place(p, t, may, map), about);
+      // No two nodes in use have anything in common, except for nets inside of stacks that are there at the same time.
+      const std::set<Node> used(map.begin(), map.end());
+      for (const Node u : used) {
+        if (u < t.nets) continue;
+        const auto [units, inner] = inside_of(clean, t, u);
+        for (const Node w : used) {
+          if (w < t.nets) CHECK(inner.count(t.means[w]) == 0, about);
+          if (w <= u) continue;
+          const auto [more, too] = inside_of(clean, t, w);
+          std::set<std::uint32_t> both = units;
+          both.insert(more.begin(), more.end());
+          CHECK(both.size() == units.size() + more.size(), about);
+          const auto is_there = [&nets_there = too](NetId n) { return nets_there.count(n) > 0; };
+          if (std::none_of(inner.begin(), inner.end(), is_there)) continue;
+          const std::set<std::string> drawn = drawn_alone(clean, both, {t.stack(u)->a, t.stack(u)->b});
+          CHECK(drawn.count(text_of(clean, t, u, true)) + drawn.count(text_of(clean, t, w, true)) == 2, about);
+        }
+      }
+    }
+    found += want;
+    only_so += want && !as_drawn;
+  }
+  CHECK(stacks > 500 && tests > 700 && found > 300 && only_so > 100,
+        std::to_string(stacks) + " " + std::to_string(tests) + " " + std::to_string(found) + " " + std::to_string(only_so));
+}
+
+TEST("inside: the stacks of everything that works are always among those to choose from") {
   Random random(7);
   const Options options;
   const std::vector<Circuit> library = check::whole_library();
-  int stacks = 0, idle = 0, rings = 0;
+  int stacks = 0, alternatives = 0, rings = 0;
   for (int test = 0; test < 3000; ++test) {
     const Circuit& origin = random.pick(library);
     const auto is_ground = [](const Net& n) { return n.name == "vss"; };
@@ -597,50 +828,25 @@ TEST("inside: what does nothing is no part of a stack that does something, and d
       off.pins[1] = vss;
       if (is_second && random.chance(0.4)) off.pins[2] = random.pick(origin.devices).pins[0];
     }
-    // Every stack as a text: its ends, and its transistors as nested sets.
-    std::multiset<std::string> as_it_works, among_all;
-    bool has_ring = false;
+    std::set<std::string> as_it_works, among_all;
+    bool is_clear = true;
     for (const Keep keep : {Keep::as_transistors, Keep::all_devices}) {
       const Cleaned clean = clean_up(c, options, keep);
-      const auto trees = std::make_shared<const Trees>(find_trees(clean, true));
+      auto trees = std::make_shared<Trees>(find_trees(clean));
+      if (keep == Keep::all_devices) add_alternatives(clean, *trees);
       const ProofGraph g = proof_graph(clean, trees);
-      const auto name = [&](Node net) { return clean.net_name(g.means[net]); };
-      // A ring of transistors that leads from a net back to itself can be cut anywhere.
-      const auto leads_back = [&](Node net) {
-        std::set<Node> next;
-        bool only_ends = !g.open[net];
-        for (const Link* i = g.links_begin(net); i != g.links_end(net); ++i) {
-          for (const Link* k = g.links_begin(i->to); k != g.links_end(i->to); ++k) {
-            if (k->to == net) only_ends = only_ends && k->key == kEnd;
-            if (k->to != net && k->key == kEnd) next.insert(k->to);
-          }
-        }
-        return only_ends && next.size() == 1;
-      };
-      for (Node v = 0; v < g.nets && keep == Keep::as_transistors; ++v) has_ring = has_ring || leads_back(v);
+      is_clear = is_clear && !(keep == Keep::as_transistors && has_ring(clean));
       for (Node v = g.nets; v < g.count; ++v) {
-        if (g.stack(v) == nullptr) continue;
-        int off = 0, on = 0;
-        for_each_part(*trees, g.stack(v)->node, [&](std::uint32_t part) {
-          bool is_idle = true;
-          trees->parts.merged.for_each(trees->parts.list[part].unit,
-                                       [&](std::uint32_t unit) { is_idle = is_idle && clean.units[unit].idle; });
-          ++(is_idle ? off : on);
-        });
-        CHECK((off == 0) != (on == 0) && (g.idle[v] != 0) == (on == 0), c.name);
-        stacks += on > 1;
-        idle += on == 0;
-        if (on == 0) continue;
-        const std::string a = name(g.links_begin(v)[0].to), b = name(g.links_begin(v)[1].to);
-        (keep == Keep::all_devices ? among_all : as_it_works)
-            .insert(std::min(a, b) + " " + std::max(a, b) + " " + form_of(g, v, name).text);
+        if (g.stack(v) != nullptr) (keep == Keep::all_devices ? among_all : as_it_works).insert(text_of(clean, g, v));
       }
+      alternatives += static_cast<int>(trees->alternatives.size());
     }
-    CHECK(as_it_works == among_all || has_ring, c.name);
-    rings += has_ring;
+    CHECK(std::includes(among_all.begin(), among_all.end(), as_it_works.begin(), as_it_works.end()) || !is_clear, c.name);
+    stacks += static_cast<int>(as_it_works.size());
+    rings += !is_clear;
   }
-  CHECK(stacks > 1000 && idle > 1000 && rings < 100,
-        std::to_string(stacks) + " " + std::to_string(idle) + " " + std::to_string(rings));
+  CHECK(stacks > 10000 && alternatives > 1000 && rings < 100,
+        std::to_string(stacks) + " " + std::to_string(alternatives) + " " + std::to_string(rings));
 }
 
 TEST("inside: an effort limit is never taken for an answer") {

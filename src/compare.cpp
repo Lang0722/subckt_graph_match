@@ -8,16 +8,17 @@
 
 namespace sgm {
 
-Provable make_provable(Cleaned circuit, bool through_idle) {
+Provable make_provable(Cleaned circuit, bool alternatives) {
   Provable p;
   p.circuit = std::move(circuit);
   p.units = single_parts(p.circuit);
   p.plain = proof_graph(p.circuit, p.units);
   p.folded = proof_graph(p.circuit, std::make_shared<const Trees>(find_trees(p.circuit)));
-  if (!through_idle) return p;
-  Trees trees = find_trees(p.circuit, true);
-  if (!trees.is_complete) {
-    p.folded_through_idle = proof_graph(p.circuit, std::make_shared<const Trees>(std::move(trees)));
+  if (!alternatives) return p;
+  Trees trees = *p.folded.trees;
+  add_alternatives(p.circuit, trees);
+  if (!trees.alternatives.empty()) {
+    p.with_alternatives = proof_graph(p.circuit, std::make_shared<const Trees>(std::move(trees)));
   }
   return p;
 }
@@ -59,13 +60,12 @@ std::vector<std::uint32_t> items_of_units(const Prepared& p, const View& view) {
   return out;
 }
 
-/// The graph whose devices have these numbers.
-const ProofGraph& graph_of(const Provable& p, Numbering numbering) {
-  if (numbering == Numbering::units) return p.plain;
-  return numbering == Numbering::trees_through_idle && p.folded_through_idle ? *p.folded_through_idle : p.folded;
+/// The graph of the smaller circuit whose devices have these numbers. It is looked for as it is, so without alternatives.
+const ProofGraph& graph_of_small(const Provable& p, Numbering numbering) {
+  return numbering == Numbering::units ? p.plain : p.folded;
 }
-const Parts& parts_of(const Provable& p, Numbering numbering) {
-  return numbering == Numbering::units ? p.units : graph_of(p, numbering).trees->parts;
+const ProofGraph& graph_of_big(const Provable& p, Numbering numbering) {
+  return numbering == Numbering::alternatives ? *p.with_alternatives : graph_of_small(p, numbering);
 }
 
 /// A circuit inside a bigger one, as it was found: from nets and parts of the one to those of the other. Both can be in any
@@ -76,7 +76,10 @@ class Inside {
     const bool flip = found.verdict == Verdict::part_of;
     const auto in_order = [&](const auto& pair) { return flip ? std::pair(pair.second, pair.first) : pair; };
     const Cleaned &a = small.used.circuit, &b = big.used.circuit;
-    const Parts &parts_a = parts_of(small.used, found.numbering), &parts_b = parts_of(big.used, found.numbering);
+    const bool folded = found.numbering != Numbering::units;
+    if (folded) trees_ = small.used.folded.trees.get();
+    const Parts& parts_a = folded ? trees_->parts : small.used.units;
+    const Parts& parts_b = folded ? graph_of_big(big.used, found.numbering).trees->parts : big.used.units;
     std::vector<std::uint32_t> number(b.source->nets.size(), kNone);
     for (std::uint32_t n = 0; n < big.usual.circuit.nets.size(); ++n) number[big.usual.circuit.nets[n].source] = n;
     nets_at_.resize(big.usual.circuit.nets.size());
@@ -104,7 +107,7 @@ class Inside {
     for (const auto& pair : found.parts) {
       const auto [x, y] = in_order(pair);
       std::vector<std::uint32_t> places;
-      parts_b.merged.for_each(parts_b.list[y].unit, [&](std::uint32_t u) {
+      parts_b.for_each_unit(y, [&](std::uint32_t u) {
         b.merged.for_each(b.units[u].device, [&](std::uint32_t d) {
           is_used[d] = 1;
           if (unit_b[d] != kNone) places.push_back(unit_b[d]);
@@ -112,7 +115,7 @@ class Inside {
       });
       std::sort(places.begin(), places.end());
       places.erase(std::unique(places.begin(), places.end()), places.end());
-      parts_a.merged.for_each(parts_a.list[x].unit, [&](std::uint32_t unit) {
+      parts_a.for_each_unit(x, [&](std::uint32_t unit) {
         for (const std::uint32_t there : places) units_at_[there].push_back(unit);
       });
     }
@@ -122,10 +125,8 @@ class Inside {
         if (!is_used[d]) is_covered_.back() = 0;
       });
     }
-    trees_ = graph_of(small.used, found.numbering).trees.get();
-    if (found.numbering == Numbering::units) trees_ = nullptr;
     stack_.assign(a.units.size(), kNone);
-    for (std::uint32_t k = 0; trees_ != nullptr && k < trees_->roots.size(); ++k) {
+    for (std::uint32_t k = 0; folded && k < trees_->roots.size(); ++k) {
       for_each_in_stack(k, [&](std::uint32_t unit) { stack_[unit] = k; });
     }
   }
@@ -145,7 +146,9 @@ class Inside {
     const std::vector<CleanNet>& nets = small_.used.circuit.nets;
     std::vector<Kept> on(nets.size());        // nets of the smaller circuit
     std::vector<Kept> inner(b.net_count());  // nets of the bigger one inside a stack, which can have another order here
-    std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::pair<double, double>>> inside;  // see below
+    // Pins on these inner nets, with their weights in the bigger one. What they weigh in the smaller one depends on how many
+    // of them belong to the same gate there. So they are sorted by net of the bigger one and gate of the smaller one.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::vector<std::pair<double, double>>> inside;
     for (std::uint32_t i = 0; i < b.items.size(); ++i) {
       if (!is_whole[i]) continue;
       for (std::uint32_t k = b.items[i].contacts; k < b.items[i].contacts_end; ++k) {
@@ -176,7 +179,7 @@ class Inside {
         }
       }
     }
-    for (const auto& [place, pins] : inside) {  // net of the bigger one, and gate of the smaller one
+    for (const auto& [place, pins] : inside) {
       double all = 0;
       for (const auto& [count, weight] : pins) all += count;
       const double here = place.second == kNone ? 1 : std::min(1.0, weight_in_gate(all));
@@ -222,8 +225,7 @@ class Inside {
   /// Calls f(unit) for all units of the smaller circuit in this stack.
   template <class F>
   void for_each_in_stack(std::uint32_t stack, F&& f) const {
-    for_each_part(*trees_, trees_->roots[stack].node,
-                  [&](std::uint32_t part) { trees_->parts.merged.for_each(trees_->parts.list[part].unit, f); });
+    for_each_part(*trees_, trees_->roots[stack].node, [&](std::uint32_t part) { trees_->parts.for_each_unit(part, f); });
   }
   template <class F>
   static void for_each_pin(const Unit& u, F&& f) {
@@ -256,7 +258,7 @@ class Inside {
   std::vector<std::vector<std::uint32_t>> nets_at_, units_at_;
   std::vector<char> is_covered_;                       // units of the bigger one: every device in it has a partner
   std::vector<std::uint32_t> usual_net_, usual_unit_;  // where the nets and units of the smaller one are in its usual version
-  const Trees* trees_;                                 // of the smaller one, if stacks were compared as a whole
+  const Trees* trees_ = nullptr;                       // of the smaller one, if stacks were compared as a whole
   std::vector<std::uint32_t> stack_;                   // units of the smaller one -> which stack they are in, or kNone
 };
 
@@ -282,16 +284,23 @@ void rate_proof(Finding& out, const Version& small, const Version& big) {
 void set_maps(Finding& out, const ProofGraph& from, const ProofGraph& to, const std::vector<Node>& map, bool flip) {
   const auto in_order = [&](std::uint32_t x, std::uint32_t y) { return flip ? std::pair(y, x) : std::pair(x, y); };
   for (Node v = 0; v < from.nets; ++v) out.nets.push_back(in_order(from.means[v], to.means[map[v]]));
-  std::vector<std::uint32_t> used;
+  const auto for_each_unit = [&](std::uint32_t part, auto&& f) {
+    if (to.trees == nullptr) return f(part);  // every unit is a part
+    to.trees->parts.for_each_unit(part, f);
+  };
+  std::vector<std::uint32_t> used;  // units
   for (const auto& [x, y] : paired_parts(from, to, map)) {
     out.parts.push_back(in_order(x, y));
-    used.push_back(y);
+    for_each_unit(y, [&](std::uint32_t unit) { used.push_back(unit); });
   }
   std::sort(used.begin(), used.end());
   for (Node v = to.nets; v < to.means.size(); ++v) {
-    const std::uint32_t part = to.means[v];
-    if (part == kNone || std::binary_search(used.begin(), used.end(), part)) continue;
-    (flip ? out.missing : out.extra).push_back(part);
+    if (to.means[v] == kNone || to.is_alternative(v)) continue;
+    bool is_used = false;
+    for_each_unit(to.means[v], [&](std::uint32_t unit) {
+      is_used = is_used || std::binary_search(used.begin(), used.end(), unit);
+    });
+    if (!is_used) (flip ? out.missing : out.extra).push_back(to.means[v]);
   }
   std::sort(out.nets.begin(), out.nets.end());
   std::sort(out.parts.begin(), out.parts.end());
@@ -341,12 +350,10 @@ struct Place {
   std::vector<Node> map;
 };
 
-/// The graphs in which the small circuit can be looked for in the big one.
-std::vector<Numbering> drawings(const Provable& small, const Provable& big) {
+/// The graphs in which a smaller circuit can be looked for in this one.
+std::vector<Numbering> drawings(const Provable& big) {
   std::vector<Numbering> out{Numbering::units, Numbering::trees};
-  const std::vector<Unit>& units = small.circuit.units;
-  const bool all_work = std::none_of(units.begin(), units.end(), [](const Unit& u) { return u.idle; });
-  if (all_work && big.folded_through_idle) out.push_back(Numbering::trees_through_idle);
+  if (big.with_alternatives) out.push_back(Numbering::alternatives);
   return out;
 }
 
@@ -366,8 +373,9 @@ std::vector<char> untied_signals(const ProofGraph& small, const ProofGraph& big,
 Answer find_places(const Provable& small, const Provable& big, double effort, std::vector<Place>& out) {
   std::vector<Node> map;
   const auto find = [&](Numbering numbering, const Freedom& freedom) {
-    const ProofGraph& target = graph_of(big, numbering);
-    return find_inside(graph_of(small, numbering), target, freedom, map, InsideEffort::usual(target, effort));
+    if (numbering == Numbering::alternatives && !freedom.taps) return Answer::no;  // then other devices are on inner nets
+    const ProofGraph& target = graph_of_big(big, numbering);
+    return find_inside(graph_of_small(small, numbering), target, freedom, map, InsideEffort::usual(target, effort));
   };
   // From a clean copy to one that is tied together, tapped and hidden in ordinary gates.
   std::vector<Freedom> steps;
@@ -379,7 +387,7 @@ Answer find_places(const Provable& small, const Provable& big, double effort, st
   }
   std::vector<Numbering> possible;
   bool gave_up = false;
-  for (const Numbering numbering : drawings(small, big)) {
+  for (const Numbering numbering : drawings(big)) {
     const Answer answer = find(numbering, steps.back());
     if (answer != Answer::no) possible.push_back(numbering);
     gave_up = gave_up || answer == Answer::unknown;
@@ -390,7 +398,7 @@ Answer find_places(const Provable& small, const Provable& big, double effort, st
       out.push_back({freedom, numbering, false, map});
       Place& place = out.back();
       // No pin is to be tied if there is a place where it need not be.
-      const ProofGraph &a = graph_of(small, numbering), &b = graph_of(big, numbering);
+      const ProofGraph &a = graph_of_small(small, numbering), &b = graph_of_big(big, numbering);
       Freedom less = freedom;
       for (Node v = 0; v < a.nets && freedom.ties; ++v) {
         less.untied = untied_signals(a, b, place.map);
@@ -398,10 +406,8 @@ Answer find_places(const Provable& small, const Provable& big, double effort, st
         less.untied[v] = 1;
         if (find(numbering, less) == Answer::yes) place.map = map;
       }
-      if (numbering == Numbering::units) continue;
-      Freedom as_drawn = freedom;  // what does nothing may be connected with the inside of a stack
-      as_drawn.taps = as_drawn.taps || numbering == Numbering::trees_through_idle;
-      place.other_stacks = possible[0] != Numbering::units || find(Numbering::units, as_drawn) == Answer::no;
+      place.other_stacks = numbering != Numbering::units &&
+                           (possible[0] != Numbering::units || find(Numbering::units, freedom) == Answer::no);
     }
     if (!out.empty()) return Answer::yes;
   }
@@ -410,14 +416,14 @@ Answer find_places(const Provable& small, const Provable& big, double effort, st
 
 /// Describes a place that was found. `flip`: the smaller one is the candidate.
 Finding describe_place(const Place& place, const Version& small, const Version& big, bool flip) {
-  const ProofGraph &a = graph_of(small.used, place.numbering), &b = graph_of(big.used, place.numbering);
+  const ProofGraph &a = graph_of_small(small.used, place.numbering), &b = graph_of_big(big.used, place.numbering);
   Finding out;
   out.verdict = flip ? Verdict::part_of : Verdict::contains;
   out.numbering = place.numbering;
   out.version_e = flip ? big.keep : small.keep;
   out.version_c = flip ? small.keep : big.keep;
   set_maps(out, a, b, place.map, flip);
-  const std::vector<Part>& parts = parts_of(big.used, out.numbering).list;
+  const std::vector<Part>& parts = b.trees == nullptr ? big.used.units.list : b.trees->parts.list;
   const auto is_idle = [&](std::uint32_t part) { return big.used.circuit.units[parts[part].unit].idle; };
   std::vector<std::uint32_t>& rest = flip ? out.missing : out.extra;
   rest.erase(std::remove_if(rest.begin(), rest.end(), is_idle), rest.end());
@@ -425,12 +431,16 @@ Finding describe_place(const Place& place, const Version& small, const Version& 
   out.loose = place.freedom.ties;
 
   std::vector<std::uint32_t> users(b.count, 0);
+  std::vector<char> is_other(b.count, 0);  // devices that do something, and are not in this place
   for (const Node u : place.map) ++users[u];
+  for (Node u = b.nets; u < b.count; ++u) is_other[u] = users[u] == 0 && !b.idle[u] && !b.is_alternative(u);
+  for (const Node u : place.map) {
+    for (auto [i, last] = b.rivals_of(u); i != last; ++i) is_other[*i] = 0;
+  }
   for (Node v = 0; v < a.nets; ++v) {
     const Node u = place.map[v];
-    const bool has_others = std::any_of(b.links_begin(u), b.links_end(u), [&](const ProofGraph::Link& i) {
-      return users[i.to] == 0 && !b.idle[i.to];
-    });
+    const bool has_others = std::any_of(b.links_begin(u), b.links_end(u),
+                                        [&](const ProofGraph::Link& i) { return is_other[i.to] != 0; });
     if (!a.open[v] && has_others) out.tapped.push_back(a.means[v]);
     if (a.open[v] && !has_others && !b.open[u] && users[u] == 1) out.unused.push_back(a.means[v]);
   }
@@ -458,9 +468,9 @@ Answer prove_contains(const Version& e, const Version& c, Finding& out, double e
 
 bool is_inside_untied(const Version& e, const Version& c, double effort) {
   std::vector<Node> map;
-  const std::vector<Numbering> all = drawings(e.used, c.used);
+  const std::vector<Numbering> all = drawings(c.used);
   return std::any_of(all.begin(), all.end(), [&](Numbering numbering) {
-    const ProofGraph &pattern = graph_of(e.used, numbering), &target = graph_of(c.used, numbering);
+    const ProofGraph &pattern = graph_of_small(e.used, numbering), &target = graph_of_big(c.used, numbering);
     return find_inside(pattern, target, {false, true, true, true}, map, InsideEffort::usual(target, effort)) == Answer::yes;
   });
 }

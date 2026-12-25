@@ -7,7 +7,9 @@
 // as many of them may be in one place as there are devices in parallel, see ProofGraph::pieces.
 //
 // A stack of transistors in series is one node, too, because their order does not matter. If gates of a stack are tied
-// together, some of its transistors become one. What is left has to be the stack that is there, see find_image().
+// together, some of its transistors become one. What is left has to be the stack that is there, see find_image(). Where
+// something that does nothing is connected to the inside of a stack, the target has several stacks to choose from. Those
+// that share a device or an inner net exclude each other, see ProofGraph::rivals.
 //
 // The problem has no known algorithm that is fast for every pair of graphs, so this is a search. It is complete: `no`
 // means that there is no place. There are two stages.
