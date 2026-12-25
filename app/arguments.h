@@ -15,6 +15,7 @@ struct Arguments {
   std::string csv, json, html, truth;  // files, empty = not wanted
   std::string show, export_to;
   std::size_t top = 5;  // candidates listed per example
+  std::string types;    // options.only in words
   bool help = false;
   sgm::Options options;
   sgm::SpiceOptions spice;

@@ -87,10 +87,49 @@ The first three are proofs. A block lists all examples that it contains, not onl
 pin-by-pin alignment that was found, with a list of what is extra, missing or connected differently. If an example is
 proven to be there, no likeness of it is listed.
 
+A circuit that is the same as one example can also do the same as another one, or contain it. That is listed as well.
+
 All logic circuits consist of the same gates, and small things resemble each other. So a likeness is only listed if both
 circuits share enough connections outside of ordinary gates, and closed loops among them. Examples that are inside a
 candidate, but as common as an inverter, are only named in a note. So are those of which little is left there because
 their pins are tied.
+
+## Ask for some types of matches only
+
+```bash
+build/subckt_match --examples my_blocks.sp --candidates top.sp --only same same-function contains --csv result.csv
+```
+
+lists the cells that are the same as an example, do the same, or contain it, and nothing else. All other candidates are
+left out, on the screen and in all files.
+
+| Type | What it stands for | In a complete CSV or JSON file |
+|---|---|---|
+| `same` | the same circuit | `verdict` is IDENTICAL or EQUIVALENT |
+| `same-function` | wired differently, but it does the same | `same_function` is yes, or true |
+| `contains` | the example is inside a larger cell | `verdict` is CONTAINS |
+| `part-of` | the cell is a part of the example | `verdict` is PART OF |
+| `contains-variant` | a changed example is inside a larger cell | `verdict` is CONTAINS VARIANT |
+| `similar` | a likeness | `verdict` is SIMILAR |
+| `swapped` | any of these ways to be wired, but with NMOS and PMOS exchanged. It counts as none of the others | `np_swapped` is yes, or true |
+
+`--except` takes all types but the ones that follow. The matches are always the same as in a complete run. So an example
+that is a mere gate, such as an inverter, is not listed for the cells that contain it, because nearly all of them do. If
+you leave out the last three types, it takes less time, because then no likenesses are searched for.
+
+In C++, set `options.only`, or tell the matches of a complete result apart with `is()`:
+
+```cpp
+sgm::Options options;
+options.only = {sgm::MatchType::same, sgm::MatchType::same_function, sgm::MatchType::contains};
+sgm::Matcher matcher(options);
+matcher.add_example(example);
+
+const sgm::Result result = matcher.match(candidate);
+for (const sgm::Match& m : result.matches) {
+  if (m.is(sgm::MatchType::contains)) std::cout << result.candidate << " contains " << m.name << "\n";
+}
+```
 
 ## Feed it from your own tools
 
@@ -303,6 +342,8 @@ Measured with 4 threads on 4 cores of a 2.1 GHz Xeon. The circuits in the first 
 | 27 examples, candidates are renamed copies of 124 circuits | about 30,000 candidates per second |
 | 19 examples in a DRAM bank, whose largest block has 528,000 devices | 7 s, 1.7 GB of memory |
 | 19 examples in a test chip with 659 cells and 7.7 million devices | 1 min 25 s, 3.6 GB of memory |
+| the same, with `--only same same-function contains` | 59 s |
+| the same, with `--only same same-function` | 36 s |
 
 Large cells take most of the time and memory: about 2 kB per device while a cell is compared, and each thread has its
 own. With fewer `--threads`, it needs less. 20,000 different small candidates needed 44 MB.

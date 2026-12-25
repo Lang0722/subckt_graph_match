@@ -19,8 +19,23 @@
 
 namespace sgm {
 
+/// The types of matches, to ask for some of them (Options::only) or to tell them apart (Match::is).
+enum class MatchType : std::uint8_t {
+  same,              ///< proven to be the same circuit: Verdict::identical or equivalent
+  same_function,     ///< wired differently, but it does the same. The wiring can be of one of the next types as well
+  contains,          ///< these four are the same as in Verdict
+  part_of,
+  contains_variant,
+  similar,
+  swapped,           ///< any of these ways to be wired, but with NMOS and PMOS exchanged. It is none of the others then
+};
+
 struct Options {
   DeviceTypes types = DeviceTypes::standard();
+
+  /// What to look for, such as {MatchType::same, MatchType::contains}. Empty = everything. These matches are the same as
+  /// in a complete comparison. It takes less time if no likenesses are wanted: contains_variant, similar and swapped.
+  std::vector<MatchType> only;
 
   // What counts as a difference
   bool keep_dummies = false;     ///< true: also compare dummies, decaps and antenna diodes
@@ -89,6 +104,8 @@ struct DeviceGroup {
 
 /// One example compared with one candidate.
 struct Match {
+  bool is(MatchType type) const;
+
   std::size_t example = 0;  ///< its number, in the order of add_example()
   std::string name;         ///< its name
 
@@ -127,8 +144,8 @@ struct Result {
   std::string candidate;
   std::string source;
   DeviceCount devices;
-  Status status = Status::no_match;
-  std::vector<Match> matches;  ///< best first, see Options::top. Empty if nothing is close
+  Status status = Status::no_match;  ///< tells about the first match
+  std::vector<Match> matches;        ///< best first, see Options::only and Options::top. Empty if nothing is close
   std::vector<std::string> notes;
 };
 

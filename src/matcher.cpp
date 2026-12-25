@@ -45,6 +45,25 @@ const char* to_text(Status status) {
 
 bool is_proven(Verdict verdict) { return verdict <= Verdict::part_of; }
 
+namespace {
+
+bool is_of_type(MatchType type, Verdict verdict, bool swapped, bool same_function) {
+  switch (type) {
+    case MatchType::same: return !swapped && (verdict == Verdict::identical || verdict == Verdict::equivalent);
+    case MatchType::same_function: return same_function;
+    case MatchType::contains: return !swapped && verdict == Verdict::contains;
+    case MatchType::part_of: return !swapped && verdict == Verdict::part_of;
+    case MatchType::contains_variant: return !swapped && verdict == Verdict::contains_variant;
+    case MatchType::similar: return !swapped && verdict == Verdict::similar;
+    case MatchType::swapped: return swapped;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool Match::is(MatchType type) const { return is_of_type(type, verdict, swapped, same_function); }
+
 std::string DeviceGroup::label() const {
   if (names.empty()) return "";
   return names.front() + (names.size() > 1 ? " (+" + std::to_string(names.size() - 1) + " merged)" : "");
@@ -169,6 +188,7 @@ struct Entry {
   std::size_t topology;
   bool swapped;
   Finding finding;
+  bool is_same() const { return is_of_type(MatchType::same, finding.verdict, swapped, false); }
 };
 
 /// Example topologies about which something is to be said, each of them once, and whether that is only true with N and P
@@ -187,8 +207,12 @@ class Mentions {
   std::map<std::size_t, bool> list_;
 };
 
+/// How far the wiring is compared. Each step includes the ones before, because what is proven is never scored.
+enum class Depth : std::uint8_t { same, inside, likeness };
+
 /// The result for a candidate topology.
 struct Wiring {
+  Depth depth = Depth::likeness;
   std::vector<Entry> entries;
   bool same = false;    ///< the entries are proven to be the same circuit
   Mentions maybe_same;  ///< the test for being the same ran out of its budget
@@ -206,6 +230,8 @@ struct SameFunction {
   std::vector<Twin> twins;
   std::vector<std::pair<NetId, NetId>> opposites;  ///< see Function::opposites()
   std::vector<Entry> entries;  ///< for topologies that are too different in wiring to be among Wiring::entries
+  std::optional<Wiring> complete;  ///< takes the place of the wiring if there are twins and it was not compared completely,
+                                   ///< so that what is said about them does not depend on what was asked for
 };
 
 /// Large candidate sets repeat themselves, so results are kept. Safe to use from many threads.
@@ -258,9 +284,18 @@ struct Matcher::State {
     return out;
   }
 
+  bool wants(MatchType type) const {
+    return options.only.empty() || std::find(options.only.begin(), options.only.end(), type) != options.only.end();
+  }
+  bool is_wanted(const Entry& entry, bool same_function = false) const {
+    const auto fits = [&](MatchType type) { return is_of_type(type, entry.finding.verdict, entry.swapped, same_function); };
+    return options.only.empty() || std::any_of(options.only.begin(), options.only.end(), fits);
+  }
   double evidence(const Entry& entry) const;
   bool is_worth_listing(const Entry& entry) const;
-  Wiring compare_wiring(const Versions& candidate) const;
+  bool may_be_likely(const Entry& entry) const;  // if no other example is close
+  Wiring compare_wiring(const Versions& candidate, Depth depth) const;
+  Wiring compare_wiring(const Versions& candidate) const;  // as far as it is needed
   std::shared_ptr<const SameFunction> compare_function(const Versions& candidate, const Wiring& wiring) const;
   Result report(const Circuit& candidate, const Versions& versions, const Wiring& wiring,
                 const SameFunction* function) const;
@@ -319,8 +354,26 @@ bool Matcher::State::is_worth_listing(const Entry& entry) const {
   return good && shared >= (is_gate ? options.evidence : least) && (closed || entry.finding.score >= options.accept);
 }
 
+bool Matcher::State::may_be_likely(const Entry& entry) const {
+  return entry.finding.score >= options.accept && evidence(entry) >= options.evidence;
+}
+
 Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
+  const bool likeness = wants(MatchType::contains_variant) || wants(MatchType::similar) || wants(MatchType::swapped);
+  const bool inside = wants(MatchType::contains) || wants(MatchType::part_of);
+  const Depth depth = likeness ? Depth::likeness : inside ? Depth::inside : Depth::same;
+  Wiring out = compare_wiring(candidate, depth);
+  // Whether something is LIKELY depends on all other examples, also on likenesses that nobody asked for.
+  const auto needs_more = [&](const Entry& entry) { return is_wanted(entry) && may_be_likely(entry); };
+  if (depth < Depth::likeness && !out.same && std::any_of(out.entries.begin(), out.entries.end(), needs_more)) {
+    out = compare_wiring(candidate, Depth::likeness);
+  }
+  return out;
+}
+
+Wiring Matcher::State::compare_wiring(const Versions& candidate, Depth depth) const {
   Wiring out;
+  out.depth = depth;
   if (candidate.usual().units.empty()) return out;
   Prepared c = prepare(candidate.usual());
   std::vector<std::optional<Entry>> best(topologies.size());
@@ -384,7 +437,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
     const bool is_tiny = topologies[t].normal.usual.views[0].outside < options.evidence;
     is_common[t] = is_common[t] || !loose || !is_tiny || is_inside_untied(e, there, options.effort);
   };
-  for (std::size_t t = 0; t < topologies.size(); ++t) {
+  for (std::size_t t = 0; depth >= Depth::inside && t < topologies.size(); ++t) {
     if (is_same[false][t] || topologies[t].normal.usual.circuit.units.empty()) continue;
     for (const bool swapped : {false, true}) {
       if (swapped && (!topologies[t].mirror || is_same[true][t])) continue;
@@ -435,7 +488,7 @@ Wiring Matcher::State::compare_wiring(const Versions& candidate) const {
   // listed, such as one that is switched off, there may be something better.
   std::vector<Contest> contests;
   for (const Pair& p : open) {
-    if (out.same || best[p.topology]) continue;
+    if (depth < Depth::likeness || out.same || best[p.topology]) continue;
     const Prepared& e = pattern(p).usual;
     const double factor = p.swapped ? kSwappedFactor : 1.0, least = options.accept / 100 / factor;
     const bool enough = std::min(e.views[0].outside, c.views[0].outside) >= options.evidence;
@@ -517,12 +570,16 @@ std::shared_ptr<const SameFunction> Matcher::State::compare_function(const Versi
     twins.erase(std::unique(twins.begin(), twins.end()), twins.end());
     std::vector<PinPair> pins;
     std::optional<Prepared> prepared;
+    const Wiring* known = &wiring;
     for (const std::size_t e : twins) {
+      const std::size_t t = examples[e].topology;
+      const auto same_topology = [t](const Entry& x) { return x.topology == t; };
+      const auto is_same = [t](const Entry& x) { return x.topology == t && x.is_same(); };
+      if (std::any_of(known->entries.begin(), known->entries.end(), is_same)) continue;  // no news that it does the same
       if (!same_function(*examples[e].function, *own.function, pins)) continue;
       out.twins.push_back({e, pins});
-      const std::size_t t = examples[e].topology;
-      const auto same_topology = [&](const Entry& x) { return x.topology == t; };
-      if (std::any_of(wiring.entries.begin(), wiring.entries.end(), same_topology) ||
+      if (known->depth < Depth::likeness) known = &out.complete.emplace(compare_wiring(candidate, Depth::likeness));
+      if (std::any_of(known->entries.begin(), known->entries.end(), same_topology) ||
           std::any_of(out.entries.begin(), out.entries.end(), same_topology)) {
         continue;
       }
@@ -673,6 +730,7 @@ Result Matcher::State::report(const Circuit& candidate, const Versions& versions
     int proof;
     double score;  // as it is shown, so that the order never contradicts the numbers
     const SameFunction::Twin* twin;
+    int rank() const { return entry->is_same() ? 2 : twin != nullptr ? 1 : 0; }
   };
   std::vector<Row> rows;
   const auto add = [&](const Entry& entry, bool only_twins) {
@@ -694,37 +752,41 @@ Result Matcher::State::report(const Circuit& candidate, const Versions& versions
     for (const Entry& entry : function->entries) add(entry, true);
   }
   std::sort(rows.begin(), rows.end(), [](const Row& x, const Row& y) {
-    if ((x.twin != nullptr) != (y.twin != nullptr)) return x.twin != nullptr;
+    if (x.rank() != y.rank()) return x.rank() > y.rank();
     if (x.score != y.score) return x.score > y.score;
     if (x.proof != y.proof) return x.proof > y.proof;
     return x.sizes != y.sizes ? x.sizes > y.sizes : x.example < y.example;
   });
 
-  if (!rows.empty()) {
-    const Finding& best = rows.front().entry->finding;
+  const auto is_listed = [&](const Row& r) { return is_wanted(*r.entry, r.twin != nullptr); };
+  const auto best = std::find_if(rows.begin(), rows.end(), is_listed);
+  if (best != rows.end()) {
     double second = 0;  // of another circuit: examples that only differ in size do not compete with each other
     const auto family = [&](const Row& r) { return topologies[r.entry->topology].family; };
     for (const Row& r : rows) {
-      if (family(r) != family(rows.front())) second = std::max(second, r.entry->finding.score);
+      if (family(r) != family(*best)) second = std::max(second, r.entry->finding.score);
     }
-    if (wiring.same) {
+    if (best->entry->is_same()) {
       out.status = Status::same;
-    } else if (rows.front().twin != nullptr) {
+    } else if (best->twin != nullptr) {
       out.status = Status::same_function;
-    } else if (best.score >= options.accept && best.score - second >= options.margin &&
-               evidence(*rows.front().entry) >= options.evidence) {
+    } else if (may_be_likely(*best->entry) && best->entry->finding.score - second >= options.margin) {
       out.status = Status::likely;
     } else {
       out.status = Status::review;
     }
-  } else if (!wiring.maybe_same.empty() || !wiring.undecided.empty() || !wiring.too_large.empty()) {
-    out.status = Status::review;  // not known, see the notes
+  } else {
+    const bool swapped = wants(MatchType::swapped), inside = wants(MatchType::contains) || wants(MatchType::part_of);
+    const bool is_open = ((wants(MatchType::same) || swapped) && !wiring.maybe_same.empty()) ||
+                         ((inside || swapped) && !wiring.undecided.empty()) || !wiring.too_large.empty();
+    if (is_open) out.status = Status::review;  // not known, see the notes
   }
 
   std::size_t scored = 0;
   for (const Row& r : rows) {
     const Finding& f = r.entry->finding;
     if (r.twin == nullptr && !is_proven(f.verdict) && ++scored > options.top) continue;
+    if (!is_listed(r)) continue;
     const Cleaned &example = example_of(*r.entry, r.example), &place = *versions.get(f.version_c);
     AllParts theirs(example);
     const Parts &parts_e = theirs.get(f.numbering), &parts_c = parts_of_candidate(f).get(f.numbering);
@@ -851,9 +913,15 @@ Result Matcher::match(const Circuit& candidate) const {
     wiring = std::make_shared<const Wiring>(s.compare_wiring(versions));
     if (versions.hash) s.wiring_kept.add(*versions.hash, wiring);
   }
+  // An example that does the same gets a score in any case, so it can be one more that is similar. And if something is
+  // listed, it is also said whether it does the same.
+  const auto is_wanted = [&](const Entry& entry) { return s.is_wanted(entry); };
+  const bool is_needed = s.wants(MatchType::same_function) || s.wants(MatchType::similar) ||
+                         std::any_of(wiring->entries.begin(), wiring->entries.end(), is_wanted);
   std::shared_ptr<const SameFunction> function;
-  if (!wiring->same && !s.by_function.empty()) function = s.compare_function(versions, *wiring);
-  return s.report(candidate, versions, *wiring, function.get());
+  if (is_needed && !s.by_function.empty()) function = s.compare_function(versions, *wiring);
+  const bool has_complete = function != nullptr && function->complete;
+  return s.report(candidate, versions, has_complete ? *function->complete : *wiring, function.get());
 }
 
 namespace {

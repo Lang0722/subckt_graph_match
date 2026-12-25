@@ -7,6 +7,7 @@
 #include <iosfwd>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "sgm/matcher.h"
@@ -17,7 +18,8 @@ inline constexpr std::array kAllStatuses = {sgm::Status::same, sgm::Status::same
 /// Results by example. Holds only what is shown, so it stays small however many candidates there are.
 class Summary {
  public:
-  explicit Summary(std::size_t top) : top_(top) {}
+  /// `types`: the types of matches that were asked for, in words. Empty = all of them.
+  Summary(std::size_t top, std::string types) : top_(top), types_(std::move(types)) {}
   void add_example(const sgm::Circuit& circuit, const sgm::DeviceCount& devices);
   void add(const sgm::Result& result);
 
@@ -46,13 +48,17 @@ class Summary {
   static constexpr std::size_t kMostRows = 5000;
 
   const std::vector<Example>& examples() const { return examples_; }
-  /// All candidates, or the first kMostRows that match something if there are more.
-  const std::vector<Row>& rows() const { return candidates_ <= kMostRows ? rows_ : matched_; }
+  /// Who asks for some types of matches does not want to see the candidates without one. They are only counted.
+  bool lists(const sgm::Result& result) const { return types_.empty() || result.status != sgm::Status::no_match; }
+  /// The candidates that are to be listed, but only the first kMostRows that match something if there are more.
+  const std::vector<Row>& rows() const { return types_.empty() && candidates_ <= kMostRows ? rows_ : matched_; }
+  const std::string& types() const { return types_; }
   std::size_t candidates() const { return candidates_; }
   std::size_t count(sgm::Status status) const { return count_[static_cast<std::size_t>(status)]; }
 
  private:
   std::size_t top_;
+  std::string types_;
   std::vector<Example> examples_;
   std::vector<Row> rows_, matched_;
   std::array<std::size_t, kAllStatuses.size()> count_{};

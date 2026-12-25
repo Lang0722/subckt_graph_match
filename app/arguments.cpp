@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <map>
+#include <utility>
 
 #include "text.h"
 
@@ -36,6 +38,10 @@ Comparison
   --threads N           default: one per core
 
 Output
+  --only TYPE...        list only matches of these types, and leave out candidates without one: same, same-function,
+                        contains, part-of, contains-variant, similar, swapped (any of them, but with NMOS and PMOS
+                        exchanged). Without the last three, it takes less time
+  --except TYPE...      the same, with all types but these
   --csv FILE            one line for each candidate and match: everything that is proven, and the three best likenesses
   --json FILE           all details, one JSON object per candidate and line
   --html FILE           a report for the browser
@@ -52,6 +58,31 @@ std::pair<std::string, std::string> split(const std::string& item) {
   const std::size_t at = std::min(item.find('='), item.size());
   if (at == 0) throw UsageError("a name is missing in '" + item + "'");
   return {sgm::lower(item.substr(0, at)), at < item.size() ? sgm::lower(item.substr(at + 1)) : ""};
+}
+
+struct TypeName {
+  const char* text;
+  sgm::MatchType type;
+};
+constexpr TypeName kTypes[] = {{"same", sgm::MatchType::same}, {"same-function", sgm::MatchType::same_function},
+                               {"contains", sgm::MatchType::contains}, {"part-of", sgm::MatchType::part_of},
+                               {"contains-variant", sgm::MatchType::contains_variant}, {"similar", sgm::MatchType::similar},
+                               {"swapped", sgm::MatchType::swapped}};
+
+/// "same,contains" or a single one.
+void read_types(const std::string& item, std::vector<sgm::MatchType>& out) {
+  for (std::size_t begin = 0; begin <= item.size();) {
+    const std::size_t end = std::min(item.find(',', begin), item.size());
+    const std::string text = sgm::lower(item.substr(begin, end - begin));
+    begin = end + 1;
+    const auto known = std::find_if(std::begin(kTypes), std::end(kTypes), [&](const TypeName& t) { return text == t.text; });
+    if (known == std::end(kTypes)) {
+      std::string all;
+      for (const TypeName& t : kTypes) all += std::string(" ") + t.text;
+      throw UsageError("'" + text + "' is none of the types:" + all);
+    }
+    out.push_back(known->type);
+  }
 }
 
 }  // namespace
@@ -111,6 +142,12 @@ Arguments parse_arguments(const std::vector<std::string>& words) {
   single["--max-devices"] = number(out.options.max_devices, 0, 1e9);
   single["--effort"] = number(out.options.effort, 0, 1e6);
   single["--threads"] = number(out.options.threads, 0, 1024);
+  std::vector<sgm::MatchType> only, except;
+  for (const auto& [name, list] : {std::pair("--only", &only), std::pair("--except", &except)}) {
+    several[name] = [list = list](const Values& items) {
+      for (const std::string& item : items) read_types(item, *list);
+    };
+  }
   single["--csv"] = text(out.csv);
   single["--json"] = text(out.json);
   single["--html"] = text(out.html);
@@ -151,6 +188,24 @@ Arguments parse_arguments(const std::vector<std::string>& words) {
   out.spice.global_nets = out.options.power_names;
   out.spice.global_nets.insert(out.spice.global_nets.end(), out.options.ground_names.begin(),
                                out.options.ground_names.end());
+
+  if (!only.empty() || !except.empty()) {
+    const auto is_in = [](const std::vector<sgm::MatchType>& list, sgm::MatchType type) {
+      return std::find(list.begin(), list.end(), type) != list.end();
+    };
+    for (const TypeName& t : kTypes) {
+      if ((!only.empty() && !is_in(only, t.type)) || is_in(except, t.type)) continue;
+      out.options.only.push_back(t.type);
+      out.types += (out.types.empty() ? "" : ", ") + std::string(t.text);
+    }
+    if (out.options.only.empty()) throw UsageError("--only and --except leave nothing to look for");
+    if (is_in(only, sgm::MatchType::same_function) && !out.options.compare_function) {
+      throw UsageError("--only same-function and --no-function exclude each other");
+    }
+    if (is_in(only, sgm::MatchType::swapped) && !out.options.try_swapped) {
+      throw UsageError("--only swapped and --no-swap exclude each other");
+    }
+  }
 
   const bool nothing = out.examples.empty() && out.candidates.empty();
   const bool only_looks = !out.show.empty() || !out.export_to.empty();

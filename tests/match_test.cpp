@@ -1,6 +1,8 @@
 // The matcher as a whole, through its public interface.
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 
@@ -616,6 +618,100 @@ TEST("options: what is proven is listed in any case") {
   CHECK(noted > 0 && listed > 10 * noted, std::to_string(listed) + " " + std::to_string(noted));
 }
 
+TEST("options: only some types of matches, with the answers of a complete comparison") {
+  using T = MatchType;
+  const std::vector<T> wiring_types{T::same, T::contains, T::part_of, T::contains_variant, T::similar, T::swapped};
+  const std::vector<std::vector<T>> choices{
+      {T::same}, {T::same_function}, {T::contains}, {T::part_of}, {T::contains_variant}, {T::similar}, {T::swapped},
+      {T::same, T::same_function}, {T::contains, T::part_of}, {T::same, T::same_function, T::contains},
+      {T::similar, T::contains}};
+  Random random(43);
+  const std::vector<Circuit> originals = check::library("examples");
+  std::vector<Circuit> examples = originals;  // with some that differ in one place only, so that there are close races
+  for (std::size_t k = 0; k < originals.size(); k += 3) {
+    examples.push_back(check::changed(originals[k], random, 1));
+    examples.back().name += " changed";
+  }
+  std::vector<Circuit> candidates;
+  for (std::size_t k = 0; k < originals.size(); k += 2) {
+    const Circuit a = check::shuffled(originals[k], random), b = check::changed(random.pick(examples), random, 1);
+    const Circuit block = check::embedded(a, random.pick(originals), random);
+    for (const Circuit& x : {a, b, block, check::changed(block, random, 1), upside_down(random.chance(0.5) ? a : b)}) {
+      candidates.push_back(x);
+      candidates.back().name = "candidate " + std::to_string(candidates.size());
+    }
+  }
+
+  std::map<T, int> found;
+  int likely = 0, close_races = 0, second_best = 0, open = 0;
+  for (const bool in_a_hurry : {false, true}) {
+    Options options;
+    if (in_a_hurry) {  // some questions stay open then
+      options.effort = 1e-6;
+      options.max_devices = 15;
+    }
+    std::vector<Result> complete = matcher_for(examples, options).match_all(candidates);
+    for (const std::vector<T>& choice : choices) {
+      const auto is_wanted = [&](const Match& m) {
+        return std::any_of(choice.begin(), choice.end(), [&](T type) { return m.is(type); });
+      };
+      const auto asks_for = [&](std::initializer_list<T> types) {
+        return std::find_first_of(choice.begin(), choice.end(), types.begin(), types.end()) != choice.end();
+      };
+      options.only = choice;
+      const std::vector<Result> got = matcher_for(examples, options).match_all(candidates);
+      for (std::size_t k = 0; k < candidates.size(); ++k) {
+        const Result &all = complete[k], &some = got[k];
+        const std::string about = std::to_string(static_cast<int>(choice[0])) + " " + gist(some) + "\n   of " + gist(all);
+        Result want = some;  // where the status and the notes have to be looked at more closely
+        want.matches.clear();
+        std::copy_if(all.matches.begin(), all.matches.end(), std::back_inserter(want.matches), is_wanted);
+        CHECK(to_json(some) == to_json(want), about);
+        const auto is_known = [&](const std::string& note) {
+          return std::find(all.notes.begin(), all.notes.end(), note) != all.notes.end();
+        };
+        CHECK(std::all_of(some.notes.begin(), some.notes.end(), is_known), about);
+
+        if (some.matches.empty()) {
+          const auto has_note = [&](const char* text) {
+            const auto fits = [&](const std::string& note) { return note.find(text) != note.npos; };
+            return std::any_of(some.notes.begin(), some.notes.end(), fits);
+          };
+          const bool is_open = (asks_for({T::same, T::swapped}) && has_note("whether it is the same")) ||
+                               (asks_for({T::contains, T::part_of, T::swapped}) && has_note("whether one contains")) ||
+                               has_note("too large to be scored");
+          CHECK(some.status == (is_open ? Status::review : Status::no_match), about);
+          open += is_open;
+          continue;
+        }
+        const Match& best = some.matches[0];
+        const double score = std::round(10 * best.score) / 10;
+        double lead = 100;
+        for (const Match& m : all.matches) {
+          if (m.name != best.name) lead = std::min(lead, best.score - m.score);
+        }
+        const Status expected = best.is(T::same) ? Status::same : best.same_function ? Status::same_function
+                                : score >= options.accept && best.shared >= options.evidence && lead >= options.margin
+                                    ? Status::likely : Status::review;
+        CHECK(some.status == expected, about);
+        CHECK(some.status == all.status || all.matches[0].name != best.name, about);
+        for (const Match& m : some.matches) {
+          for (const T type : choice) found[type] += m.is(type);
+          const auto types = std::count_if(wiring_types.begin(), wiring_types.end(), [&](T type) { return m.is(type); });
+          CHECK(types == (m.verdict == Verdict::different ? 0 : 1) && (types == 1 || m.same_function), about);
+        }
+        const bool proofs_only = !asks_for({T::contains_variant, T::similar, T::swapped});
+        likely += proofs_only && some.status == Status::likely;
+        close_races += proofs_only && some.status == Status::review && score >= options.accept;
+        second_best += all.matches[0].name != best.name;
+      }
+    }
+  }
+  CHECK_EQUAL(found.size(), 7u);
+  CHECK(std::all_of(found.begin(), found.end(), [](const auto& x) { return x.second > 9; }));
+  for (const int times : {likely, close_races, second_best, open}) CHECK(times > 9, std::to_string(times));
+}
+
 TEST("options: circuits that are too large to be scored") {
   Options options;
   options.max_devices = 20;
@@ -672,6 +768,16 @@ TEST("options: function") {
   CHECK(r.status == Status::same_function && r.matches[0].notes[0].find("is inverted") != std::string::npos, gist(r));
   options.compare_function = false;
   CHECK(matcher_for({example}, options).match(other).status == Status::no_match);
+
+  // What is one of the examples can also do the same as another one.
+  options = Options();
+  r = matcher_for({example, other}, options).match(other);
+  CHECK(r.status == Status::same && r.matches.size() == 2, gist(r));
+  CHECK(r.matches[0].name == "dff_tspc" && r.matches[0].is(MatchType::same) && !r.matches[0].same_function, gist(r));
+  CHECK(r.matches[1].name == "dff_tg" && r.matches[1].is(MatchType::same_function) && !r.matches[1].pins.empty(), gist(r));
+  options.only = {MatchType::same_function};
+  r = matcher_for({example, other}, options).match(other);
+  CHECK(r.status == Status::same_function && r.matches.size() == 1 && r.matches[0].name == "dff_tg", gist(r));
 }
 
 TEST("function: a note says so if two inputs have to be opposite") {

@@ -73,7 +73,7 @@ int run(const Arguments& args) {
 
   const Clock::time_point start = Clock::now();
   sgm::Matcher matcher(args.options);
-  Summary summary(args.top);
+  Summary summary(args.top, args.types);
   std::vector<std::string> empty, wired;  // names of circuits without devices, and of those with many R and C
   const auto worth_comparing = [&](const std::string& name, const sgm::DeviceCount& devices) {
     if (devices.total() == 0) empty.push_back(name);
@@ -107,9 +107,9 @@ int run(const Arguments& args) {
                        [&](sgm::Result&& r) {
                          if (!worth_comparing(r.candidate, r.devices)) return;
                          summary.add(r);
-                         if (csv) csv->add(r);
-                         if (json) *json << sgm::to_json(r) << "\n";
                          if (truth) truth->check(r);
+                         if (csv && summary.lists(r)) csv->add(r);
+                         if (json && summary.lists(r)) *json << sgm::to_json(r) << "\n";
                          if (progress && seconds_since(shown) > 0.5) {
                            shown = Clock::now();
                            std::cerr << "\r" << summary.candidates() << " candidates, "

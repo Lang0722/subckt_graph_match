@@ -134,14 +134,16 @@ void print(std::ostream& out, const Summary& summary) {
   for (const Summary::Example& e : summary.examples()) {
     for (const Summary::Hit& h : e.hits) width = std::max(width, h.candidate.size());
   }
-  out << "\nBEST CANDIDATES FOR EACH EXAMPLE\n";
+  const std::string only = summary.types().empty() ? "" : "  (only " + summary.types() + ")";
+  const char* const how = only.empty() ? "reaches the minimum score" : "matches in this way";
+  out << "\nBEST CANDIDATES FOR EACH EXAMPLE" << only << "\n";
   for (const Summary::Example& e : summary.examples()) {
     out << "\n" << e.name << "  (" << e.devices << " devices)";
     for (const Status s : kAllStatuses) {
       if (const std::size_t n = e.count[static_cast<std::size_t>(s)]) out << "  " << to_text(s) << " " << n;
     }
     out << "\n";
-    if (e.hits.empty()) out << "    no candidate reaches the minimum score\n";
+    if (e.hits.empty()) out << "    no candidate " << how << "\n";
     int number = 0;
     for (const Summary::Hit& h : e.hits) {
       out << pad(std::to_string(++number), 4, true) << ". " << pad(h.candidate, width) << "  "
@@ -151,11 +153,14 @@ void print(std::ostream& out, const Summary& summary) {
     if (e.more > 0) out << "      and " << e.more << " more, see --top\n";
   }
 
-  out << "\nBEST EXAMPLE FOR EACH CANDIDATE\n";
-  if (summary.candidates() > kMostOnScreen) {
+  out << "\nBEST EXAMPLE FOR EACH CANDIDATE" << only << "\n";
+  const std::size_t others = only.empty() ? 0 : summary.count(Status::no_match);
+  if (others > 0) out << "  " << others << " of " << summary.candidates() << " candidates do not match in this way\n";
+  if (summary.candidates() - others > kMostOnScreen) {
     out << "  not listed, because there are more than " << kMostOnScreen << ". Use --csv, --json or --html\n";
     return;
   }
+  if (summary.rows().empty()) return;
   std::vector<std::array<std::string, 7>> table = {
       {"candidate", "devices", "status", "best example", "score", "verdict", "runner-up"}};
   for (const Summary::Row& r : summary.rows()) {
@@ -382,23 +387,30 @@ void write_hit(std::ostream& out, const Summary::Example& example, const Summary
 
 void write_html(const std::string& path, const Summary& summary) {
   std::ofstream out = open_output(path);
+  const std::string& types = summary.types();
+  const std::string only = types.empty() ? "" : ". Only these types of matches are listed: " + types;
+  const char* const how = types.empty() ? "reaches the minimum score" : "matches in this way";
   out << kPageStart << "<h1>Circuit match report</h1><p class=\"dim\">" << summary.candidates()
-      << " candidates compared with " << summary.examples().size() << " examples</p>\n<ul class=\"key\">\n";
+      << " candidates compared with " << summary.examples().size() << " examples" << only << "</p>\n<ul class=\"key\">\n";
   for (const Status s : kAllStatuses) {
-    out << "<li>" << badge(s, std::to_string(summary.count(s)) + " " + to_text(s)) << " &nbsp;" << meaning(s) << "</li>\n";
+    const bool is_other = s == Status::no_match && !types.empty();
+    out << "<li>" << badge(s, std::to_string(summary.count(s)) + " " + to_text(s)) << " &nbsp;"
+        << (is_other ? "no match of these types" : meaning(s)) << "</li>\n";
   }
   out << "</ul>\n<h2>Best candidates for each example</h2><p class=\"dim\">Score 100 means the same circuit. It is the "
          "average of two shares: how much of the example's wiring is found in the candidate, and how much of the "
          "candidate's wiring the example explains. Open a row for the evidence.</p>\n";
   for (const Summary::Example& e : summary.examples()) {
     out << "<section class=\"ex\"><h3>" << escaped(e.name) << " <small>" << e.devices << " devices</small></h3>\n";
-    if (e.hits.empty()) out << "<p class=\"dim\">No candidate reaches the minimum score.</p>\n";
+    if (e.hits.empty()) out << "<p class=\"dim\">No candidate " << how << ".</p>\n";
     for (const Summary::Hit& h : e.hits) write_hit(out, e, h);
     if (e.more > 0) out << "<p class=\"dim\">" << e.more << " more candidates match it. --top sets how many are shown.</p>\n";
     out << "</section>\n";
   }
   out << "<h2>Best example for each candidate</h2>\n";
-  if (summary.rows().size() < summary.candidates()) {
+  if (!types.empty() && summary.rows().size() < Summary::kMostRows) {
+    out << "<p class=\"dim\">The other " << summary.count(Status::no_match) << " do not match in this way.</p>\n";
+  } else if (summary.rows().size() < summary.candidates()) {
     out << "<p class=\"dim\">Only the first " << summary.rows().size() << " candidates that match something are listed.</p>\n";
   }
   out << "<label class=\"dim\" for=\"find\">Filter</label><br><input id=\"find\" placeholder=\"name, status or verdict\">"
