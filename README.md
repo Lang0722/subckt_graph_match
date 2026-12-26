@@ -60,6 +60,15 @@ says how much of the cell the example explains.
 
 Cells with more than 1,000,000 devices are left out, and a note says so. What they call is compared nevertheless.
 
+## Let Claude check the uncertain matches
+
+This repository has a skill for Claude Code, `match-top-netlist`. Open Claude Code here and ask, for example: *find the
+cells of top.sp that look like the circuits in my_blocks.sp*. It extracts the cells with netlist-db, compares them as
+above, accepts what is SAME, SAME FUNCTION or LIKELY, and has subagents look at all other matches to rule out the false
+ones. The result is one list with a reason for each decision. The steps are in
+[SKILL.md](.claude/skills/match-top-netlist/SKILL.md); [postprocess.py](.claude/skills/match-top-netlist/scripts/postprocess.py)
+is the place for steps of your own after that.
+
 ## Read the result
 
 | Status | Meaning | What to do |
@@ -381,5 +390,6 @@ own. With fewer `--threads`, it needs less. 20,000 different small candidates ne
 | `spice/` | the small SPICE reader, a library of its own |
 | `netlist_db/` | the bridge to netlist-db, a library of its own |
 | `app/` | the command-line tool |
+| `.claude/skills/` | the skill for Claude Code |
 | `demo/` | examples, candidates, answer key, result, and two programs that use the library |
 | `tests/` | tests and benchmark, with the circuits they use |

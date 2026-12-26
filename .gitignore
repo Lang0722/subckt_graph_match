@@ -8,3 +8,7 @@
 /matches.csv
 /matches.json
 /matches.jsonl
+/match-out/
+
+# Python
+__pycache__/
