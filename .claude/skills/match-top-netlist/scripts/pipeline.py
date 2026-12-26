@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Finds the cells of a top netlist that have the topology of an example.
+"""Finds the cells of a top netlist that have the topology of an example, by graph matching.
 
-    pipeline.py prepare --top top.sp --examples ex.sp --out DIR [-- options of subckt_match]
+    pipeline.py run --top top.sp --examples ex.sp --out DIR [-- options of subckt_match]
         1. netlist-db extracts every subcircuit definition   -> DIR/cells.jsonl, DIR/cells/
         2. subckt_match compares them with the examples      -> DIR/match.json, match.csv, match.html, match.log
-        3. the sure pairs are set apart from the unsure ones -> DIR/pairs.json
-        4. the unsure ones become batches for the reviewers  -> DIR/review/batch_NN.md
+        3. the matcher's answer is written                   -> DIR/results.md, results.csv, results.json
+        4. the suspects, if any, are written for a reviewer  -> DIR/review/suspects_NN.md
     pipeline.py merge --out DIR
-        5. puts the verdicts of the reviewers (DIR/review/verdicts/batch_NN.json) and the sure pairs together, calls
-           postprocess(), and writes DIR/results.json, results.csv, results.md
+        5. writes the results again, with the verdicts on the suspects (DIR/review/verdicts/suspects_NN.json)
 
-A pair is one cell and one example. Every pair that the matcher lists ends up in the results, with its decision.
+The results are complete after `run`. A review can only settle suspects: it never changes what the matcher decided, and a
+suspect without a valid verdict stays a suspect. A pair is one cell and one example. Every pair that the matcher lists ends
+up in the results.
 """
 import argparse
 import csv
@@ -32,6 +33,8 @@ QUERY = ROOT / "build-skill" / "spice_query"
 ALL = "1000000000"  # a page that holds everything
 VERDICTS = ("match", "no_match", "unsure")
 RELATIONS = ("same", "same_function", "variant", "contains", "contains_variant", "none")
+MARGIN = 5               # points. An example this close to the best one of a cell is as good: Options::margin
+FEW_DEVICES = 6          # an example with fewer is found by chance in many cells, see the limits in README.md
 MOST_EXTRA = 60          # devices of the cell around the shared part that a packet shows
 MOST_TWIN_DEVICES = 2000  # larger cells are not compared with each other
 
@@ -151,14 +154,26 @@ def circuits(kind, paths, options, wanted):
 
 # -- 3. triage ---------------------------------------------------------------------------------------------------------
 
-def is_sure(status, rank, m):
-    """Proven to be the same or to do the same, or LIKELY: a high score with a clear lead over all other examples."""
-    conditions = [n for n in m["notes"] if "is inverted" in n or "are always opposite" in n]
+def judge(r, m, rank):
+    """What the matcher says about a pair, and why: accepted, suspect, inside or ruled_out."""
+    best = r["matches"][0]
+    settled = r["status"] in ("SAME", "SAME FUNCTION", "LIKELY")
     if m["verdict"] in ("IDENTICAL", "EQUIVALENT") and not m["np_swapped"]:
-        return True
-    if m["same_function"] and not conditions:
-        return True
-    return status == "LIKELY" and rank == 1
+        return "accepted", "proven to be the same circuit"
+    if m["same_function"]:
+        conditions = [n for n in m["notes"] if "is inverted" in n or "are always opposite" in n]
+        return "accepted", "; ".join(["proven to do the same", *conditions])
+    if settled and rank == 1:
+        return "accepted", "high score, and a clear lead over the other examples"
+    if settled or best["score"] - m["score"] > MARGIN:  # it is not what the cell is
+        if m["verdict"] == "CONTAINS":
+            return "inside", f"proven to be inside, but the cell as a whole is closer to {best['example']}"
+        return "ruled_out", f"the cell is closer to {best['example']}"
+    if m["verdict"] == "CONTAINS" and not m["np_swapped"] and not m["notes"] and len(m["device_map"]) >= FEW_DEVICES:
+        return "accepted", "proven to be inside, unchanged"
+    if m["example_found"] < 0.5:
+        return "ruled_out", "less than half of the example is there"
+    return "suspect", "the matcher cannot tell"
 
 
 def relation_of(m):
@@ -173,11 +188,15 @@ def triage(results):
     pairs = []
     for r in results:
         for rank, m in enumerate(r["matches"], 1):
-            sure = is_sure(r["status"], rank, m)
+            decision, reason = judge(r, m, rank)
             pairs.append({"id": f"P{len(pairs) + 1:04}", "cell": r["candidate"], "file": r["file"], "example": m["example"],
-                          "route": "sure" if sure else "review", "status": r["status"], "rank": rank,
+                          "route": "matcher", "decision": decision, "reason": reason, "status": r["status"], "rank": rank,
                           "relation": relation_of(m), "devices": r["devices"], "match": m})
     return pairs
+
+
+def is_open(p):
+    return p["route"] == "matcher" and p["decision"] == "suspect"
 
 
 def inherit(pairs, cells):
@@ -187,7 +206,7 @@ def inherit(pairs, cells):
     for p in pairs:
         by_name[p["cell"].lower(), p["example"], p["match"]["np_swapped"]].append(p)
     for p in pairs:
-        if p["route"] != "review" or p["match"]["verdict"] not in ("CONTAINS", "CONTAINS VARIANT", "SIMILAR"):
+        if p["status"] != "REVIEW" or p["match"]["verdict"] not in ("CONTAINS", "CONTAINS VARIANT", "SIMILAR"):
             continue
         paths = [name.lower().split(".") for _, group in p["match"]["device_map"] for name in group]
         cell, prefix = p["cell"].lower(), []
@@ -224,11 +243,11 @@ def shape(circuit):
 
 
 def find_twins(pairs, flat):
-    """Copies of a cell under other names, as every chip has them, are reviewed once."""
+    """Copies of a cell under other names, as every chip has them, are one suspect."""
     first, shapes = {}, {}
     for p in pairs:
         key = (p["cell"], p["file"])
-        if p["route"] != "review" or key not in flat or p["devices"] > MOST_TWIN_DEVICES:
+        if not is_open(p) or key not in flat or p["devices"] > MOST_TWIN_DEVICES:
             continue
         if key not in shapes:
             shapes[key] = shape(flat[key])
@@ -238,7 +257,7 @@ def find_twins(pairs, flat):
             p.update(route="twin", source=twin["id"])
 
 
-# -- 4. packets for the reviewers --------------------------------------------------------------------------------------
+# -- 4. packets for the reviewer ---------------------------------------------------------------------------------------
 
 def line_of(device):
     size = f"  size {device['size']:.3g}" if "size" in device else ""
@@ -285,15 +304,15 @@ def packet(p, example, cell, texts):
 
 
 def write_batches(pairs, examples, flat, cells, out, size):
-    """Pairs with the same example stand together, so that a reviewer has to understand few examples."""
-    todo = sorted((p for p in pairs if p["route"] == "review"), key=lambda p: (p["example"], -p["match"]["score"]))
+    """Pairs with the same example stand together, so that the reviewer has to understand few examples."""
+    todo = sorted((p for p in pairs if is_open(p)), key=lambda p: (p["example"], -p["match"]["score"]))
     by_name = {name: circuit for (name, _), circuit in examples.items()}
     texts = {name: str(out / cell["text"]) for name, cell in cells.items()}
     (out / "review" / "verdicts").mkdir(parents=True)
     batches = [todo[i:i + size] for i in range(0, len(todo), size)]
     for number, batch in enumerate(batches, 1):
-        name = f"batch_{number:02}"
-        text = [f"# {name}: {len(batch)} pairs", "",
+        name = f"suspects_{number:02}"
+        text = [f"# {name}: {len(batch)} suspects", "",
                 f"Write the verdicts to: {out / 'review' / 'verdicts' / (name + '.json')}",
                 "Device lines: name type (drain gate source bulk) for transistors. `x1.mn` is device mn in instance x1.", ""]
         seen = set()
@@ -311,7 +330,7 @@ def write_batches(pairs, examples, flat, cells, out, size):
     return batches
 
 
-def prepare(args, options):
+def run(args, options):
     for tool in (MATCHER, QUERY):
         if not tool.exists():
             fail(f"{tool} is missing. Run setup.sh first")
@@ -337,14 +356,16 @@ def prepare(args, options):
 
     pairs = triage(results)
     inherit(pairs, cells)
-    review = {(p["cell"], p["file"]) for p in pairs if p["route"] == "review"}
-    examples = circuits("--examples", paths, options, set()) if review else {}
-    twice = [n for n, k in Counter(name for name, _ in examples).items() if k > 1]
-    if twice:
-        print("  WARNING: several examples have the same name, so their matches cannot be told apart: " + ", ".join(twice))
-    flat = circuits("--candidates", [str(top)], options, review) if review else {}
-    find_twins(pairs, flat)
-    batches = write_batches(pairs, examples, flat, cells, out, args.batch_size)
+    review = {(p["cell"], p["file"]) for p in pairs if is_open(p)}
+    batches = []
+    if review:
+        examples = circuits("--examples", paths, options, set())
+        twice = [n for n, k in Counter(name for name, _ in examples).items() if k > 1]
+        if twice:
+            print("  WARNING: several examples have the same name, so their matches cannot be told apart: " + ", ".join(twice))
+        flat = circuits("--candidates", [str(top)], options, review)
+        find_twins(pairs, flat)
+        batches = write_batches(pairs, examples, flat, cells, out, args.batch_size)
 
     # What the matcher did not settle must not look like "no match".
     hint = re.compile("budget did not suffice|too large to be scored")
@@ -358,21 +379,24 @@ def prepare(args, options):
     write_json(out / "pairs.json", {"top": str(top), "examples": paths, "options": options, "definitions": len(cells),
                                     "compared": len(results), "undecided": undecided, "not_compared": skipped,
                                     "pairs": pairs})
-    routes = Counter(p["route"] for p in pairs)
-    print(f"3. {len(pairs)} pairs of a cell and an example: {routes['sure']} sure, {routes['review']} to review, "
-          f"{routes['inherited']} follow from a cell inside, {routes['twin']} are copies of a pair to review")
     if undecided:
         print(f"  {len(undecided)} cells have an open question: " + ", ".join(u["cell"] for u in undecided[:10]))
     if skipped:
         print(f"  {len(skipped)} cells were not compared: " + ", ".join(skipped[:10]))
-    print(f"4. {len(batches)} batches to review" + (f" in {out / 'review'}" if batches else ". Go on with merge"))
+    print("3. the matcher's answer, in pairs of a cell and an example")
+    write_results(out, {})
+    if batches:
+        print(f"4. {sum(len(b) for b in batches)} suspects for a review: "
+              + ", ".join(str(out / "review" / f"suspects_{n:02}.md") for n in range(1, len(batches) + 1)))
+    else:
+        print("4. no suspects, so there is nothing to review")
 
 
 # -- 5. results --------------------------------------------------------------------------------------------------------
 
 def read_verdicts(pairs, out):
     """Returns {id: verdict} and a list of what is wrong with the files."""
-    known = {p["id"]: p for p in pairs if p["route"] == "review"}
+    known = {p["id"]: p for p in pairs if is_open(p)}
     verdicts, problems = {}, []
     for path in sorted((out / "review" / "verdicts").glob("*.json")):
         try:
@@ -406,19 +430,14 @@ def decide(pairs, verdicts):
     def result(p):
         if p["id"] in done:
             return done[p["id"]]
-        relation, reason = p["relation"], ""
-        if p["route"] == "sure":
-            decision, by = "accepted", "matcher"
-            reason = {"same": "proven to be the same circuit", "same_function": "proven to do the same"}.get(
-                relation, "high score, and a clear lead over the other examples")
-        elif p["route"] == "review":
-            v, by = verdicts.get(p["id"]), "review"
-            decision = {"match": "accepted", "no_match": "ruled_out", "unsure": "unsure"}[v["verdict"]] if v else "unreviewed"
-            if v:
-                relation, reason = v["relation"], v["reason"]
-        else:
+        decision, by, relation, reason = p["decision"], p["route"], p["relation"], p["reason"]
+        if p["id"] in verdicts:
+            v, by = verdicts[p["id"]], "review"
+            decision = {"match": "accepted", "no_match": "ruled_out", "unsure": "suspect"}[v["verdict"]]
+            relation, reason = v["relation"], v["reason"]
+        elif by != "matcher":
             origin = result(by_id[p["source"]])
-            decision, by, relation = origin["decision"], p["route"], origin["relation"]
+            decision, relation = origin["decision"], origin["relation"]
             if by == "twin":
                 reason = f"the same wiring as {origin['cell']}: {origin['reason']}"
             else:
@@ -446,8 +465,8 @@ def write_markdown(path, results):
     pairs = results["pairs"]
     count = Counter(p["decision"] for p in pairs)
     out = ["# Cells with the topology of an example", "", f"Top netlist: `{results['top']}`, {results['compared']} cells compared.",
-           "", f"**{count['accepted']} accepted**, {count['ruled_out']} ruled out, {count['unsure']} unsure, "
-           f"{count['unreviewed']} not reviewed (pairs of a cell and an example).", "", "## Matches by example", ""]
+           "", f"**{count['accepted']} matches**, {count['suspect']} suspects left open, {count['inside']} examples inside a cell "
+           f"that is closer to another one, {count['ruled_out']} ruled out.", "", "## Matches by example", ""]
     accepted = defaultdict(list)
     for p in pairs:
         if p["decision"] == "accepted":
@@ -461,11 +480,20 @@ def write_markdown(path, results):
             out += ["Also in cells that call them, with one of the places: " + ", ".join(callers), ""]
     if not accepted:
         out += ["None.", ""]
-    for decision, title in (("unsure", "Unsure: please look at these"), ("unreviewed", "Not reviewed"), ("ruled_out", "Ruled out")):
-        some = sorted((p for p in pairs if p["decision"] == decision), key=lambda p: -p["score"])
+    for decision, title in (("suspect", "Suspects: not settled"), ("ruled_out", "Suspects that the review ruled out")):
+        some = sorted((p for p in pairs if p["decision"] == decision and (decision == "suspect" or p["decided_by"] == "review")),
+                      key=lambda p: -p["score"])
         if some:
             out += [f"## {title}", ""] + table(some, ("Cell", "Example", "Score", "Matcher said", "Why"), lambda p: (
                 f"`{p['cell']}`", p["example"], f"{p['score']:.1f}", p["matcher_verdict"], p["reason"]))
+    inside = defaultdict(list)
+    for p in pairs:
+        if p["decision"] == "inside":
+            inside[p["example"]].append(f"`{p['cell']}`")
+    if inside:
+        out += ["## Also inside other cells", "", "Proven to be there, but these cells are closer to another example. Small "
+                "examples are often there by chance.", ""]
+        out += [f"- {example}: {', '.join(found)}" for example, found in sorted(inside.items())] + [""]
     if results["undecided"]:
         out += ["## Open questions of the matcher", "", "The search was too large to settle these:", ""]
         out += [f"- `{u['cell']}`: {'; '.join(u['notes'])}" for u in results["undecided"]] + [""]
@@ -475,16 +503,8 @@ def write_markdown(path, results):
     path.write_text("\n".join(out))
 
 
-def merge(args):
-    out = Path(args.out).resolve()
-    if not (out / "pairs.json").exists():
-        fail(f"{out} holds no pairs.json. Run prepare first")
+def write_results(out, verdicts):
     data = json.loads((out / "pairs.json").read_text())
-    verdicts, problems = read_verdicts(data["pairs"], out)
-    if problems:
-        print("\n".join(problems), file=sys.stderr)
-        if not args.allow_missing:
-            fail("the review is not complete. Repeat these batches, or --allow-missing to list them as not reviewed", 3)
     from postprocess import postprocess
     results = postprocess({**{k: data[k] for k in ("top", "examples", "options", "definitions", "compared", "undecided",
                                                    "not_compared")}, "pairs": decide(data["pairs"], verdicts)})
@@ -502,25 +522,34 @@ def merge(args):
     print("wrote " + ", ".join(str(out / f"results.{x}") for x in ("md", "csv", "json")))
 
 
+def merge(args):
+    out = Path(args.out).resolve()
+    if not (out / "pairs.json").exists():
+        fail(f"{out} holds no pairs.json. Start with run")
+    verdicts, problems = read_verdicts(json.loads((out / "pairs.json").read_text())["pairs"], out)
+    if problems:
+        print("WARNING: these suspects stay open:\n  " + "\n  ".join(problems))
+    write_results(out, verdicts)
+
+
 def main():
     words = sys.argv[1:]
     at = words.index("--") if "--" in words else len(words)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    p = commands.add_parser("prepare", help="extract, match, and write the batches to review")
+    p = commands.add_parser("run", help="extract, match, and write the results and the suspects")
     p.add_argument("--top", required=True, help="the top netlist")
     p.add_argument("--examples", required=True, nargs="+", help="files or folders with the example cells")
     p.add_argument("--out", required=True, help="folder for the results")
-    p.add_argument("--batch-size", type=int, default=10, help="pairs per reviewer (default 10)")
+    p.add_argument("--batch-size", type=int, default=10, help="suspects per file (default 10)")
     p.add_argument("--force", action="store_true", help="replace the results in the folder")
-    m = commands.add_parser("merge", help="put the verdicts and the sure matches together")
+    m = commands.add_parser("merge", help="write the results again, with the verdicts on the suspects")
     m.add_argument("--out", required=True)
-    m.add_argument("--allow-missing", action="store_true", help="list pairs without a verdict as not reviewed")
     args = parser.parse_args(words[:at])
-    if args.command == "prepare":
+    if args.command == "run":
         if args.batch_size < 1:
             fail("--batch-size must be at least 1", 2)
-        prepare(args, words[at + 1:])
+        run(args, words[at + 1:])
     else:
         merge(args)
 

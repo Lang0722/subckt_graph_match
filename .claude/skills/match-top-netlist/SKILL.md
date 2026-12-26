@@ -1,17 +1,17 @@
 ---
 name: match-top-netlist
-description: Finds which cells of a top-level SPICE/CDL/HSPICE netlist have the same or a similar topology as example subcircuits. Extracts every .subckt with netlist-db, scores each against the examples with subckt_match, accepts the sure matches, and has subagents double-check the uncertain ones to rule out false matches. Use this whenever the user has a top netlist (or chip, block or full-custom netlist) and example, reference or golden cells and asks to find, locate, identify, annotate or match circuits in it, such as "where are the sense amps in top.sp", "which subckts look like this OTA" or "find cells similar to these", even if they do not mention graph matching or this repository.
+description: Finds which cells of a top-level SPICE/CDL/HSPICE netlist have the same or a similar topology as example subcircuits. Extracts every .subckt with netlist-db and matches it against the examples by graph matching with subckt_match. Only the few suspects that the matcher cannot settle get a second look. Use this whenever the user has a top netlist (or chip, block or full-custom netlist) and example, reference or golden cells and asks to find, locate, identify, annotate or match circuits in it, such as "where are the sense amps in top.sp", "which subckts look like this OTA" or "find cells similar to these", even if they do not mention graph matching or this repository.
 ---
 
 # Match a top netlist against example cells
 
-The matcher finds and scores candidates by graph algorithms: it is exhaustive, and its proofs are reliable. What it
-cannot judge is whether a partial likeness means anything. So sure matches go straight to the result, and only the rest
-is read by subagents.
+Graph matching does the work and gives the answer. It is exhaustive, its proofs are reliable, and its results are complete
+without any review. The review by a language model is a backup for the few pairs that the matcher itself leaves open. So do
+not look for matches yourself, do not review what the matcher decided, and start no other agents.
 
 ```
-top netlist ─ netlist-db ─> cells ─ subckt_match ─> pairs (cell, example) ─┬─ sure ──────────────────────┐
-examples ────────────────────────────────┘                                 └─ unsure ─> subagents review ─┴─> merge ─> post-process (empty) ─> results
+top netlist ─ netlist-db ─> cells ─ subckt_match with the examples ─> results ─> post-process (empty)
+                                                                      └─ suspects only ─ one reviewer ─ merge ─┘
 ```
 
 You need two inputs: the top netlist, and one or more files or folders with example subcircuits. Ask if one is missing.
@@ -27,10 +27,10 @@ Builds the tools into `build-skill/` of the repository. The first time takes a m
 It looks for the netlist-db sources next to the repository and clones them if they are not there; `NETLIST_DB=path`
 names another place.
 
-## 2. Extract, match and sort
+## 2. Match
 
 ```bash
-python3 SKILL/scripts/pipeline.py prepare --top TOP.sp --examples EXAMPLES... --out match-out/NAME
+python3 SKILL/scripts/pipeline.py run --top TOP.sp --examples EXAMPLES... --out match-out/NAME
 ```
 
 `match-out/` in the repository is ignored by git, which suits netlists that must not be published. Options of
@@ -46,30 +46,32 @@ wrongly gives results that look fine:
 | cells have an open question | repeat with `-- --effort 10` if these cells matter |
 
 `--force` replaces the results of an earlier run in the same folder, verdicts included. The matcher lists no likeness
-below a score of 65. If the user wants to look further down, `-- --min-score 55` sends more pairs to the review.
+below a score of 65. If the user wants to look further down, `-- --min-score 55` lists more, and leaves more suspects.
 
-How pairs are sorted:
+This already writes the results: `results.md` (to read), `results.csv` and `results.json` (every pair of a cell and an
+example, with the reason). Each pair is one of these:
 
-- **sure**: proven to be the same circuit, proven to do the same without a condition, or LIKELY (score of 85 or more with a clear lead).
-- **review**: everything else. That includes an example that is proven to be *inside* a cell: three transistors of a word
-  line driver are also found in many a sense amplifier, where they mean nothing.
-- **inherited** and **twin**: a cell that only calls a matching cell, and copies of a cell under other names. They take
-  over the verdict of the original, so nobody reviews them twice.
+- **accepted**: proven to be the same, to do the same or to have the example inside, or LIKELY (a score of 85 or more with a
+  clear lead). A cell that only calls a matching cell follows from that one.
+- **inside**: the example is proven to be in the cell, but the cell as a whole is closer to another example, such as the OTA
+  in an op-amp. Listed separately, because tiny examples are also inside many cells by chance.
+- **ruled_out**: the cell is clearly closer to another example, or less than half of the example is there.
+- **suspect**: the cell is close to no example for certain, and this is its best one, or as good as that one. Copies of a
+  cell are one suspect.
 
-## 3. Review the unsure pairs with subagents
+## 3. Review the suspects
 
-Skip this if there are 0 batches. Otherwise start one subagent per `review/batch_NN.md`, all in one message so that they
-run in parallel, at most 8 at a time. For more than about 20 batches, tell the user the number first, and offer
-a larger `--batch-size` or `-- --only same same-function contains`, which leaves likenesses out.
-
-Give each subagent this prompt, with full paths, and nothing about what you expect. Its value is an independent look:
+Skip this step if there are none, or if the user only wants the matcher's answer. Otherwise start **one** subagent for all
+files with suspects. One is enough, because there are few, and it can go through the files one after the other:
 
 ```
-Review circuit matches. Read SKILL/references/review.md first, then do what it says for the batch
-OUT/review/batch_NN.md. Write your verdicts to OUT/review/verdicts/batch_NN.json. Report in one line when you are done.
+Review circuit matches. Read SKILL/references/review.md first, then do what it says for these files, one after the other:
+OUT/review/suspects_01.md, ... Write the verdicts for each file to the path at its top. Report in one line when you are done.
 ```
 
-If you cannot start subagents, review the batches yourself by the same instructions, and say so in the summary.
+Give full paths, and do not say what you expect. If there are more than about 50 suspects, give the user the matcher's
+results first, and ask whether they want them reviewed. If you cannot start a subagent, review the suspects yourself by
+the same instructions.
 
 ## 4. Merge
 
@@ -77,21 +79,18 @@ If you cannot start subagents, review the batches yourself by the same instructi
 python3 SKILL/scripts/pipeline.py merge --out match-out/NAME
 ```
 
-If a verdict is missing or malformed, it stops with exit code 3 and names the batch. Have that batch reviewed again
-rather than write the verdict yourself to get past the check. For pairs that come back `unsure`, one more subagent with a
-fresh look often settles it, if there are only a few; otherwise leave them, the user decides.
-
-Writes `results.md` (to read), `results.csv` and `results.json` (all pairs, also the ones ruled out, with reasons).
+Writes the same results again, with the verdicts on the suspects. The review cannot change what the matcher decided. A
+suspect whose verdict is missing, malformed or `unsure` stays a suspect, and a warning names it. That is no
+reason to start over: the results are valid without it. Never write a verdict yourself to close a gap.
 
 ## 5. Post-process
 
-Empty for now. `merge` passes the results through `postprocess()` in `scripts/postprocess.py`, which returns them
-unchanged. Later steps belong there.
+Empty for now. All results pass through `postprocess()` in `scripts/postprocess.py`, which returns them unchanged. Later
+steps belong there.
 
 ## 6. Tell the user
 
-Lead with the answer: for each example, the cells that match and how (same, same function, variant, contains). Keep what
-was proven by the matcher apart from what a subagent judged. Then name what is still open: unsure pairs, open
-questions of the matcher, cells that were not compared, closed boxes. Of the pairs that were ruled out, give the number,
-and only the closest calls by name. Link `results.md`, and `match.html` for the wiring of each match; both are in the output
-folder.
+Lead with the matcher's answer: for each example, the cells that match and how (same, same function, variant, contains).
+If suspects were reviewed, say in a line which ones that added, and that this is a judgement, not a proof. Then name what
+is still open: suspects, open questions of the matcher, cells that were not compared, closed boxes. Link `results.md`, and
+`match.html` for the wiring of each match; both are in the output folder.

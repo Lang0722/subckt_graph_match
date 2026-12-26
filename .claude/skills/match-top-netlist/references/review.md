@@ -1,7 +1,7 @@
-# Review a batch of circuit matches
+# Review the suspects of a circuit matcher
 
-A graph matcher compared the cells of a chip with example circuits. The pairs in your batch are the ones it is not sure
-of. Decide for each whether the match is real. Many are not: small structures such as latches, mirrors, inverters and
+A graph matcher compared the cells of a chip with example circuits and settled nearly all of them. The pairs in your files
+are the few that it could not settle. Decide for each whether the match is real. Do not look for other matches. Many are not: small structures such as latches, mirrors, inverters and
 differential pairs occur everywhere, and two unrelated circuits can share a lot of them.
 
 ## The question
@@ -40,7 +40,7 @@ wrong `match` or `no_match` is worse than an honest `unsure`, because nobody loo
 
 ## Output
 
-Write one JSON list with an entry for every pair of the batch to the path at its top:
+Write one JSON list with an entry for every pair of a file to the path at the top of that file:
 
 ```json
 [
