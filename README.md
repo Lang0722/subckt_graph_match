@@ -62,12 +62,12 @@ Cells with more than 1,000,000 devices are left out, and a note says so. What th
 
 ## Use it from Claude Code
 
-This repository has a skill for Claude Code, `match-top-netlist`. Open Claude Code here and ask, for example: *find the
+This repository has a skill for Claude Code, `topology-extraction`. Open Claude Code here and ask, for example: *find the
 cells of top.sp that look like the circuits in my_blocks.sp*. It extracts the cells with netlist-db, compares them as
 above, and sums up the result in one list. As a backup, a subagent looks at the few suspects: cells in REVIEW whose best
 example the matcher can neither accept nor rule out. It cannot change anything else, and the result is complete without it.
-The steps are in [SKILL.md](.claude/skills/match-top-netlist/SKILL.md);
-[postprocess.py](.claude/skills/match-top-netlist/scripts/postprocess.py) is the place for steps of your own after that.
+The steps are in [SKILL.md](.claude/skills/topology-extraction/SKILL.md);
+[postprocess.py](.claude/skills/topology-extraction/scripts/postprocess.py) is the place for steps of your own after that.
 
 ## Read the result
 

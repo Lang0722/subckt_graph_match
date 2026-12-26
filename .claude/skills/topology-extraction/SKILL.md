@@ -1,9 +1,9 @@
 ---
-name: match-top-netlist
+name: topology-extraction
 description: Finds which cells of a top-level SPICE/CDL/HSPICE netlist have the same or a similar topology as example subcircuits. Extracts every .subckt with netlist-db and matches it against the examples by graph matching with subckt_match. Only the few suspects that the matcher cannot settle get a second look. Use this whenever the user has a top netlist (or chip, block or full-custom netlist) and example, reference or golden cells and asks to find, locate, identify, annotate or match circuits in it, such as "where are the sense amps in top.sp", "which subckts look like this OTA" or "find cells similar to these", even if they do not mention graph matching or this repository.
 ---
 
-# Match a top netlist against example cells
+# Topology extraction: match a top netlist against example cells
 
 Graph matching does the work and gives the answer. It is exhaustive, its proofs are reliable, and its results are complete
 without any review. The review by a language model is a backup for the few pairs that the matcher itself leaves open. So do
